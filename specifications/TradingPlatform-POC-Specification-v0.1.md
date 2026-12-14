@@ -2,7 +2,7 @@
 
 **Version:** 0.1 | **Status:** Proposed / BACKTEST_ONLY | **Date:** 2026-12-14  
 **Parent:** `TradingPlatform-Architecture-Specification-v0.2.md` (24-component target architecture)  
-**Stack:** Java 25, Spring Boot 4.x, Maven, TA4J, BigDecimal, JUnit 5, Mockito, ArchUnit, JaCoCo, Maven Enforcer  
+**Stack:** Java 25, Spring Boot 4.x, Maven, TA4J, BigDecimal, JUnit 6, Mockito, ArchUnit, JaCoCo, Maven Enforcer  
 **Group ID:** `com.melg.trading`  
 **Delivery:** OpenSpec SDD + EARS; local-first; no broker connectivity or live orders.
 
@@ -386,7 +386,7 @@ The six components are bounded slices of the target 24-component architecture. R
 
 ### 10.2 Test approach
 
-JUnit 5 parameterized unit tests for mathematical and strategy rules; Mockito only at external port boundaries; integration tests with actual CSV and registered providers. ArchUnit checks dependency direction and absence of broker imports; Maven Enforcer checks runtime/dependency compatibility; JaCoCo proposed initial gate 80% line coverage overall and 90% branch coverage for critical simulator/risk rules, with explicit exceptions reviewed. No percentage substitutes for causal and negative-path coverage. Add prefix invariance (future data edits cannot affect past decisions), mirror bullish/bearish tests, DST/holiday fixtures, invalid OHLC, stale evidence, all entry order types, gap handling, duplicate/expired intents, deterministic replay, component sharing and cross-run isolation.
+JUnit 6 parameterized unit tests for mathematical and strategy rules; Mockito only at external port boundaries; integration tests with actual CSV and registered providers. ArchUnit checks dependency direction and absence of broker imports; Maven Enforcer checks runtime/dependency compatibility; JaCoCo proposed initial gate 80% line coverage overall and 90% branch coverage for critical simulator/risk rules, with explicit exceptions reviewed. No percentage substitutes for causal and negative-path coverage. Add prefix invariance (future data edits cannot affect past decisions), mirror bullish/bearish tests, DST/holiday fixtures, invalid OHLC, stale evidence, all entry order types, gap handling, duplicate/expired intents, deterministic replay, component sharing and cross-run isolation.
 
 Research experiments: synthetic known-answer trade; zero-cost vs baseline vs stressed costs; conservative ambiguity sensitivity; TTFM standalone; JadeCap standalone; combined; both disabled; optional component ablation when implemented; chronological train/validation/holdout if parameter selection is attempted. Preserve dataset IDs and never tune on final holdout. No minimum win rate or profit factor is a POC acceptance requirement.
 

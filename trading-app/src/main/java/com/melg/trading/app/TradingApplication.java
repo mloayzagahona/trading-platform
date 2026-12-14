@@ -12,6 +12,7 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.event.EventListener;
@@ -31,13 +32,10 @@ public class TradingApplication {
     application.setWebApplicationType(WebApplicationType.NONE);
     application.setBannerMode(Banner.Mode.OFF);
     application.setLogStartupInfo(false);
-    application.addInitializers(context -> {
-      String mode = context.getEnvironment().getProperty("trading.mode", "BACKTEST");
-      if (!"BACKTEST".equals(mode)) {
-        throw new IllegalArgumentException(
-            "Unsupported trading mode: " + mode + "; expected BACKTEST");
-      }
-    });
+    // Bind before context refresh so invalid settings cannot initialize a market-data source.
+    application.addInitializers(context ->
+        Binder.get(context.getEnvironment())
+            .bindOrCreate(TradingProperties.PREFIX, TradingProperties.class));
     return application;
   }
 

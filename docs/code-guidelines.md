@@ -1,6 +1,29 @@
 # Coding Guidelines
 
-Source: [Karpathy-Inspired Claude Code Guidelines](https://github.com/multica-ai/andrej-karpathy-skills/blob/main/CLAUDE.md) ([MIT](https://github.com/multica-ai/andrej-karpathy-skills#license)).
+## Architecture constraints (non-negotiable)
+
+### SOLID
+
+- **Single Responsibility:** Give each class one reason to change. Keep classes to roughly 150 lines or fewer; split larger classes along responsibility boundaries.
+- **Open/Closed:** Add features by extending existing behavior through composition or inheritance. Do not modify working code to add a feature.
+- **Liskov Substitution:** Subtypes must preserve their parent type's contract and invariants.
+- **Interface Segregation:** Give each consumer an interface containing only the methods it needs.
+- **Dependency Inversion:** Depend on abstractions and inject concrete collaborators.
+
+### GoF patterns
+
+- Prefer Strategy, Factory, Repository, Observer, and Builder when a pattern fits the problem.
+- Name the pattern in a class-level comment where it is used.
+
+### Structural rules
+
+- Use dependency injection for services and collaborators; do not call `new ConcreteService()` inside classes.
+- Keep dependencies explicit. Do not use static service locators.
+- Keep HTTP and database primitives behind adapters. Business logic interacts with domain interfaces.
+
+---
+
+Source for the four working practices below: [Karpathy-Inspired Claude Code Guidelines](https://github.com/multica-ai/andrej-karpathy-skills/blob/main/CLAUDE.md) ([MIT](https://github.com/multica-ai/andrej-karpathy-skills#license)).
 
 Behavioral guidelines to reduce common LLM coding mistakes. Merge with project-specific instructions as needed.
 

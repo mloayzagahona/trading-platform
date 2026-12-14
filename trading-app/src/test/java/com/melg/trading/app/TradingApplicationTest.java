@@ -41,7 +41,7 @@ class TradingApplicationTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"LIVE", "PAPER", "UNRECOGNIZED"})
+  @ValueSource(strings = {"LIVE", "PAPER", "UNRECOGNIZED", ""})
   void rejectsUnsupportedModesBeforeSourceInitialization(String mode) throws Exception {
     CliProcess cli = CliProcess.run(logs, "--trading.mode=" + mode, PROBE_CONFIGURATION);
 

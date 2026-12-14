@@ -21,9 +21,9 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.build.outputTimestamp>2026-12-14T00:00:00Z</project.build.outputTimestamp>
     <maven.compiler.release>25</maven.compiler.release>
+    <maven.compiler.parameters>true</maven.compiler.parameters>
     <spring-boot.version>4.2.0</spring-boot.version>
     <ta4j.version>0.30.1</ta4j.version>
-    <junit.version>5.14.5</junit.version>
     <error-prone.version>2.53.0</error-prone.version>
     <jacoco.version>0.8.16</jacoco.version>
     <jacoco.agent.args></jacoco.agent.args>
@@ -55,13 +55,6 @@
         <groupId>${project.groupId}</groupId>
         <artifactId>trading-backtesting</artifactId>
         <version>${project.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>org.junit</groupId>
-        <artifactId>junit-bom</artifactId>
-        <version>${junit.version}</version>
-        <type>pom</type>
-        <scope>import</scope>
       </dependency>
       <dependency>
         <groupId>org.springframework.boot</groupId>
@@ -169,6 +162,13 @@
               <append>true</append>
             </configuration>
           </execution>
+          <execution>
+            <id>report</id>
+            <phase>verify</phase>
+            <goals>
+              <goal>report</goal>
+            </goals>
+          </execution>
         </executions>
       </plugin>
       <plugin>
@@ -194,27 +194,53 @@
         </executions>
       </plugin>
       <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-enforcer-plugin</artifactId>
         <version>3.5.0</version>
         <configuration>
           <rules>
+            <requireMavenVersion>
+              <version>[3.9,)</version>
+            </requireMavenVersion>
+            <requireJavaVersion>
+              <version>[25,)</version>
+            </requireJavaVersion>
             <dependencyConvergence/>
+            <requireReleaseDeps>
+              <onlyWhenRelease>true</onlyWhenRelease>
+            </requireReleaseDeps>
             <bannedDependencies>
               <excludes>
-                <exclude>com.melg.trading:*</exclude>
+                <exclude>log4j:log4j</exclude>
+                <exclude>commons-logging:commons-logging</exclude>
               </excludes>
-              <includes>
-                <include>com.melg.trading:trading-core</include>
-              </includes>
             </bannedDependencies>
           </rules>
         </configuration>
         <executions>
           <execution>
+            <id>enforce-build-baseline</id>
+            <goals>
+              <goal>enforce</goal>
+            </goals>
+          </execution>
+          <execution>
             <id>enforce-dependency-boundaries</id>
             <goals>
               <goal>enforce</goal>
             </goals>
+            <configuration>
+              <rules combine.self="override">
+                <bannedDependencies>
+                  <excludes>
+                    <exclude>com.melg.trading:*</exclude>
+                  </excludes>
+                  <includes>
+                    <include>com.melg.trading:trading-core</include>
+                  </includes>
+                </bannedDependencies>
+              </rules>
+            </configuration>
           </execution>
         </executions>
       </plugin>

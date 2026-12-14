@@ -37,6 +37,17 @@
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter</artifactId>
+      <exclusions>
+        <exclusion>
+          <groupId>commons-logging</groupId>
+          <artifactId>commons-logging</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>jcl-over-slf4j</artifactId>
+      <scope>runtime</scope>
     </dependency>
     <dependency>
       <groupId>org.junit.jupiter</groupId>
@@ -101,15 +112,20 @@
       </plugin>
       <plugin>
         <artifactId>maven-enforcer-plugin</artifactId>
-        <configuration>
-          <rules>
-            <bannedDependencies>
-              <includes combine.self="override">
-                <include>com.melg.trading:*</include>
-              </includes>
-            </bannedDependencies>
-          </rules>
-        </configuration>
+        <executions>
+          <execution>
+            <id>enforce-dependency-boundaries</id>
+            <configuration>
+              <rules>
+                <bannedDependencies>
+                  <includes combine.self="override">
+                    <include>com.melg.trading:*</include>
+                  </includes>
+                </bannedDependencies>
+              </rules>
+            </configuration>
+          </execution>
+        </executions>
       </plugin>
       <plugin>
         <groupId>org.springframework.boot</groupId>
@@ -122,6 +138,27 @@
             </goals>
           </execution>
         </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.cyclonedx</groupId>
+        <artifactId>cyclonedx-maven-plugin</artifactId>
+        <version>2.9.3</version>
+        <executions>
+          <execution>
+            <id>generate-runtime-sbom</id>
+            <phase>verify</phase>
+            <goals>
+              <goal>makeBom</goal>
+            </goals>
+          </execution>
+        </executions>
+        <configuration>
+          <includeBomSerialNumber>false</includeBomSerialNumber>
+          <includeProvidedScope>false</includeProvidedScope>
+          <includeSystemScope>false</includeSystemScope>
+          <outputFormat>json</outputFormat>
+          <skipAttach>true</skipAttach>
+        </configuration>
       </plugin>
     </plugins>
   </build>

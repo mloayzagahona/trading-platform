@@ -1,0 +1,4 @@
+**
+!trading-app/
+!trading-app/target/
+!trading-app/target/trading-app-*.jar

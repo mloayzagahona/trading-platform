@@ -13,18 +13,23 @@
     <plugins>
       <plugin>
         <artifactId>maven-enforcer-plugin</artifactId>
-        <configuration>
-          <rules>
-            <bannedDependencies>
-              <excludes combine.self="override">
-                <exclude>*:*</exclude>
-              </excludes>
-              <includes combine.self="override">
-                <include>*:*:*:*:test</include>
-              </includes>
-            </bannedDependencies>
-          </rules>
-        </configuration>
+        <executions>
+          <execution>
+            <id>enforce-dependency-boundaries</id>
+            <configuration>
+              <rules>
+                <bannedDependencies>
+                  <excludes combine.self="override">
+                    <exclude>*:*</exclude>
+                  </excludes>
+                  <includes combine.self="override">
+                    <include>*:*:*:*:test</include>
+                  </includes>
+                </bannedDependencies>
+              </rules>
+            </configuration>
+          </execution>
+        </executions>
       </plugin>
     </plugins>
   </build>

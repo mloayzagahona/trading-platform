@@ -10,6 +10,25 @@ P0 is a Java 25, backtest-only foundation. To build the six Maven modules and ru
 
 `verify` also requires at least 80% overall Java line coverage. JaCoCo writes the [HTML report](trading-app/target/site/jacoco-aggregate/index.html) and XML report under `trading-app/target/site/jacoco-aggregate/`.
 
+## Packaging and dependencies
+
+The Spring Boot Maven plugin creates the executable app JAR in `trading-app/target/`. Build it and use it as the input to the layered Docker image:
+
+```sh
+./mvnw -B -pl trading-app -am clean package
+docker build -t melg-trading-platform:p0 .
+```
+
+The image packages the backtest CLI and supports startup checks. The P0 in-memory source is test-only; CSV replay is a later milestone.
+
+`verify` generates a CycloneDX runtime SBOM at `trading-app/target/bom.json`. CI uploads it as `trading-app-sbom`. Dependabot checks Maven dependencies and Docker base images weekly. Use `./mvnw -B -pl trading-app -am dependency:tree` after building to inspect the resolved graph. Maven Enforcer rejects snapshot dependencies in release-versioned builds. Keep repository credentials in Maven user settings or CI secrets.
+
+## Runtime configuration
+
+`TRADING_MODE` defaults to `BACKTEST`. The CLI validates it before market-data source initialization. Set `SPRING_PROFILES_ACTIVE=json-logs` to emit structured JSON framework logs; the replay output keeps its existing format.
+
+The P0 runs on one synchronous replay loop. [Spring Boot 4.2 virtual threads](https://docs.spring.io/spring-boot/4.2/reference/features/task-execution-and-scheduling.html) are opt-in and are unnecessary for this workload. HTTP management endpoints and tracing are deferred until there is a service to observe.
+
 ## Offline synthetic replay
 
 After the build has resolved dependencies, run the smoke test on Linux with `unshare` from util-linux and user namespaces enabled:

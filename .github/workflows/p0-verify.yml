@@ -23,3 +23,9 @@ jobs:
           sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups \
             env HOME="$HOME" JAVA_HOME="$JAVA_HOME" ./mvnw -B -o -pl trading-app -am \
             -Dtest=SyntheticReplayTest -Dsurefire.failIfNoSpecifiedTests=false test
+      - name: Upload runtime SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: trading-app-sbom
+          path: trading-app/target/bom.json
+          if-no-files-found: error
