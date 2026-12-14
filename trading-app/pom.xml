@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.melg.trading</groupId>
+    <artifactId>trading-platform</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>trading-app</artifactId>
+  <dependencies>
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>trading-core</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>trading-backtesting</artifactId>
+    </dependency>
+    <!-- Include the other modules in the architecture test classpath. -->
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>trading-market-data</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>trading-analysis</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>trading-strategies</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.tngtech.archunit</groupId>
+      <artifactId>archunit</artifactId>
+      <version>1.5.1</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+  <build>
+    <plugins>
+      <!-- The app builds last and includes the tests that exercise code in other modules. -->
+      <plugin>
+        <artifactId>maven-antrun-plugin</artifactId>
+        <dependencies>
+          <dependency>
+            <groupId>org.jacoco</groupId>
+            <artifactId>org.jacoco.ant</artifactId>
+            <version>${jacoco.version}</version>
+          </dependency>
+        </dependencies>
+        <executions>
+          <execution>
+            <id>check-reactor-line-coverage</id>
+            <phase>verify</phase>
+            <goals>
+              <goal>run</goal>
+            </goals>
+            <configuration>
+              <target xmlns:jacoco="antlib:org.jacoco.ant">
+                <taskdef uri="antlib:org.jacoco.ant" resource="org/jacoco/ant/antlib.xml"
+                         classpathref="maven.plugin.classpath"/>
+                <mkdir dir="${project.reporting.outputDirectory}/jacoco-aggregate"/>
+                <jacoco:report>
+                  <executiondata>
+                    <fileset dir="${maven.multiModuleProjectDirectory}" includes="trading-*/target/jacoco.exec"/>
+                  </executiondata>
+                  <structure name="MELG Trading Platform">
+                    <classfiles>
+                      <dirset dir="${maven.multiModuleProjectDirectory}" includes="trading-*/target/classes"/>
+                    </classfiles>
+                    <sourcefiles encoding="${project.build.sourceEncoding}">
+                      <dirset dir="${maven.multiModuleProjectDirectory}" includes="trading-*/src/main/java"/>
+                    </sourcefiles>
+                  </structure>
+                  <html destdir="${project.reporting.outputDirectory}/jacoco-aggregate"/>
+                  <xml destfile="${project.reporting.outputDirectory}/jacoco-aggregate/jacoco.xml"/>
+                  <check>
+                    <rule element="BUNDLE">
+                      <limit counter="LINE" value="COVEREDRATIO" minimum="0.80"/>
+                    </rule>
+                  </check>
+                </jacoco:report>
+              </target>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <artifactId>maven-enforcer-plugin</artifactId>
+        <configuration>
+          <rules>
+            <bannedDependencies>
+              <includes combine.self="override">
+                <include>com.melg.trading:*</include>
+              </includes>
+            </bannedDependencies>
+          </rules>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+        <version>${spring-boot.version}</version>
+        <executions>
+          <execution>
+            <goals>
+              <goal>repackage</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

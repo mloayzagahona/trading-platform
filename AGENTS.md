@@ -1,0 +1,22 @@
+# MELG Trading Platform
+
+The current deliverable is a local, `BACKTEST`-only POC. Use synthetic fixtures for automated checks. Broker connectivity, paper trading, and live orders are outside the POC.
+
+**Code changes (non-negotiable):** Read and follow the [coding guidelines](docs/code-guidelines.md) before planning or editing code, and apply them when verifying the change.
+
+## Read the codebase with CodeGraph
+
+If `.codegraph/` exists at the repository root, use CodeGraph before any other tool for locating or reading code. Start with the `codegraph_codegraph_explore` MCP tool (discover it by name if needed). If it is unavailable, run `codegraph explore "<symbol, file, or question>"`. Use grep, glob, direct file reads, or shell searches only after CodeGraph leaves a gap.
+
+If `.codegraph/` is absent, use the usual tools. Indexing is opt-in.
+
+## Find the right specification
+
+- **Behavior changes:** Check `openspec/specs/` and the relevant change in `openspec/changes/`. Read its requirements, design, and tasks before implementing; mark tasks complete after verification.
+- **Milestone scope and acceptance:** Read the [POC specification](docs/TradingPlatform-POC-Specification-v0.1.md). Consult the [target architecture](docs/TradingPlatform-Architecture-Specification-v0.2.md) for integration decisions beyond the POC.
+- **Module dependencies:** Follow the [module boundaries ADR](architecture/adr/0001-java-build-and-module-boundaries.md). Keep core JDK-only, Spring in the application composition module, and TA4J in analysis.
+- **Replay and timestamps:** Follow the [replay and time ADR](architecture/adr/0002-replay-and-new-york-time.md). Preserve deterministic event order using UTC instants. Render operator-facing timestamps in `America/New_York` with the effective UTC offset.
+
+## Verify Java changes
+
+Use Java 25 and the Maven wrapper from the repository root. Apply Google Java Format with `./mvnw spotless:apply`, then run `./mvnw -B verify` for formatting, compilation with Error Prone, tests, architecture checks, and the aggregate JaCoCo coverage gate. For changes to CLI startup or replay, also run the [network-disabled smoke test](README.md#offline-synthetic-replay).

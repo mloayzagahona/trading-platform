@@ -1,0 +1,79 @@
+package com.melg.trading.app;
+
+import static com.tngtech.archunit.base.DescribedPredicate.not;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.ImportOption;
+import org.junit.jupiter.api.Test;
+
+class ArchitectureTest {
+  private static final String CORE = "com.melg.trading.core..";
+  private static final String APP = "com.melg.trading.app..";
+  private static final String ANALYSIS = "com.melg.trading.analysis..";
+  private static final JavaClasses PRODUCTION =
+      new ClassFileImporter()
+          .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+          .importPackages("com.melg.trading");
+
+  @Test
+  void coreUsesOnlyJdkAndCoreTypes() {
+    classes()
+        .that()
+        .resideInAPackage(CORE)
+        .should()
+        .onlyDependOnClassesThat()
+        .resideInAnyPackage("java..", CORE)
+        .allowEmptyShould(true)
+        .check(PRODUCTION);
+  }
+
+  @Test
+  void engineModulesDoNotReferenceOtherEnginesOrTheApp() {
+    for (String engine : new String[] {"marketdata", "analysis", "strategies", "backtesting"}) {
+      String ownPackage = "com.melg.trading." + engine + "..";
+      noClasses()
+          .that()
+          .resideInAPackage(ownPackage)
+          .should()
+          .dependOnClassesThat(
+              resideInAPackage("com.melg.trading..").and(not(resideInAnyPackage(ownPackage, CORE))))
+          .allowEmptyShould(true)
+          .check(PRODUCTION);
+    }
+  }
+
+  @Test
+  void frameworkTypesStayInTheirOwningModules() {
+    noClasses()
+        .that()
+        .resideOutsideOfPackage(APP)
+        .should()
+        .dependOnClassesThat()
+        .resideInAPackage("org.springframework..")
+        .allowEmptyShould(true)
+        .check(PRODUCTION);
+    noClasses()
+        .that()
+        .resideOutsideOfPackage(ANALYSIS)
+        .should()
+        .dependOnClassesThat()
+        .resideInAPackage("org.ta4j..")
+        .check(PRODUCTION);
+    noClasses()
+        .should()
+        .dependOnClassesThat()
+        .resideInAPackage("com.ib.client..")
+        .check(PRODUCTION);
+  }
+
+  @Test
+  void inspectionIncludesTheApplicationEntryPoint() {
+    assertTrue(PRODUCTION.contain(TradingApplication.class));
+  }
+}
