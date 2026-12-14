@@ -19,7 +19,7 @@ The Spring Boot Maven plugin creates the executable app JAR in `trading-app/targ
 docker build -t melg-trading-platform:p0 .
 ```
 
-The image packages the backtest CLI and supports startup checks. The P0 in-memory source is test-only; CSV replay is a later milestone.
+The P0 in-memory source is test-only. CI builds the image and runs it without network access to verify that startup exits with code `1` and a specific diagnostic for a missing source or an unsupported mode. A successful replay from a mounted CSV is a P1 acceptance check.
 
 `verify` generates a CycloneDX runtime SBOM at `trading-app/target/bom.json`. CI uploads it as `trading-app-sbom`. Dependabot checks Maven dependencies and Docker base images weekly. Use `./mvnw -B -pl trading-app -am dependency:tree` after building to inspect the resolved graph. Maven Enforcer rejects snapshot dependencies in release-versioned builds. Keep repository credentials in Maven user settings or CI secrets.
 

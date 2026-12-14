@@ -13,8 +13,8 @@ If `.codegraph/` is absent, use the usual tools. Indexing is opt-in.
 ## Find the right specification
 
 - **Behavior changes:** Check `openspec/specs/` and the relevant change in `openspec/changes/`. Read its requirements, design, and tasks before implementing; mark tasks complete after verification.
-- **Milestone scope and acceptance:** Read the [POC specification](docs/TradingPlatform-POC-Specification-v0.1.md). Consult the [target architecture](docs/TradingPlatform-Architecture-Specification-v0.2.md) for integration decisions beyond the POC.
-- **Module dependencies:** Follow the [module boundaries ADR](architecture/adr/0001-java-build-and-module-boundaries.md). Keep core JDK-only, Spring in the application composition module, and TA4J in analysis.
+- **Milestone scope and acceptance:** Read the [POC specification](specifications/TradingPlatform-POC-Specification-v0.1.md). Consult the [target architecture](specifications/TradingPlatform-Architecture-Specification-v0.2.md) for integration decisions beyond the POC.
+- **Module dependencies:** Follow the [module boundaries ADR](architecture/adr/0001-java-build-and-module-boundaries.md). Keep core JDK-only, Spring in the application composition module, and TA4J in analysis. For arbitration, SPI design, or package placement, follow the [POC architecture mapping ADR](architecture/adr/0003-poc-arbitration-spi-and-module-topology.md).
 - **Replay and timestamps:** Follow the [replay and time ADR](architecture/adr/0002-replay-and-new-york-time.md). Preserve deterministic event order using UTC instants. Render operator-facing timestamps in `America/New_York` with the effective UTC offset.
 
 ## Verify Java changes

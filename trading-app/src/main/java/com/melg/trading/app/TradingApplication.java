@@ -15,10 +15,12 @@ import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.context.event.EventListener;
 
 @SpringBootConfiguration(proxyBeanMethods = false)
 @EnableAutoConfiguration
+@Import(ReplayCoordinator.class)
 public class TradingApplication {
   private static final DateTimeFormatter REPLAY_TIMESTAMP =
       DateTimeFormatter.ISO_OFFSET_DATE_TIME.withZone(ZoneId.of("America/New_York"));
@@ -40,13 +42,16 @@ public class TradingApplication {
   }
 
   @Bean
-  ApplicationRunner replay(ObjectProvider<BarSource> sources, ApplicationEventPublisher events) {
+  ApplicationRunner replay(
+      ObjectProvider<BarSource> sources,
+      ReplayCoordinator coordinator,
+      ApplicationEventPublisher events) {
     return args -> {
       BarSource source = sources.getIfAvailable();
       if (source == null) {
         throw new IllegalStateException("No market-data source configured for BACKTEST");
       }
-      new ReplayCoordinator().replay(source, events::publishEvent);
+      coordinator.replay(source, events::publishEvent);
       System.out.println("ReplayCompleted orders=0");
     };
   }
