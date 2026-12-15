@@ -1,0 +1,8 @@
+version: 2026-01
+instruments:
+  - contractId: MNQ-SYNTHETIC
+    root: MNQ
+    exchange: NQ
+    tickSize: 0.25
+    pointValue: 2.00
+    currency: USD

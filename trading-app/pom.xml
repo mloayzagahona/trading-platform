@@ -18,12 +18,12 @@
       <groupId>${project.groupId}</groupId>
       <artifactId>trading-backtesting</artifactId>
     </dependency>
-    <!-- Include the other modules in the architecture test classpath. -->
+    <!-- The app composes the market-data source and aggregation in its startup initializer. -->
     <dependency>
       <groupId>${project.groupId}</groupId>
       <artifactId>trading-market-data</artifactId>
-      <scope>test</scope>
     </dependency>
+    <!-- Include the other modules in the architecture test classpath. -->
     <dependency>
       <groupId>${project.groupId}</groupId>
       <artifactId>trading-analysis</artifactId>

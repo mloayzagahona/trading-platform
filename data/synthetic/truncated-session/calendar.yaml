@@ -1,0 +1,11 @@
+id: XNYS
+version: 2026-01
+exchangeTimeZone: America/New_York
+closedDates:
+  - 2026-11-26
+  - 2026-11-30
+sessions:
+  - tradingDay: 2026-11-27
+    intervals:
+      - open: 2026-11-27T09:30:00-05:00
+        close: 2026-11-27T13:00:00-05:00

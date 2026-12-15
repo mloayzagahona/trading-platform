@@ -11,13 +11,12 @@ class SyntheticReplayTest {
   @TempDir Path logs;
 
   @Test
-  void publishesOneBarCloseAndRepeatsTheSameTraceInAFreshRun() throws Exception {
+  void publishesOneEntrySnapshotAndRepeatsTheSameTraceInAFreshRun() throws Exception {
     List<String> firstRun = replay();
 
     assertEquals(
         List.of(
-            "BarClosed contract=MNQ-SYNTHETIC close=2026-01-15T09:31:00-05:00",
-            "ReplayCompleted orders=0"),
+            "Snapshot watermark=2026-01-15T09:31:00-05:00 entries=1", "ReplayCompleted orders=0"),
         firstRun);
     assertEquals(firstRun, replay());
   }
@@ -31,7 +30,7 @@ class SyntheticReplayTest {
     assertEquals(0, cli.exitCode(), cli.output());
     return cli.output()
         .lines()
-        .filter(line -> line.startsWith("BarClosed ") || line.startsWith("ReplayCompleted "))
+        .filter(line -> line.startsWith("Snapshot ") || line.startsWith("ReplayCompleted "))
         .toList();
   }
 }

@@ -2,8 +2,8 @@ package com.melg.trading.app;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import com.melg.trading.core.BarClosed;
 import com.melg.trading.core.BarSource;
+import com.melg.trading.core.MarketSnapshotListener;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.event.EventListener;
 
 class NewYorkReplayTimeTest {
   @TempDir Path logs;
@@ -28,11 +27,11 @@ class NewYorkReplayTimeTest {
 
     assertEquals(
         List.of(
-            "BarClosed contract=MNQ-SYNTHETIC close=2026-01-15T09:31:00-05:00",
-            "BarClosed contract=MNQ-SYNTHETIC close=2026-07-15T09:31:00-04:00",
-            "BarClosed contract=MNQ-SYNTHETIC close=2026-11-01T01:30:00-04:00",
-            "BarClosed contract=MNQ-SYNTHETIC close=2026-11-01T01:30:00-05:00"),
-        cli.output().lines().filter(line -> line.startsWith("BarClosed ")).toList());
+            "Snapshot watermark=2026-01-15T09:31:00-05:00 entries=1",
+            "Snapshot watermark=2026-07-15T09:31:00-04:00 entries=1",
+            "Snapshot watermark=2026-11-01T01:30:00-04:00 entries=1",
+            "Snapshot watermark=2026-11-01T01:30:00-05:00 entries=1"),
+        cli.output().lines().filter(line -> line.startsWith("Snapshot ")).toList());
     assertEquals(
         List.of(
             "fixtureUtc=2026-01-15T14:31:00Z",
@@ -56,9 +55,9 @@ class NewYorkReplayTimeTest {
               .map(SyntheticBarFixture::barClosingAt);
     }
 
-    @EventListener
-    void observeEventTime(BarClosed event) {
-      System.out.println("fixtureUtc=" + event.closedAt());
+    @Bean
+    MarketSnapshotListener observeEventTime() {
+      return snapshot -> System.out.println("fixtureUtc=" + snapshot.watermark());
     }
   }
 }

@@ -76,4 +76,14 @@ class ArchitectureTest {
   void inspectionIncludesTheApplicationEntryPoint() {
     assertTrue(PRODUCTION.contain(TradingApplication.class));
   }
+
+  @Test
+  void inspectionIncludesTheNewCoreContractsSoTheJdkOnlyRuleIsNotVacuous() {
+    assertTrue(PRODUCTION.contain(com.melg.trading.core.ExchangeCalendar.class));
+    assertTrue(PRODUCTION.contain(com.melg.trading.core.ReplayRange.class));
+    assertTrue(PRODUCTION.contain(com.melg.trading.core.MarketSnapshot.class));
+    assertTrue(PRODUCTION.contain(com.melg.trading.core.MarketSnapshotListener.class));
+    assertTrue(PRODUCTION.contain(com.melg.trading.core.Timeframe.class));
+    assertTrue(PRODUCTION.contain(com.melg.trading.core.BarAggregation.class));
+  }
 }
