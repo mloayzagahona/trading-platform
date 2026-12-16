@@ -11,6 +11,11 @@
   <artifactId>trading-analysis</artifactId>
   <dependencies>
     <dependency>
+      <groupId>com.melg.trading</groupId>
+      <artifactId>trading-core</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
       <groupId>org.ta4j</groupId>
       <artifactId>ta4j-core</artifactId>
       <version>${ta4j.version}</version>

@@ -23,11 +23,10 @@
       <groupId>${project.groupId}</groupId>
       <artifactId>trading-market-data</artifactId>
     </dependency>
-    <!-- Include the other modules in the architecture test classpath. -->
+    <!-- Analysis execution is composed by the application. -->
     <dependency>
       <groupId>${project.groupId}</groupId>
       <artifactId>trading-analysis</artifactId>
-      <scope>test</scope>
     </dependency>
     <dependency>
       <groupId>${project.groupId}</groupId>

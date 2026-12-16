@@ -39,3 +39,23 @@ The complete set of base and eligible **Aggregate bars** ending at one replay wa
 
 **Run provenance**:
 The recorded identities of the inputs used for a replay, including the dataset, **Instrument metadata**, **Calendar revision**, and effective configuration.
+
+### Analysis
+
+**Analysis provider**:
+A registered implementation that produces one or more declared **Capabilities** from causal inputs.
+
+**Capability**:
+A named analysis output contract that an **Analysis provider** can produce and another provider may require.
+
+**Analysis instance**:
+The isolated state of an **Analysis provider** for one replay run.
+
+**Readiness**:
+Whether an analysis result has sufficient valid, causally available input to provide its value.
+
+**Dependency graph**:
+A directed acyclic relationship between required **Capabilities** and the providers that produce them.
+
+**Analysis result**:
+An immutable **Capability** value with a readiness state, **Same-watermark snapshot** watermark, and availability instant.
