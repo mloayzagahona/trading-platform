@@ -10,7 +10,7 @@ import java.util.List;
  * minute arrives.
  */
 public interface BarAggregation {
-  /** Accepts one base bar and returns the bars newly closed at its close instant. */
+  /** Accepts one base bar and returns the newly closed bars, all sharing one close instant. */
   List<CandleBar> accept(CandleBar baseBar);
 
   /**

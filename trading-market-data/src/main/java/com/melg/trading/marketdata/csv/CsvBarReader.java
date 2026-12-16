@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
@@ -134,6 +135,10 @@ public final class CsvBarReader {
           "invalid BAR_END_UTC timestamp: '"
               + value
               + "' is not an offset-bearing ISO-8601 instant");
+    }
+    if (!ZoneOffset.UTC.equals(parsed.getOffset())) {
+      throw malformed(
+          file, sequence, "BAR_END_UTC timestamp must use a UTC offset: '" + value + "'");
     }
     Instant instant = parsed.toInstant();
     if (instant.getEpochSecond() % 60 != 0 || instant.getNano() != 0) {

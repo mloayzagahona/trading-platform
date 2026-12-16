@@ -4,12 +4,16 @@ import com.melg.trading.core.BarAggregation;
 import com.melg.trading.core.CandleBar;
 import com.melg.trading.core.ReplayRange;
 import com.melg.trading.core.Timeframe;
+import com.melg.trading.marketdata.MarketDataInputException;
+import com.melg.trading.marketdata.calendar.CalendarSession;
 import com.melg.trading.marketdata.calendar.YamlExchangeCalendar;
 import java.math.BigDecimal;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -24,15 +28,24 @@ import java.util.Objects;
 public final class SessionBarAggregator implements BarAggregation {
   private final ReplayRange range;
   private final YamlExchangeCalendar calendar;
+  private final String sourceFile;
   private final Map<Timeframe, BucketGrid> grids = new EnumMap<>(Timeframe.class);
-  private final Map<Timeframe, Forming> forming = new EnumMap<>(Timeframe.class);
-  private Instant firstObservedMinute;
+  private final Map<BucketSpec, Forming> forming = new HashMap<>();
   private Instant lastMinute;
 
   public SessionBarAggregator(
       YamlExchangeCalendar calendar, Collection<Timeframe> timeframes, ReplayRange range) {
+    this(calendar, timeframes, range, Path.of("<unknown CSV>"));
+  }
+
+  public SessionBarAggregator(
+      YamlExchangeCalendar calendar,
+      Collection<Timeframe> timeframes,
+      ReplayRange range,
+      Path sourceFile) {
     this.calendar = Objects.requireNonNull(calendar, "calendar");
     this.range = Objects.requireNonNull(range, "range");
+    this.sourceFile = Objects.requireNonNull(sourceFile, "sourceFile").toString();
     Objects.requireNonNull(timeframes, "timeframes");
     for (Timeframe timeframe : timeframes) {
       if (timeframe != Timeframe.MINUTE_1) {
@@ -48,21 +61,31 @@ public final class SessionBarAggregator implements BarAggregation {
       throw new IllegalArgumentException("Aggregation accepts base 1m bars only: " + baseBar);
     }
     Instant minute = baseBar.end().minusSeconds(60);
-    if (!calendar.isTradingMinute(minute)) {
-      throw new IllegalArgumentException("Unexpected trading minute: " + minute);
+    if (!minute.equals(baseBar.start())
+        || minute.getEpochSecond() % 60 != 0
+        || minute.getNano() != 0) {
+      throw new IllegalArgumentException("Base bar must cover one aligned minute: " + baseBar);
     }
+    CalendarSession session =
+        calendar
+            .sessionFor(minute)
+            .orElseThrow(
+                () -> new IllegalArgumentException("Unexpected trading minute: " + minute));
     requireChronologicalAndContiguous(minute);
-    if (firstObservedMinute == null) {
+    if (lastMinute == null) {
       requireNoMissingLeadingMinutes(minute);
-      firstObservedMinute = minute;
     }
+    // A bucket whose scheduled close was skipped outside the range cannot be completed.
+    forming.keySet().removeIf(bucket -> bucket.lastMinute().isBefore(minute));
     List<CandleBar> closed = new ArrayList<>();
     boolean baseBarInRange = isWithinRange(baseBar.end());
     if (baseBarInRange) {
       closed.add(baseBar);
     }
-    grids.forEach(
-        (timeframe, grid) -> accumulate(closed, baseBarInRange, timeframe, grid, minute, baseBar));
+    for (BucketGrid grid : grids.values()) {
+      BucketSpec spec = grid.bucketFor(session.tradingDay(), minute);
+      accumulate(closed, baseBarInRange, spec, minute, baseBar);
+    }
     lastMinute = minute;
     return List.copyOf(closed);
   }
@@ -79,7 +102,7 @@ public final class SessionBarAggregator implements BarAggregation {
         candidate.isBefore(firstMinute);
         candidate = candidate.plusSeconds(60)) {
       if (calendar.isTradingMinute(candidate)) {
-        throw new IllegalArgumentException("Missing scheduled minute in run range: " + candidate);
+        throw missingMinute(candidate);
       }
     }
   }
@@ -95,7 +118,7 @@ public final class SessionBarAggregator implements BarAggregation {
         candidate.isBefore(minute);
         candidate = candidate.plusSeconds(60)) {
       if (calendar.isTradingMinute(candidate) && isWithinRunRange(candidate)) {
-        throw new IllegalArgumentException("Missing scheduled minute in run range: " + candidate);
+        throw missingMinute(candidate);
       }
     }
   }
@@ -104,31 +127,23 @@ public final class SessionBarAggregator implements BarAggregation {
     return !minute.isBefore(range.start()) && !minute.plusSeconds(60).isAfter(range.end());
   }
 
+  private MarketDataInputException missingMinute(Instant minute) {
+    return new MarketDataInputException(
+        sourceFile, null, "Missing scheduled minute in run range: " + minute);
+  }
+
   private void accumulate(
       List<CandleBar> closed,
       boolean baseBarInRange,
-      Timeframe timeframe,
-      BucketGrid grid,
+      BucketSpec spec,
       Instant minute,
       CandleBar baseBar) {
-    BucketSpec spec = grid.bucketFor(minute);
-    Forming state = forming.get(timeframe);
-    if (state != null && !state.spec.equals(spec)) {
-      // The previous bucket's last scheduled minute was skipped across a break outside the run
-      // range: its aggregate is cropped. Withhold it and restart accumulation for this bucket.
-      forming.remove(timeframe);
-      state = null;
-    }
-    if (state == null) {
-      state = new Forming(spec);
-      forming.put(timeframe, state);
-    }
+    Forming state = forming.computeIfAbsent(spec, Forming::new);
     state.accumulate(baseBar);
     if (minute.equals(spec.lastMinute())) {
-      forming.remove(timeframe);
-      boolean fullyObserved = !spec.firstMinute().isBefore(firstObservedMinute);
-      if (baseBarInRange && fullyObserved) {
-        closed.add(state.toBar(timeframe, baseBar));
+      forming.remove(spec);
+      if (baseBarInRange && state.observedCount == spec.expectedCount()) {
+        closed.add(state.toBar(baseBar));
       }
     }
   }
@@ -152,7 +167,7 @@ public final class SessionBarAggregator implements BarAggregation {
         candidate.isBefore(range.end());
         candidate = candidate.plusSeconds(60)) {
       if (calendar.isTradingMinute(candidate)) {
-        throw new IllegalArgumentException("Missing scheduled minute in run range: " + candidate);
+        throw missingMinute(candidate);
       }
     }
   }
@@ -165,6 +180,8 @@ public final class SessionBarAggregator implements BarAggregation {
     private BigDecimal low;
     private BigDecimal close;
     private long volume;
+    private int observedCount;
+    private Instant availableAt;
 
     private Forming(BucketSpec spec) {
       this.spec = spec;
@@ -175,22 +192,26 @@ public final class SessionBarAggregator implements BarAggregation {
         open = bar.open();
         high = bar.high();
         low = bar.low();
-        close = bar.close();
+        availableAt = bar.availableAt();
       } else {
         high = high.max(bar.high());
         low = low.min(bar.low());
-        close = bar.close();
+        if (bar.availableAt().isAfter(availableAt)) {
+          availableAt = bar.availableAt();
+        }
       }
+      close = bar.close();
       volume += bar.volume();
+      observedCount++;
     }
 
-    private CandleBar toBar(Timeframe timeframe, CandleBar trigger) {
+    private CandleBar toBar(CandleBar trigger) {
       return new CandleBar(
           trigger.contractId(),
-          timeframe,
+          spec.timeframe(),
           spec.firstMinute(),
           spec.closeAt(),
-          trigger.availableAt(),
+          availableAt,
           trigger.sourceSequence(),
           open,
           high,

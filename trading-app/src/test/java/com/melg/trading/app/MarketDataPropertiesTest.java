@@ -50,7 +50,7 @@ class MarketDataPropertiesTest {
     Map<String, Object> properties = new HashMap<>(VALID);
     properties.remove(PREFIX + "start");
 
-    assertDiagnosticContains("market-data requires start", properties);
+    assertStructuredPropertyFailure("trading.market-data.start", properties);
   }
 
   @Test
@@ -58,7 +58,7 @@ class MarketDataPropertiesTest {
     Map<String, Object> properties = new HashMap<>(VALID);
     properties.put(PREFIX + "start", "2026-01-15T14:30:00");
 
-    assertDiagnosticContains("offset-bearing ISO-8601", properties);
+    assertStructuredPropertyFailure("trading.market-data.start", properties);
   }
 
   @Test
@@ -66,7 +66,7 @@ class MarketDataPropertiesTest {
     Map<String, Object> properties = new HashMap<>(VALID);
     properties.put(PREFIX + "start", "2026-01-15T14:30:30Z");
 
-    assertDiagnosticContains("minute-aligned", properties);
+    assertStructuredPropertyFailure("trading.market-data.start", properties);
   }
 
   @Test
@@ -74,7 +74,7 @@ class MarketDataPropertiesTest {
     Map<String, Object> properties = new HashMap<>(VALID);
     properties.put(PREFIX + "start", "2026-01-15T21:00:00Z");
 
-    assertDiagnosticContains("start must precede end", properties);
+    assertStructuredPropertyFailure("trading.market-data.start", properties);
   }
 
   @Test
@@ -122,7 +122,7 @@ class MarketDataPropertiesTest {
     Map<String, Object> properties = new HashMap<>(VALID);
     properties.put(PREFIX + "timeframes", java.util.List.of("7m"));
 
-    assertDiagnosticContains("Unsupported timeframe: 7m", properties);
+    assertStructuredPropertyFailure("trading.market-data.timeframes", properties);
   }
 
   private static MarketDataProperties bind(Map<String, Object> properties) {
@@ -136,6 +136,15 @@ class MarketDataPropertiesTest {
     assertTrue(
         diagnostic(failure).contains(expected),
         "expected diagnostic to contain '" + expected + "' but was: " + diagnostic(failure));
+  }
+
+  private static void assertStructuredPropertyFailure(
+      String property, Map<String, Object> properties) {
+    Exception failure =
+        assertThrows(Exception.class, () -> bind(properties), "expected binding to fail");
+    String message = diagnostic(failure);
+    assertTrue(message.contains("property=" + property), message);
+    assertTrue(message.contains("reason="), message);
   }
 
   private static String diagnostic(Throwable failure) {

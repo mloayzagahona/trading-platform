@@ -157,13 +157,14 @@ class TradingApplicationTest {
         2026-01-15T14:32:00Z,100.25,100.75,100.00,100.50,2000
         2026-01-15T14:33:00Z,100.50,100.75,100.25,100.75,1500
         """;
+    Path csvFile = write("truncated-bars.csv", truncatedCsv);
     CliProcess cli =
         CliProcess.run(
             logs,
             marketDataArguments(
                 "2026-01-15T14:30:00Z",
                 "2026-01-15T14:36:00Z",
-                write("truncated-bars.csv", truncatedCsv).toString(),
+                csvFile.toString(),
                 write("instruments.yaml", VALID_METADATA).toString(),
                 write("calendar.yaml", VALID_CALENDAR).toString(),
                 "MNQ-SYNTHETIC",
@@ -173,6 +174,7 @@ class TradingApplicationTest {
 
     assertNotEquals(0, cli.exitCode(), cli.output());
     assertTrue(cli.output().contains("Missing scheduled minute"), cli.output());
+    assertTrue(cli.output().contains("file=" + csvFile), cli.output());
     assertFalse(cli.output().contains("ReplayCompleted"), cli.output());
     assertResultsEmpty(results);
   }
@@ -235,7 +237,7 @@ class TradingApplicationTest {
         CliProcess.run(
             logs, PROBE_CONFIGURATION, marketDataArgument("end", "2026-01-15T14:35:00Z"));
 
-    assertStartupFailsWith(cli, "market-data requires start");
+    assertStartupFailsWith(cli, "property=trading.market-data.start");
   }
 
   @Test
@@ -244,7 +246,7 @@ class TradingApplicationTest {
         CliProcess.run(
             logs, PROBE_CONFIGURATION, marketDataArgument("start", "2026-01-15T14:30:00"));
 
-    assertStartupFailsWith(cli, "offset-bearing ISO-8601");
+    assertStartupFailsWith(cli, "property=trading.market-data.start");
   }
 
   @Test
@@ -253,7 +255,7 @@ class TradingApplicationTest {
         CliProcess.run(
             logs, PROBE_CONFIGURATION, marketDataArgument("start", "2026-01-15T14:30:30Z"));
 
-    assertStartupFailsWith(cli, "minute-aligned");
+    assertStartupFailsWith(cli, "property=trading.market-data.start");
   }
 
   @Test
@@ -265,7 +267,7 @@ class TradingApplicationTest {
             marketDataArgument("start", "2026-01-15T14:35:00Z"),
             marketDataArgument("end", "2026-01-15T14:35:00Z"));
 
-    assertStartupFailsWith(cli, "start must precede end");
+    assertStartupFailsWith(cli, "property=trading.market-data.start");
   }
 
   @Test

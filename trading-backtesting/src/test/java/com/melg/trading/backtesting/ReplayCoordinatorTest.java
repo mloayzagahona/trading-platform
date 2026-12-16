@@ -63,6 +63,57 @@ class ReplayCoordinatorTest {
   }
 
   @Test
+  void takesTheWatermarkFromPublishedEntriesRatherThanTheTrigger() {
+    List<MarketSnapshot> received = new ArrayList<>();
+    CandleBar aggregate = aggregateClosingAt(T0.plusSeconds(120));
+    BarSource source = () -> Stream.of(bar(T0, 1));
+    BarAggregation aggregation = baseBar -> List.of(aggregate);
+
+    new ReplayCoordinator().replay(source, aggregation, received::add);
+
+    assertEquals(1, received.size());
+    assertEquals(aggregate.end(), received.getFirst().watermark());
+    assertEquals(List.of(new BarClosed(aggregate)), received.getFirst().entries());
+  }
+
+  @Test
+  void deliversAtLatestAvailabilityWithoutMovingLogicalTimeBackwards() {
+    List<MarketSnapshot> received = new ArrayList<>();
+    CandleBar first = bar(T0, 1);
+    CandleBar second = bar(T0, 2);
+    Instant delayedAvailability = T0.plusSeconds(180);
+    CandleBar delayedAggregate = aggregateClosingAt(first.end(), delayedAvailability);
+    BarSource source = () -> Stream.of(first, second);
+    BarAggregation aggregation =
+        baseBar -> baseBar.equals(first) ? List.of(first, delayedAggregate) : List.of(second);
+
+    new ReplayCoordinator().replay(source, aggregation, received::add);
+
+    assertEquals(
+        List.of(first.end(), second.end()),
+        received.stream().map(MarketSnapshot::watermark).toList());
+    assertEquals(
+        List.of(delayedAvailability, delayedAvailability),
+        received.stream().map(MarketSnapshot::publishedAt).toList());
+    assertEquals(
+        List.of(new BarClosed(first), new BarClosed(delayedAggregate)),
+        received.getFirst().entries());
+  }
+
+  @Test
+  void rejectsABatchWithDifferentCloseInstantsBeforeDelivery() {
+    List<MarketSnapshot> received = new ArrayList<>();
+    BarSource source = () -> Stream.of(bar(T0, 1));
+    BarAggregation aggregation =
+        baseBar -> List.of(baseBar, aggregateClosingAt(baseBar.end().plusSeconds(60)));
+
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new ReplayCoordinator().replay(source, aggregation, received::add));
+    assertTrue(received.isEmpty());
+  }
+
+  @Test
   void deliversSynchronouslySoASnapshotIsNeverDeliveredBeforeItsTriggerBar() {
     List<String> trace = new ArrayList<>();
     BarSource source =
@@ -167,12 +218,16 @@ class ReplayCoordinatorTest {
   }
 
   private static CandleBar aggregateClosingAt(Instant close) {
+    return aggregateClosingAt(close, close);
+  }
+
+  private static CandleBar aggregateClosingAt(Instant close, Instant availableAt) {
     return new CandleBar(
         "MNQ-SYNTHETIC",
         Timeframe.MINUTE_5,
         close.minusSeconds(300),
         close,
-        close,
+        availableAt,
         99L,
         BigDecimal.ONE,
         BigDecimal.ONE,

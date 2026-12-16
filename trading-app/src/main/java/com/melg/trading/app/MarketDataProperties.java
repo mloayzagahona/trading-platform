@@ -1,6 +1,7 @@
 package com.melg.trading.app;
 
 import com.melg.trading.core.Timeframe;
+import com.melg.trading.marketdata.MarketDataInputException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -29,8 +30,8 @@ record MarketDataProperties(
     Instant startInstant = requireMinuteAlignedOffset(start, "start");
     Instant endInstant = requireMinuteAlignedOffset(end, "end");
     if (!startInstant.isBefore(endInstant)) {
-      throw new IllegalArgumentException(
-          "market-data start must precede end: start=" + start + ", end=" + end);
+      throw MarketDataInputException.forProperty(
+          "trading.market-data.start", "must precede end=" + end);
     }
     requireNonBlank(csvPath, "csvPath");
     requireNonBlank(instrumentMetadataPath, "instrumentMetadataPath");
@@ -39,9 +40,17 @@ record MarketDataProperties(
     requireNonBlank(calendarRevision, "calendarRevision");
     requireNonBlank(resultsDirectory, "resultsDirectory");
     if (timeframes == null || timeframes.isEmpty()) {
-      throw new IllegalArgumentException("market-data requires at least one timeframe");
+      throw MarketDataInputException.forProperty(
+          "trading.market-data.timeframes", "market-data requires at least one timeframe");
     }
-    timeframes.forEach(Timeframe::fromLabel);
+    for (String timeframe : timeframes) {
+      try {
+        Timeframe.fromLabel(timeframe);
+      } catch (IllegalArgumentException e) {
+        throw MarketDataInputException.forProperty(
+            "trading.market-data.timeframes", e.getMessage());
+      }
+    }
   }
 
   /**
@@ -79,20 +88,26 @@ record MarketDataProperties(
       // OffsetDateTime.parse rejects values without an explicit UTC offset.
       parsed = OffsetDateTime.parse(value);
     } catch (RuntimeException e) {
-      throw new IllegalArgumentException(
-          "market-data " + property + " must be an offset-bearing ISO-8601 instant: " + value);
+      throw MarketDataInputException.forProperty(
+          "trading.market-data." + property,
+          "must be an offset-bearing ISO-8601 instant: " + value);
     }
     Instant instant = parsed.toInstant();
     if (instant.getEpochSecond() % 60 != 0) {
-      throw new IllegalArgumentException(
-          "market-data " + property + " must be minute-aligned UTC: " + value);
+      throw MarketDataInputException.forProperty(
+          "trading.market-data." + property, "must be minute-aligned UTC: " + value);
     }
     return instant;
   }
 
   private static void requireNonBlank(String value, String property) {
     if (value == null || value.isBlank()) {
-      throw new IllegalArgumentException("market-data requires " + property);
+      throw MarketDataInputException.forProperty(
+          "trading.market-data." + kebabCase(property), "market-data requires " + property);
     }
+  }
+
+  private static String kebabCase(String value) {
+    return value.replaceAll("([a-z])([A-Z])", "$1-$2").toLowerCase(java.util.Locale.ROOT);
   }
 }

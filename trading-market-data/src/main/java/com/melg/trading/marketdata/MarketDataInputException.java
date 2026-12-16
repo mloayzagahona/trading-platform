@@ -3,20 +3,31 @@ package com.melg.trading.marketdata;
 import java.util.Objects;
 
 /**
- * Signals a required market-data input that cannot be read or fails validation. Carries exactly the
- * facts the CLI diagnostic needs: the file, the row where applicable, and the reason.
+ * Signals a required market-data input that cannot be read or fails validation. Carries the
+ * applicable file or configuration property, optional row, and reason for the CLI diagnostic.
  */
 public final class MarketDataInputException extends RuntimeException {
   private final String file;
   private final Integer row;
+  private final String property;
 
   public MarketDataInputException(String file, Integer row, String reason) {
-    super(diagnostic(file, row, reason));
-    this.file = Objects.requireNonNull(file, "file");
-    this.row = row;
+    this(file, row, null, reason);
   }
 
-  /** Returns the file this failure identifies. */
+  private MarketDataInputException(String file, Integer row, String property, String reason) {
+    super(diagnostic(file, row, property, reason));
+    this.file = file;
+    this.row = row;
+    this.property = property;
+  }
+
+  /** Creates a structured diagnostic for an invalid configuration property. */
+  public static MarketDataInputException forProperty(String property, String reason) {
+    return new MarketDataInputException(null, null, property, reason);
+  }
+
+  /** Returns the file this failure identifies, or {@code null} for a configuration failure. */
   public String file() {
     return file;
   }
@@ -26,17 +37,37 @@ public final class MarketDataInputException extends RuntimeException {
     return row;
   }
 
+  /** Returns the invalid configuration property, or {@code null} for file failures. */
+  public String property() {
+    return property;
+  }
+
   /** Renders the single structured diagnostic: file, row where applicable, reason. */
   public String diagnostic() {
     return getMessage();
   }
 
-  private static String diagnostic(String file, Integer row, String reason) {
+  private static String diagnostic(String file, Integer row, String property, String reason) {
     Objects.requireNonNull(reason, "reason");
-    StringBuilder diagnostic = new StringBuilder("file=").append(file);
+    StringBuilder diagnostic = new StringBuilder();
+    if (file != null) {
+      diagnostic.append("file=").append(file);
+    }
+    if (property != null) {
+      if (!diagnostic.isEmpty()) {
+        diagnostic.append(' ');
+      }
+      diagnostic.append("property=").append(property);
+    }
     if (row != null) {
+      if (!diagnostic.isEmpty()) {
+        diagnostic.append(' ');
+      }
       diagnostic.append(" row=").append(row);
     }
-    return diagnostic.append(" reason=").append(reason).toString();
+    if (!diagnostic.isEmpty()) {
+      diagnostic.append(' ');
+    }
+    return diagnostic.append("reason=").append(reason).toString();
   }
 }

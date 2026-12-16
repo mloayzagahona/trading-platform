@@ -53,6 +53,18 @@ class CsvBarReaderTest {
   }
 
   @Test
+  void rejectsANonUtcOffsetEvenWhenTheInstantIsMinuteAligned() throws IOException {
+    Path file = write(HEADER + "\n2026-01-15T10:31:00-05:00,100.25,100.50,100.00,100.25,1\n");
+
+    MarketDataInputException failure =
+        assertThrows(MarketDataInputException.class, () -> CsvBarReader.readAll(file, TICK));
+
+    assertEquals(file.toString(), failure.file());
+    assertEquals(1, failure.row());
+    assertTrue(failure.diagnostic().contains("UTC offset"));
+  }
+
+  @Test
   void failsWhenFileIsMissingOrUnreadable() {
     Path missing = tempDir.resolve("absent.csv");
     MarketDataInputException failure =

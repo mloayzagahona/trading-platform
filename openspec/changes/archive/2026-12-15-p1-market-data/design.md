@@ -43,7 +43,7 @@ P0 delivered the six-module Maven reactor, architecture checks, and an in-memory
 - [Withholding the cropped first aggregate may surprise consumers expecting a full first bucket] → Record the behavior in the glossary and decisions doc, and cover it with an explicit test (withhold-without-warm-up-rows vs. complete-with-warm-up-rows).
 - [Calendar correctness across DST and early closes] → Explicit offset-bearing intervals plus dedicated DST, holiday, break, and early-close fixtures; the acceptance scenarios enumerate them.
 - [Manifest write on a read-only fixture mount] → Separate writable results directory; failure to write the manifest fails the run rather than degrading provenance.
-- [`TRUNCATED` flag is set in P1 but pattern-input exclusion lands in P2] → Keep the flag on the bar record now; consumers must honor it from P2 onward, and the spec requires the flag to exist.
+- [`TRUNCATED` flag is set in P1 but pattern-input exclusion lands in P2] → P1 preserves the flag on snapshot entries; P2 pattern-input consumers must exclude flagged bars. The main spec defines this milestone boundary.
 
 ## Migration Plan
 

@@ -4,6 +4,7 @@ import com.melg.trading.core.Timeframe;
 import com.melg.trading.marketdata.calendar.CalendarSession;
 import com.melg.trading.marketdata.calendar.YamlExchangeCalendar;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -30,18 +31,18 @@ final class BucketGrid {
     for (CalendarSession session : calendar.sessions()) {
       List<Instant> minutes = session.tradingMinutes();
       if (timeframe == Timeframe.DAY_1) {
-        buckets.add(wholeSessionBucket(minutes));
+        buckets.add(wholeSessionBucket(session.tradingDay(), minutes));
       } else {
-        chunksOfRuns(minutes, timeframe).forEach(buckets::add);
+        buckets.addAll(chunksOfRuns(session.tradingDay(), minutes, timeframe));
       }
     }
     return new BucketGrid(buckets);
   }
 
-  /** Returns the bucket containing the given scheduled trading minute. */
-  BucketSpec bucketFor(Instant minute) {
+  /** Returns the bucket for a minute already known to belong to this trading day. */
+  BucketSpec bucketFor(LocalDate tradingDay, Instant minute) {
     for (BucketSpec bucket : buckets) {
-      if (bucket.contains(minute)) {
+      if (bucket.tradingDay().equals(tradingDay) && bucket.contains(minute)) {
         return bucket;
       }
     }
@@ -53,11 +54,13 @@ final class BucketGrid {
     return buckets.stream().map(BucketSpec::closeAt).toList();
   }
 
-  private static BucketSpec wholeSessionBucket(List<Instant> minutes) {
-    return new BucketSpec(minutes.get(0), minutes.get(minutes.size() - 1), minutes.size(), false);
+  private static BucketSpec wholeSessionBucket(LocalDate tradingDay, List<Instant> minutes) {
+    return new BucketSpec(
+        tradingDay, Timeframe.DAY_1, minutes.getFirst(), minutes.getLast(), minutes.size(), false);
   }
 
-  private static List<BucketSpec> chunksOfRuns(List<Instant> minutes, Timeframe timeframe) {
+  private static List<BucketSpec> chunksOfRuns(
+      LocalDate tradingDay, List<Instant> minutes, Timeframe timeframe) {
     int width = widthInMinutes(timeframe);
     List<BucketSpec> chunks = new ArrayList<>();
     int start = 0;
@@ -70,7 +73,12 @@ final class BucketGrid {
         boolean truncated = chunkEnd - index < width;
         chunks.add(
             new BucketSpec(
-                minutes.get(index), minutes.get(chunkEnd - 1), chunkEnd - index, truncated));
+                tradingDay,
+                timeframe,
+                minutes.get(index),
+                minutes.get(chunkEnd - 1),
+                chunkEnd - index,
+                truncated));
         index = chunkEnd;
       }
       start = runEnd;

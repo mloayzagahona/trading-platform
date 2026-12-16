@@ -20,7 +20,7 @@ The CLI SHALL reject startup before opening any market-data source when it is la
 
 - **GIVEN** CSV replay is configured with a missing or unreadable input file, an unknown contract identifier, an unknown calendar revision, an unsupported timeframe, or a missing or non-minute-aligned `start`/`end` bound
 - **WHEN** the CLI starts in `BACKTEST` mode
-- **THEN** it rejects startup before opening the market-data source with a structured diagnostic identifying the failing input
+- **THEN** it rejects startup before opening the market-data source with one structured diagnostic identifying the fully qualified configuration property and reason
 
 ### Requirement: P1-R02 One-minute CSV row validation
 
@@ -90,14 +90,15 @@ When a configured `5m`, `15m`, `1h`, or `4h` bucket closes, aggregation SHALL us
 
 ### Requirement: P1-R05 Truncated, cropped, and forming buckets
 
-When a scheduled break shortens an intraday bucket, replay SHALL publish the shortened bar at the break with a `TRUNCATED` flag and exclude it from pattern inputs. When replay starts mid-bucket, earlier validated bars may complete that bucket without permitting trades before the requested start; if those earlier bars are unavailable outside the run range, withhold that cropped aggregate while continuing to publish base bars. End-of-file SHALL not finalize a forming bucket.
+P1 replay SHALL publish scheduled-break-truncated bars with a `TRUNCATED` flag and preserve it in snapshots; P2 pattern-input consumers SHALL exclude flagged bars. Publish a cropped aggregate only when all its scheduled constituent bars are available. End-of-file SHALL not finalize a forming bucket.
 
 #### Scenario: Publish a truncated bar at a scheduled break
 
 - **GIVEN** a scheduled break shortens an open intraday bucket
 - **WHEN** the break begins
 - **THEN** replay publishes the shortened bar at the break with a `TRUNCATED` flag
-- **AND** the truncated bar is excluded from pattern inputs
+- **AND** the snapshot entry retains its `TRUNCATED` flag for downstream consumers
+- **AND** P2 pattern-input consumers exclude the truncated bar
 
 #### Scenario: Withhold the cropped first aggregate
 
@@ -137,13 +138,13 @@ When bars close at the same watermark, replay SHALL synchronously deliver exactl
 
 ### Requirement: P1-R07 Structured failure diagnostics
 
-If a required input cannot be read or fails validation, the CLI SHALL exit nonzero with one structured diagnostic identifying the file, the row where applicable, and the reason. A failed run SHALL publish neither a success manifest nor partial result artifacts.
+If a required input cannot be read or fails validation, the CLI SHALL exit nonzero with exactly one structured diagnostic. File diagnostics SHALL identify the file, the row where applicable, and the reason; configuration diagnostics SHALL identify the fully qualified property and the reason. A missing scheduled minute SHALL identify the replay CSV and missing minute (there is no source row to identify). A failed run SHALL publish neither a success manifest nor partial result artifacts.
 
 #### Scenario: Emit one diagnostic per failure
 
 - **GIVEN** a run whose required input fails to read or fails validation
 - **WHEN** the run terminates
-- **THEN** it exits nonzero with exactly one structured diagnostic identifying the file, the row where applicable, and the reason
+- **THEN** it exits nonzero with exactly one structured diagnostic identifying the file and optional row, or the configuration property, and the reason
 
 #### Scenario: Leave no partial artifacts on failure
 

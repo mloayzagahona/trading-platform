@@ -1,6 +1,8 @@
 package com.melg.trading.marketdata.aggregation;
 
+import com.melg.trading.core.Timeframe;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Objects;
 
 /**
@@ -8,7 +10,13 @@ import java.util.Objects;
  * of the bucket; its bar closes at {@code lastMinute} plus one minute. {@code truncated} marks a
  * bucket cut short by a scheduled break; truncated bars are excluded from pattern inputs.
  */
-record BucketSpec(Instant firstMinute, Instant lastMinute, int expectedCount, boolean truncated) {
+record BucketSpec(
+    LocalDate tradingDay,
+    Timeframe timeframe,
+    Instant firstMinute,
+    Instant lastMinute,
+    int expectedCount,
+    boolean truncated) {
   BucketSpec {
     Objects.requireNonNull(firstMinute, "firstMinute");
     Objects.requireNonNull(lastMinute, "lastMinute");

@@ -1,5 +1,6 @@
 package com.melg.trading.app;
 
+import com.melg.trading.marketdata.MarketDataInputException;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
@@ -9,8 +10,8 @@ record TradingProperties(@DefaultValue("BACKTEST") String mode) {
 
   TradingProperties {
     if (!"BACKTEST".equals(mode)) {
-      throw new IllegalArgumentException(
-          "Unsupported trading mode: " + mode + "; expected BACKTEST");
+      throw MarketDataInputException.forProperty(
+          "trading.mode", "Unsupported trading mode: " + mode + "; expected BACKTEST");
     }
   }
 }

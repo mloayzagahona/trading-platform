@@ -2,16 +2,19 @@ package com.melg.trading.marketdata.aggregation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.melg.trading.core.CandleBar;
 import com.melg.trading.core.ReplayRange;
 import com.melg.trading.core.Timeframe;
+import com.melg.trading.marketdata.MarketDataInputException;
 import com.melg.trading.marketdata.calendar.CalendarSession;
 import com.melg.trading.marketdata.calendar.TradingInterval;
 import com.melg.trading.marketdata.calendar.YamlExchangeCalendar;
 import java.math.BigDecimal;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -19,6 +22,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class SessionBarAggregatorTest {
   private static final LocalDate DAY = LocalDate.of(2026, 1, 15);
@@ -207,15 +212,17 @@ class SessionBarAggregatorTest {
   void failsOnAMissingScheduledMinuteInsideTheRunRange() {
     YamlExchangeCalendar calendar = calendar(singleSession(interval("10:00", "11:00")));
     SessionBarAggregator aggregator =
-        new SessionBarAggregator(calendar, List.of(), range("10:00", "11:00"));
+        new SessionBarAggregator(calendar, List.of(), range("10:00", "11:00"), Path.of("bars.csv"));
 
     aggregator.accept(barClosingAt("10:01"));
     // Skip 10:02-10:04 and jump to 10:06: the scheduled in-range minute closing at 10:02 is
     // missing, so the run must fail.
-    IllegalArgumentException failure =
+    MarketDataInputException failure =
         assertThrows(
-            IllegalArgumentException.class, () -> aggregator.accept(barClosingAt("10:06")));
-    assertTrue(failure.getMessage().contains("Missing scheduled minute"));
+            MarketDataInputException.class, () -> aggregator.accept(barClosingAt("10:06")));
+    assertEquals(Path.of("bars.csv").toString(), failure.file());
+    assertNull(failure.row());
+    assertTrue(failure.diagnostic().contains("Missing scheduled minute"));
   }
 
   @Test
@@ -224,19 +231,21 @@ class SessionBarAggregatorTest {
     // Range starts at 10:00 but the first observed minute is 10:03: the in-range minutes closing
     // at 10:01 and 10:02 are missing, so the run must fail.
     SessionBarAggregator aggregator =
-        new SessionBarAggregator(calendar, List.of(), range("10:00", "11:00"));
+        new SessionBarAggregator(calendar, List.of(), range("10:00", "11:00"), Path.of("bars.csv"));
 
-    IllegalArgumentException failure =
+    MarketDataInputException failure =
         assertThrows(
-            IllegalArgumentException.class, () -> aggregator.accept(barClosingAt("10:04")));
-    assertTrue(failure.getMessage().contains("Missing scheduled minute"));
+            MarketDataInputException.class, () -> aggregator.accept(barClosingAt("10:04")));
+    assertEquals(Path.of("bars.csv").toString(), failure.file());
+    assertNull(failure.row());
+    assertTrue(failure.diagnostic().contains("Missing scheduled minute"));
   }
 
   @Test
   void failsOnAnUnexpectedNonTradingMinute() {
     YamlExchangeCalendar calendar = calendar(singleSession(interval("10:00", "11:00")));
     SessionBarAggregator aggregator =
-        new SessionBarAggregator(calendar, List.of(), range("10:00", "11:00"));
+        new SessionBarAggregator(calendar, List.of(), range("10:00", "11:00"), Path.of("bars.csv"));
 
     // 11:30 is outside the declared session, so it is not a trading minute.
     IllegalArgumentException failure =
@@ -269,8 +278,10 @@ class SessionBarAggregatorTest {
         new SessionBarAggregator(calendar, List.of(Timeframe.DAY_1), range("10:00", "13:00"));
 
     // Feed every scheduled minute: closes 10:01 through 13:00 cover minutes 10:00 through 12:59.
+    Instant delayedAvailability = instant("13:01");
+    aggregator.accept(barClosingAt(instant("10:01"), delayedAvailability));
     List<CandleBar> lastClosed = List.of();
-    for (Instant close = instant("10:01");
+    for (Instant close = instant("10:02");
         !close.isAfter(instant("13:00"));
         close = close.plusSeconds(60)) {
       lastClosed = aggregator.accept(barClosingAt(close));
@@ -284,7 +295,51 @@ class SessionBarAggregatorTest {
             .orElseThrow();
     assertEquals(instant("10:00"), daily.start());
     assertEquals(instant("13:00"), daily.end());
+    assertEquals(delayedAvailability, daily.availableAt());
     assertFalse(daily.truncated());
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void dailyCoverageCountsOnlyScheduledMinutesOfThatSession(boolean hasAllWarmUpMinutes) {
+    YamlExchangeCalendar calendar =
+        calendar(
+            singleSession(interval("10:00", "10:02"), interval("10:04", "10:05")),
+            new CalendarSession(DAY.plusDays(1), List.of(interval("10:02", "10:04"))));
+    SessionBarAggregator aggregator =
+        new SessionBarAggregator(calendar, List.of(Timeframe.DAY_1), range("10:02", "10:05"));
+
+    aggregator.accept(barClosingAt("10:01"));
+    if (hasAllWarmUpMinutes) {
+      aggregator.accept(barClosingAt("10:02"));
+    }
+    aggregator.accept(barClosingAt("10:03"));
+    List<CandleBar> otherSession = aggregator.accept(barClosingAt("10:04"));
+    List<CandleBar> firstSession = aggregator.accept(barClosingAt("10:05"));
+    aggregator.finish();
+
+    assertEquals(2, otherSession.size());
+    assertEquals(instant("10:02"), otherSession.get(1).start());
+    assertEquals(2, otherSession.get(1).volume());
+    assertEquals(barClosingAt("10:05"), firstSession.get(0));
+    assertEquals(hasAllWarmUpMinutes ? 2 : 1, firstSession.size());
+    if (hasAllWarmUpMinutes) {
+      assertEquals(instant("10:00"), firstSession.get(1).start());
+      assertEquals(3, firstSession.get(1).volume());
+    }
+  }
+
+  @Test
+  void withholdsDailyBarWhenAnInteriorWarmUpMinuteIsMissing() {
+    YamlExchangeCalendar calendar =
+        calendar(singleSession(interval("10:00", "10:02"), interval("10:04", "10:05")));
+    SessionBarAggregator aggregator =
+        new SessionBarAggregator(calendar, List.of(Timeframe.DAY_1), range("10:02", "10:05"));
+    aggregator.accept(barClosingAt("10:01"));
+
+    CandleBar finalBar = barClosingAt("10:05");
+    assertEquals(List.of(finalBar), aggregator.accept(finalBar));
+    aggregator.finish();
   }
 
   @Test
@@ -293,7 +348,7 @@ class SessionBarAggregatorTest {
     // The range extends to 11:00 but the stream ends at 10:30: the scheduled minutes closing
     // after 10:30 are missing, so finish must fail the run.
     SessionBarAggregator aggregator =
-        new SessionBarAggregator(calendar, List.of(), range("10:00", "11:00"));
+        new SessionBarAggregator(calendar, List.of(), range("10:00", "11:00"), Path.of("bars.csv"));
 
     for (Instant close = instant("10:01");
         !close.isAfter(instant("10:30"));
@@ -301,19 +356,21 @@ class SessionBarAggregatorTest {
       aggregator.accept(barClosingAt(close));
     }
 
-    IllegalArgumentException failure =
-        assertThrows(IllegalArgumentException.class, aggregator::finish);
-    assertTrue(failure.getMessage().contains("Missing scheduled minute"));
+    MarketDataInputException failure =
+        assertThrows(MarketDataInputException.class, aggregator::finish);
+    assertEquals(Path.of("bars.csv").toString(), failure.file());
+    assertNull(failure.row());
+    assertTrue(failure.diagnostic().contains("Missing scheduled minute"));
     // The last observed bar closed at 10:30 (covering minute 10:29); minute 10:30 is the first
     // scheduled minute without a row.
-    assertTrue(failure.getMessage().contains(instant("10:30").toString()));
+    assertTrue(failure.diagnostic().contains(instant("10:30").toString()));
   }
 
   @Test
   void finishPassesWhenEveryScheduledMinuteIsObserved() {
     YamlExchangeCalendar calendar = calendar(singleSession(interval("10:00", "11:00")));
     SessionBarAggregator aggregator =
-        new SessionBarAggregator(calendar, List.of(), range("10:00", "11:00"));
+        new SessionBarAggregator(calendar, List.of(), range("10:00", "11:00"), Path.of("bars.csv"));
 
     for (Instant close = instant("10:01");
         !close.isAfter(instant("11:00"));
@@ -341,14 +398,16 @@ class SessionBarAggregatorTest {
     // the first in-range scheduled minute is still missing, so finish must fail.
     YamlExchangeCalendar calendar = calendar(singleSession(interval("09:00", "11:00")));
     SessionBarAggregator aggregator =
-        new SessionBarAggregator(calendar, List.of(), range("10:00", "11:00"));
+        new SessionBarAggregator(calendar, List.of(), range("10:00", "11:00"), Path.of("bars.csv"));
 
     aggregator.accept(barClosingAt(instant("09:59"))); // warm-up
     aggregator.accept(barClosingAt(instant("10:00"))); // closes exactly at start: excluded
 
-    IllegalArgumentException failure =
-        assertThrows(IllegalArgumentException.class, aggregator::finish);
-    assertTrue(failure.getMessage().contains("Missing scheduled minute"));
+    MarketDataInputException failure =
+        assertThrows(MarketDataInputException.class, aggregator::finish);
+    assertEquals(Path.of("bars.csv").toString(), failure.file());
+    assertNull(failure.row());
+    assertTrue(failure.diagnostic().contains("Missing scheduled minute"));
   }
 
   private static int countTimeframe(List<CandleBar> bars, Timeframe timeframe) {
@@ -383,23 +442,23 @@ class SessionBarAggregatorTest {
   }
 
   private static CandleBar barClosingAt(Instant close) {
-    return bar(close, "20000.00", "20000.00", "20000.00", "20000.00", 1);
+    return barClosingAt(close, close);
   }
 
-  private static CandleBar bar(
-      Instant close, String open, String high, String low, String closePrice, long volume) {
+  private static CandleBar barClosingAt(Instant close, Instant availableAt) {
+    BigDecimal price = new BigDecimal("20000.00");
     return new CandleBar(
         "MNQ-SYNTHETIC",
         Timeframe.MINUTE_1,
         close.minusSeconds(60),
         close,
-        close,
+        availableAt,
         0L,
-        new BigDecimal(open),
-        new BigDecimal(high),
-        new BigDecimal(low),
-        new BigDecimal(closePrice),
-        volume,
+        price,
+        price,
+        price,
+        price,
+        1,
         false);
   }
 

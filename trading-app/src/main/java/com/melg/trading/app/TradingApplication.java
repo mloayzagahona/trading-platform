@@ -120,7 +120,8 @@ public class TradingApplication {
             new SessionBarAggregator(
                 calendar,
                 timeframes,
-                new ReplayRange(properties.startInstant(), properties.endInstant())));
+                new ReplayRange(properties.startInstant(), properties.endInstant()),
+                csv));
   }
 
   /** Renders replay timestamps for operators in New York civil time with the effective offset. */
