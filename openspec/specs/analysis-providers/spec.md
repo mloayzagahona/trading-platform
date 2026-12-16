@@ -1,10 +1,10 @@
-# Spec Delta
+# analysis-providers Specification
 
 ## Purpose
 
 Define the analysis-provider SPI and registry: provider identity and exact API-compatibility validation, required-capability binding with deterministic dependency resolution, fresh isolated per-run instances, and causal same-watermark snapshot processing with readiness propagation.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: P2-R01 Provider identity and compatibility validation
 
@@ -166,3 +166,14 @@ When identical ordered snapshots and provider/API versions are processed in inde
 - **GIVEN** a run processing snapshots up to watermark `w`
 - **WHEN** later snapshots are appended and the sequence is replayed from the start
 - **THEN** the results produced at watermarks up to and including `w` are unchanged
+
+### Requirement: P2-R11 Observable ordered results
+
+When analysis completes for a snapshot, the platform SHALL notify a registered result listener with that snapshot and an immutable list of its results in deterministic provider/capability order. With no result listener registered, replay behavior SHALL remain unchanged.
+
+#### Scenario: Observe completed results
+
+- **GIVEN** a registered result listener and a snapshot processed by the analysis consumer
+- **WHEN** all providers complete successfully for that snapshot
+- **THEN** the listener receives the snapshot and the complete ordered results exactly once
+- **AND** it receives no partial results if a provider fails

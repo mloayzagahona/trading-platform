@@ -13,6 +13,7 @@ import com.melg.trading.core.analysis.AnalysisInstance;
 import com.melg.trading.core.analysis.AnalysisProviderDescriptor;
 import com.melg.trading.core.analysis.AnalysisProviderFactory;
 import com.melg.trading.core.analysis.AnalysisResult;
+import com.melg.trading.core.analysis.AnalysisResultListener;
 import com.melg.trading.core.analysis.CapabilityId;
 import java.math.BigDecimal;
 import java.nio.file.Files;
@@ -33,6 +34,7 @@ class AnalysisCompositionTest {
   private static final AtomicInteger OPENED = new AtomicInteger();
   private static final AtomicInteger EVALUATED = new AtomicInteger();
   private static final List<Instant> WATERMARKS = new ArrayList<>();
+  private static final List<List<AnalysisResult>> RESULTS = new ArrayList<>();
 
   @Test
   void discoversConfigurationBeansAndExecutesProvider() {
@@ -99,10 +101,12 @@ class AnalysisCompositionTest {
   @Test
   void composedReplayPreservesMarketSnapshotSequence(@TempDir Path results) {
     WATERMARKS.clear();
+    RESULTS.clear();
     EVALUATED.set(0);
     var root = Path.of("../data/synthetic/valid-session").toAbsolutePath().normalize();
     var application = TradingApplication.application();
-    application.addPrimarySources(Set.of(ValidConfig.class, ObserverConfig.class));
+    application.addPrimarySources(
+        Set.of(ValidConfig.class, ObserverConfig.class, ResultObserverConfig.class));
     try (var context =
         application.run(
             "--trading.market-data.start=2026-01-15T14:30:00Z",
@@ -123,6 +127,8 @@ class AnalysisCompositionTest {
             .toList(),
         WATERMARKS);
     assertEquals(5, EVALUATED.get());
+    assertEquals(5, RESULTS.size());
+    assertEquals(OUTPUT, RESULTS.getFirst().getFirst().capabilityId());
     assertTrue(Files.exists(results.resolve("manifest.json")));
   }
 
@@ -164,6 +170,14 @@ class AnalysisCompositionTest {
     @Bean
     MarketSnapshotListener observer() {
       return snapshot -> WATERMARKS.add(snapshot.watermark());
+    }
+  }
+
+  @Configuration(proxyBeanMethods = false)
+  static class ResultObserverConfig {
+    @Bean
+    AnalysisResultListener resultObserver() {
+      return (snapshot, analysisResults) -> RESULTS.add(analysisResults);
     }
   }
 

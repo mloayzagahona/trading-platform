@@ -5,6 +5,7 @@ import com.melg.trading.core.MarketSnapshot;
 import com.melg.trading.core.analysis.AnalysisInstance;
 import com.melg.trading.core.analysis.AnalysisProviderDescriptor;
 import com.melg.trading.core.analysis.AnalysisResult;
+import com.melg.trading.core.analysis.AnalysisResultListener;
 import com.melg.trading.core.analysis.CapabilityId;
 import com.melg.trading.core.analysis.Readiness;
 import java.time.Instant;
@@ -17,9 +18,11 @@ import java.util.Objects;
 /** Per-run, synchronous analysis execution. */
 public final class AnalysisConsumer {
   private final List<ProviderInstance> providers;
+  private final AnalysisResultListener resultListener;
   private Instant lastWatermark;
 
-  AnalysisConsumer(AnalysisPlan plan) {
+  public AnalysisConsumer(AnalysisPlan plan, AnalysisResultListener resultListener) {
+    this.resultListener = Objects.requireNonNull(resultListener, "resultListener");
     providers =
         plan.providers().stream()
             .map(factory -> new ProviderInstance(factory.descriptor(), factory.createInstance()))
@@ -63,7 +66,9 @@ public final class AnalysisConsumer {
             failure);
       }
     }
-    return List.copyOf(ordered);
+    List<AnalysisResult> results = List.copyOf(ordered);
+    resultListener.onResults(snapshot, results);
+    return results;
   }
 
   private static void validate(

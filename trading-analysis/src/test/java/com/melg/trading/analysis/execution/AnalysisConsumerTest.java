@@ -15,6 +15,7 @@ import com.melg.trading.core.analysis.AnalysisInstance;
 import com.melg.trading.core.analysis.AnalysisProviderDescriptor;
 import com.melg.trading.core.analysis.AnalysisProviderFactory;
 import com.melg.trading.core.analysis.AnalysisResult;
+import com.melg.trading.core.analysis.AnalysisResultListener;
 import com.melg.trading.core.analysis.CapabilityId;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -56,16 +57,37 @@ class AnalysisConsumerTest {
             };
           }
         };
-    var factory =
-        new AnalysisConsumerFactory(new AnalysisProviderRegistry(List.of(provider)).resolve());
-    var first = factory.create();
-    var second = factory.create();
+    var plan = new AnalysisProviderRegistry(List.of(provider)).resolve();
+    var first = new AnalysisConsumer(plan, (snapshot, results) -> {});
+    var second = new AnalysisConsumer(plan, (snapshot, results) -> {});
     assertNotSame(first, second);
     assertEquals(first.onSnapshot(snapshot(TIME)), second.onSnapshot(snapshot(TIME)));
     assertEquals(
         first.onSnapshot(snapshot(TIME.plusSeconds(60))),
         second.onSnapshot(snapshot(TIME.plusSeconds(60))));
     assertThrows(IllegalArgumentException.class, () -> first.onSnapshot(snapshot(TIME)));
+  }
+
+  @Test
+  void observesOrderedResultsAfterSnapshotCompletes() {
+    var observed = new java.util.ArrayList<List<AnalysisResult>>();
+    AnalysisResultListener listener = (snapshot, results) -> observed.add(results);
+    var consumer =
+        new AnalysisConsumer(
+            new AnalysisProviderRegistry(
+                    List.of(
+                        provider(
+                            "first",
+                            OUTPUT,
+                            Set.of(),
+                            (snapshot, inputs) ->
+                                List.of(
+                                    AnalysisResult.notReady(
+                                        OUTPUT, snapshot.watermark(), snapshot.publishedAt())))))
+                .resolve(),
+            listener);
+    var results = consumer.onSnapshot(snapshot(TIME));
+    assertEquals(List.of(results), observed);
   }
 
   @Test
@@ -201,6 +223,7 @@ class AnalysisConsumerTest {
   void providerFailurePropagatesOnceWithContextAndStopsExecution() {
     var calls = new java.util.concurrent.atomic.AtomicInteger();
     var dependentCalls = new java.util.concurrent.atomic.AtomicInteger();
+    var observed = new java.util.concurrent.atomic.AtomicInteger();
     var failure = new IllegalArgumentException("fixture failure");
     var upstream =
         provider(
@@ -224,13 +247,18 @@ class AnalysisConsumerTest {
     var thrown =
         assertThrows(
             IllegalStateException.class,
-            () -> consumer(upstream, downstream).onSnapshot(snapshot(TIME)));
+            () ->
+                new AnalysisConsumer(
+                        new AnalysisProviderRegistry(List.of(upstream, downstream)).resolve(),
+                        (snapshot, results) -> observed.incrementAndGet())
+                    .onSnapshot(snapshot(TIME)));
     assertEquals(failure, thrown.getCause());
     assertTrue(thrown.getMessage().contains("upstream"));
     assertTrue(thrown.getMessage().contains("output"));
     assertTrue(thrown.getMessage().contains(TIME.toString()));
     assertEquals(1, calls.get());
     assertEquals(0, dependentCalls.get());
+    assertEquals(0, observed.get());
   }
 
   @Test
@@ -281,8 +309,8 @@ class AnalysisConsumerTest {
   }
 
   private static AnalysisConsumer consumer(AnalysisProviderFactory... providers) {
-    return new AnalysisConsumerFactory(new AnalysisProviderRegistry(List.of(providers)).resolve())
-        .create();
+    return new AnalysisConsumer(
+        new AnalysisProviderRegistry(List.of(providers)).resolve(), (snapshot, results) -> {});
   }
 
   private static AnalysisProviderFactory provider(

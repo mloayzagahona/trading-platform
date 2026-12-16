@@ -3,7 +3,7 @@ package com.melg.trading.analysis.fixture;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
-import com.melg.trading.analysis.execution.AnalysisConsumerFactory;
+import com.melg.trading.analysis.execution.AnalysisConsumer;
 import com.melg.trading.analysis.registry.AnalysisProviderRegistry;
 import com.melg.trading.core.BarClosed;
 import com.melg.trading.core.CandleBar;
@@ -21,9 +21,9 @@ class ThreeCloseAverageProviderTest {
   @Test
   void warmsUpAndIgnoresAggregatesAndTruncatedBars() {
     var consumer =
-        new AnalysisConsumerFactory(
-                new AnalysisProviderRegistry(List.of(new ThreeCloseAverageProvider())).resolve())
-            .create();
+        new AnalysisConsumer(
+            new AnalysisProviderRegistry(List.of(new ThreeCloseAverageProvider())).resolve(),
+            (snapshot, results) -> {});
     assertEquals(
         Readiness.NOT_READY, consumer.onSnapshot(snapshot(1, "1", false)).getFirst().readiness());
     assertEquals(
@@ -37,18 +37,19 @@ class ThreeCloseAverageProviderTest {
 
   @Test
   void independentRunsRepeatFixtureResults() {
-    var factory =
-        new AnalysisConsumerFactory(
-            new AnalysisProviderRegistry(List.of(new ThreeCloseAverageProvider())).resolve());
-    var one = factory.create();
-    var two = factory.create();
+    var plan = new AnalysisProviderRegistry(List.of(new ThreeCloseAverageProvider())).resolve();
+    var one = new AnalysisConsumer(plan, (snapshot, results) -> {});
+    var two = new AnalysisConsumer(plan, (snapshot, results) -> {});
     for (int i = 1; i <= 4; i++) {
       assertEquals(
           one.onSnapshot(snapshot(i, Integer.toString(i), false)),
           two.onSnapshot(snapshot(i, Integer.toString(i), false)));
     }
     assertFalse(
-        factory.create().onSnapshot(snapshot(1, "1", false)).getFirst().readiness()
+        new AnalysisConsumer(plan, (snapshot, results) -> {})
+                .onSnapshot(snapshot(1, "1", false))
+                .getFirst()
+                .readiness()
             == Readiness.READY);
   }
 

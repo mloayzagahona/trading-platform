@@ -1,6 +1,6 @@
 package com.melg.trading.app;
 
-import com.melg.trading.analysis.execution.AnalysisConsumerFactory;
+import com.melg.trading.analysis.execution.AnalysisConsumer;
 import com.melg.trading.analysis.registry.AnalysisProviderRegistry;
 import com.melg.trading.backtesting.PassthroughBarAggregation;
 import com.melg.trading.backtesting.ReplayCoordinator;
@@ -10,6 +10,7 @@ import com.melg.trading.core.MarketSnapshotListener;
 import com.melg.trading.core.ReplayRange;
 import com.melg.trading.core.Timeframe;
 import com.melg.trading.core.analysis.AnalysisProviderFactory;
+import com.melg.trading.core.analysis.AnalysisResultListener;
 import com.melg.trading.marketdata.MarketDataInputException;
 import com.melg.trading.marketdata.aggregation.SessionBarAggregator;
 import com.melg.trading.marketdata.calendar.CalendarLoader;
@@ -137,11 +138,29 @@ public class TradingApplication {
   }
 
   @Bean
+  MarketSnapshotListener analysisSnapshotListener(
+      ObjectProvider<AnalysisProviderFactory> analysisProviders,
+      List<AnalysisResultListener> resultListeners) {
+    var factories = analysisProviders.orderedStream().toList();
+    if (factories.isEmpty()) {
+      return snapshot -> {};
+    }
+    var plan = new AnalysisProviderRegistry(factories).resolve();
+    AnalysisResultListener resultListener =
+        (snapshot, results) -> {
+          for (AnalysisResultListener listener : resultListeners) {
+            listener.onResults(snapshot, results);
+          }
+        };
+    var consumer = new AnalysisConsumer(plan, resultListener);
+    return consumer::onSnapshot;
+  }
+
+  @Bean
   ApplicationRunner replay(
       ObjectProvider<BarSource> sources,
       ObjectProvider<BarAggregation> aggregations,
       ObjectProvider<MarketSnapshotListener> listeners,
-      ObjectProvider<AnalysisProviderFactory> analysisProviders,
       ObjectProvider<MarketDataProperties> marketDataProperties,
       ObjectProvider<ProvenanceManifestWriter> manifestWriter,
       ReplayCoordinator coordinator) {
@@ -152,19 +171,8 @@ public class TradingApplication {
       }
       BarAggregation aggregation = aggregations.getIfAvailable(PassthroughBarAggregation::new);
       var listenerChain = listeners.orderedStream().toList();
-      var factories = analysisProviders.orderedStream().toList();
-      var consumer =
-          factories.isEmpty()
-              ? null
-              : new AnalysisConsumerFactory(new AnalysisProviderRegistry(factories).resolve())
-                  .create();
       MarketSnapshotListener composite =
-          snapshot -> {
-            listenerChain.forEach(each -> each.onSnapshot(snapshot));
-            if (consumer != null) {
-              consumer.onSnapshot(snapshot);
-            }
-          };
+          snapshot -> listenerChain.forEach(each -> each.onSnapshot(snapshot));
       coordinator.replay(source, aggregation, composite);
       publishManifest(marketDataProperties.getIfAvailable(), manifestWriter.getIfAvailable());
       System.out.println("ReplayCompleted orders=0");

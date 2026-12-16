@@ -13,7 +13,9 @@ import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Set;
 
-/** Test fixture: the arithmetic mean is rounded to eight decimal places, half up. */
+/**
+ * Factory-pattern test fixture; the arithmetic mean is rounded to eight decimal places, half up.
+ */
 public final class ThreeCloseAverageProvider implements AnalysisProviderFactory {
   public static final CapabilityId CAPABILITY = new CapabilityId("test.average-three");
   private static final AnalysisProviderDescriptor DESCRIPTOR =

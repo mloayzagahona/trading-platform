@@ -28,6 +28,7 @@
 
 - [x] 5.1 After context refresh, discover registered `AnalysisProviderFactory` beans and resolve the registry and plan in the replay runner before calling `ReplayCoordinator.replay` or opening the `BarSource`; verify with in-test factories that each rejection (duplicate ID, wrong API version, missing/ambiguous capability, cycle) aborts startup before the source opens, that a factory registered only through application composition exposes its capability without any `trading-core` edit (P2-R08), and that zero factories leave startup and replay unchanged
 - [x] 5.2 Wire the per-run analysis consumer into the replay runner's listener chain; verify composed replay preserves P1 snapshot count, ordering, watermarks, and console output, and that a provider failure aborts the run before the provenance manifest is written (no success manifest)
+- [x] 5.3 Expose completed ordered per-snapshot results through a JDK-only listener contract and Spring observer composition; resolve the analysis listener at the composition boundary, remove the redundant consumer-factory wrapper, and verify completed-only delivery and unchanged no-provider replay.
 
 ## 6. Integrated exit gate
 
