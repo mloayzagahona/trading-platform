@@ -1,7 +1,6 @@
 package com.melg.trading.analysis.fixture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import com.melg.trading.analysis.execution.AnalysisConsumer;
 import com.melg.trading.analysis.registry.AnalysisProviderRegistry;
@@ -22,8 +21,7 @@ class ThreeCloseAverageProviderTest {
   void warmsUpAndIgnoresAggregatesAndTruncatedBars() {
     var consumer =
         new AnalysisConsumer(
-            new AnalysisProviderRegistry(List.of(new ThreeCloseAverageProvider())).resolve(),
-            (snapshot, results) -> {});
+            new AnalysisProviderRegistry(List.of(new ThreeCloseAverageProvider())).resolve());
     assertEquals(
         Readiness.NOT_READY, consumer.onSnapshot(snapshot(1, "1", false)).getFirst().readiness());
     assertEquals(
@@ -38,19 +36,16 @@ class ThreeCloseAverageProviderTest {
   @Test
   void independentRunsRepeatFixtureResults() {
     var plan = new AnalysisProviderRegistry(List.of(new ThreeCloseAverageProvider())).resolve();
-    var one = new AnalysisConsumer(plan, (snapshot, results) -> {});
-    var two = new AnalysisConsumer(plan, (snapshot, results) -> {});
+    var one = new AnalysisConsumer(plan);
+    var two = new AnalysisConsumer(plan);
     for (int i = 1; i <= 4; i++) {
       assertEquals(
           one.onSnapshot(snapshot(i, Integer.toString(i), false)),
           two.onSnapshot(snapshot(i, Integer.toString(i), false)));
     }
-    assertFalse(
-        new AnalysisConsumer(plan, (snapshot, results) -> {})
-                .onSnapshot(snapshot(1, "1", false))
-                .getFirst()
-                .readiness()
-            == Readiness.READY);
+    var fresh = new AnalysisConsumer(plan);
+    var result = fresh.onSnapshot(snapshot(1, "1", false)).getFirst();
+    assertEquals(Readiness.NOT_READY, result.readiness());
   }
 
   private static MarketSnapshot snapshot(int minute, String close, boolean truncated) {

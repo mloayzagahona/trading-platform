@@ -38,4 +38,4 @@
 ## Workflow follow-up
 
 - [x] Update `progress.md` P2 status and the standalone P2 EARS specification status after implementation and verification.
-- [ ] Sync the `analysis-providers` delta into the main specs, then archive the change after review requirements are satisfied.
+- [x] Sync the `analysis-providers` delta into the main specs and archive the change. The maintainer approved archiving while review follow-up was still pending.

@@ -101,18 +101,26 @@ class AnalysisProviderRegistryTest {
 
   private static AnalysisProviderFactory graphProvider(
       String id, String output, Set<CapabilityId> required) {
-    return factory(
+    var descriptor =
         new AnalysisProviderDescriptor(
-            id, "1", AnalysisApi.CURRENT, Set.of(new CapabilityId(output)), required));
+            id, "1", AnalysisApi.CURRENT, Set.of(new CapabilityId(output)), required);
+    return new AnalysisProviderFactory() {
+      @Override
+      public AnalysisProviderDescriptor descriptor() {
+        return descriptor;
+      }
+
+      @Override
+      public AnalysisInstance createInstance() {
+        return (snapshot, inputs) -> List.of();
+      }
+    };
   }
 
   private static AnalysisProviderFactory provider(String id, String version, String api) {
-    return factory(
+    var descriptor =
         new AnalysisProviderDescriptor(
-            id, version, api, Set.of(new CapabilityId("output")), Set.of()));
-  }
-
-  private static AnalysisProviderFactory factory(AnalysisProviderDescriptor descriptor) {
+            id, version, api, Set.of(new CapabilityId("output")), Set.of());
     return new AnalysisProviderFactory() {
       @Override
       public AnalysisProviderDescriptor descriptor() {
