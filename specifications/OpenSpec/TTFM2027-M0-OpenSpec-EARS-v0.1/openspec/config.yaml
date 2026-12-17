@@ -1,0 +1,17 @@
+schema: spec-driven
+context: |
+  TTFM 2027 v0.7; Java 25; Spring Boot 4.x; Maven multi-module.
+  Base package com.melg.trading. TA4J adapters; BigDecimal/exact ticks.
+  SDD + EARS + TDD; backtest only; no live or paper trading in M0.
+  Master sources: docs/trading-specifications/ (user supplies unchanged).
+rules:
+  proposal:
+    - State milestone, source sections, dependencies and non-goals.
+  specs:
+    - Use stable EARS requirement IDs and SHALL language.
+    - Include positive and negative Given/When/Then scenarios.
+  design:
+    - Record module boundaries, decisions, compatibility evidence and unresolved items.
+  tasks:
+    - Map tasks to requirement IDs and use red-green-refactor.
+    - Require clean verify, strict OpenSpec validation and human approval before archive.
