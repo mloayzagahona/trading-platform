@@ -71,6 +71,9 @@ public class TradingApplication {
       if (marketData != null) {
         composeMarketData(context, marketData, backtesting);
       }
+      if (JadeCapInstallation.enabled(strategyProperties)) {
+        JadeCapInstallation.install(context, binder, marketData, backtesting);
+      }
     });
     return application;
   }
@@ -171,6 +174,7 @@ public class TradingApplication {
     context
         .getBeanFactory()
         .registerSingleton("tradingSessionCalendar", new YamlTradingSessionCalendar(calendar));
+    context.getBeanFactory().registerSingleton("exchangeCalendar", calendar);
     context
         .getBeanFactory()
         .registerSingleton("provenanceManifestWriter", new ProvenanceManifestWriter());

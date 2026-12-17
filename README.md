@@ -106,3 +106,18 @@ docker run --rm --network none \
 ```
 
 The CLI exits `0`, reports `ReplayCompleted orders=4` and `RunDirectory=/results/run-0001`, and the closed trade has net P&L `-4.30`, planned risk `6.30`, and final equity `9995.70`. Repeating the run in another results parent produces the same `canonicalHash` and identical `backtest-results.json`. A failed P4 run exits nonzero and leaves only a `FAILED` `run-manifest.json` in an allocated run directory. Legacy runs without `trading.backtesting` keep the `manifest.json` behavior above.
+
+## JadeCap profile
+
+JadeCap is disabled by default. To enable it in a backtest, include `JADECAP_POC_H1_M5` in `--trading.strategies.enabled-profile-ids` and include `1h` and `5m` in `--trading.market-data.timeframes`. H1 supplies the setup, the M5 grid supplies the session cutoff, and M1 bars are replayed automatically. Keep TTFM's other timeframes when running both profiles. The fixed priorities are TTFM `50` and JadeCap `60`, with the lower value winning same-direction conflicts. Set `--trading.strategies.jadecap.location-lookback=<1–120>` to override the default of 12 completed H1 bars.
+
+Run the JadeCap-only known-answer, invalidation, and session-cutoff fixtures without network access after Maven has resolved the dependencies:
+
+```sh
+unshare --user --map-current-user --net -- ./mvnw -B -o -pl trading-app -am \
+  -Dtest=P5JadeCapReplayTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+The suite generates its synthetic bars and calendars in temporary directories. To see JadeCap and TTFM compete in the packaged P4 fixture above, add `5m` to that command's timeframes and set `--trading.strategies.enabled-profile-ids=TTFM_2027_POC_FIXED_H4_M15,JADECAP_POC_H1_M5`. JadeCap loses the same-direction conflict to TTFM at 10:00 EDT.
+
+The [P5 specification](specifications/TradingPlatform-POC-P5-JadeCap-Combined-Evaluation-EARS-Specification.md) defines the EQ limit, gross 3R target, session rules, and synthetic acceptance cases.

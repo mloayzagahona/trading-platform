@@ -16,6 +16,7 @@ import com.melg.trading.core.backtesting.RunProvenance;
 import com.melg.trading.marketdata.provenance.ProvenanceManifest;
 import com.melg.trading.marketdata.provenance.ProvenanceManifestWriter;
 import com.melg.trading.strategies.StrategyPlan;
+import com.melg.trading.strategies.jadecap.JadeCapProfileConfig;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.ZoneId;
@@ -54,6 +55,7 @@ class ReplayConfiguration {
       ObjectProvider<InputIdentities> inputIdentities,
       ObjectProvider<ProvenanceManifestWriter> manifestWriter,
       ObjectProvider<StrategyPlan> strategyPlan,
+      ObjectProvider<JadeCapProfileConfig> jadeCap,
       BacktestingEngine backtestingEngine,
       ReplayCoordinator coordinator) {
     return args -> {
@@ -72,7 +74,7 @@ class ReplayConfiguration {
                 config,
                 instrumentFacts.getObject(),
                 inputIdentities.getObject(),
-                semanticConfiguration(properties, plan, config),
+                semanticConfiguration(properties, plan, config, jadeCap.getIfAvailable()),
                 runProvenance(plan),
                 Path.of(properties.resultsDirectory()));
         BacktestResult result =
@@ -88,7 +90,10 @@ class ReplayConfiguration {
   }
 
   private static String semanticConfiguration(
-      MarketDataProperties properties, StrategyPlan plan, BacktestConfiguration config) {
+      MarketDataProperties properties,
+      StrategyPlan plan,
+      BacktestConfiguration config,
+      JadeCapProfileConfig jadeCap) {
     List<String> profileIds =
         plan.strategies().stream()
             .map(enabled -> enabled.descriptor().profileId())
@@ -113,6 +118,13 @@ class ReplayConfiguration {
         .append('\n')
         .append("analysis.bindings=")
         .append(bindings);
+    if (jadeCap != null) {
+      builder
+          .append('\n')
+          .append(JadeCapInstallation.LOOKBACK_PROPERTY)
+          .append('=')
+          .append(jadeCap.lookback());
+    }
     for (String line : config.canonicalText().split("\n")) {
       builder.append('\n').append("backtesting.").append(line);
     }
