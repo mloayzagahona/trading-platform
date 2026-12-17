@@ -67,3 +67,42 @@ docker run --rm --network none \
 The run exits `0`, prints one snapshot line per closed minute bar, and writes `manifest.json` — the SHA-256 identities of the CSV, instrument metadata, calendar, and effective validated configuration, plus the calendar version — into the results directory. A failed run writes neither a manifest nor partial artifacts.
 
 The CLI displays New York time with its UTC offset (`-05:00` in winter, `-04:00` in summer). Replay events retain their UTC timestamps.
+
+## Offline P4 synthetic replay
+
+P4 adds the `MNQ-P4-SYNTHETIC-v1` fixture under `data/synthetic/p4-replay/` and runs the full backtesting pipeline when `trading.backtesting` is configured. The run writes a unique `run-NNNN` directory under the results parent containing `run-manifest.json`, `signals.csv`, `rejected-signals.csv`, `orders.csv`, `fills.csv`, `trades.csv`, `equity-curve.csv`, `events.jsonl`, and `backtest-results.json` with a canonical hash; it does not write the legacy `manifest.json`.
+
+To build and replay it offline with read-only fixture mount:
+
+```sh
+docker build -t melg-trading-platform:p4 .
+mkdir -p target/p4-results && chmod 777 target/p4-results
+docker run --rm --network none \
+  -v "$PWD/data/synthetic/p4-replay:/fixture:ro" \
+  -v "$PWD/target/p4-results:/results" \
+  melg-trading-platform:p4 \
+  --trading.market-data.start=2026-02-01T23:00:00Z \
+  --trading.market-data.end=2026-03-09T14:02:00Z \
+  --trading.market-data.csv-path=/fixture/bars.csv \
+  --trading.market-data.instrument-metadata-path=/fixture/instruments.yaml \
+  --trading.market-data.calendar-path=/fixture/calendar.yaml \
+  --trading.market-data.contract-id=MNQ-SYNTHETIC \
+  --trading.market-data.timeframes=1m,15m,1h,4h,1d \
+  --trading.market-data.calendar-revision=MNQ-P4-SYNTHETIC-v1 \
+  --trading.market-data.results-directory=/results \
+  --trading.strategies.enabled-profile-ids=TTFM_2027_POC_FIXED_H4_M15 \
+  --trading.backtesting.initial-capital=10000.00 \
+  --trading.backtesting.quantity=1 \
+  --trading.backtesting.max-positions-per-instrument=1 \
+  --trading.backtesting.max-pending-entries-per-instrument=1 \
+  --trading.backtesting.fee-per-contract-per-side=0.40 \
+  --trading.backtesting.slippage-ticks-per-market-or-stop-fill=1 \
+  --trading.backtesting.spread-ticks=1 \
+  --trading.backtesting.price-reference=TRADE_PRICE_PROXY \
+  --trading.backtesting.ambiguous-exit-policy=STOP_FIRST \
+  --trading.backtesting.limit-fill-policy=STRICT_TRADE_THROUGH \
+  --trading.backtesting.end-of-data-policy=MARK_OPEN_AND_FLAG \
+  --trading.backtesting.conflict-policy=REJECT_OPPOSING
+```
+
+The CLI exits `0`, reports `ReplayCompleted orders=4` and `RunDirectory=/results/run-0001`, and the closed trade has net P&L `-4.30`, planned risk `6.30`, and final equity `9995.70`. Repeating the run in another results parent produces the same `canonicalHash` and identical `backtest-results.json`. A failed P4 run exits nonzero and leaves only a `FAILED` `run-manifest.json` in an allocated run directory. Legacy runs without `trading.backtesting` keep the `manifest.json` behavior above.

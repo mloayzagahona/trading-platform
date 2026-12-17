@@ -54,6 +54,30 @@ final class P3ReplayHarness {
       List<com.melg.trading.core.strategy.StrategyProviderFactory> extraStrategies,
       List<String> enabledProfileIds) {
     var calendar = new P3FixtureSessionCalendar(FIXTURE.resolve("calendar.yaml"));
+    var strategyFactories = new ArrayList<com.melg.trading.core.strategy.StrategyProviderFactory>();
+    strategyFactories.add(new TtfmStrategyProvider(TtfmProfileConfig.defaults(PROFILE), calendar));
+    strategyFactories.addAll(extraStrategies);
+    return replayWithStrategyFactories(
+        csvName, end, overrides, reportsByWatermark, strategyFactories, enabledProfileIds);
+  }
+
+  static List<StrategyEvaluationBatch> replayWithStrategyFactories(
+      String csvName,
+      Instant end,
+      List<com.melg.trading.core.strategy.StrategyProviderFactory> strategyFactories,
+      List<String> enabledProfileIds) {
+    return replayWithStrategyFactories(
+        csvName, end, Map.of(), Map.of(), strategyFactories, enabledProfileIds);
+  }
+
+  private static List<StrategyEvaluationBatch> replayWithStrategyFactories(
+      String csvName,
+      Instant end,
+      Map<Instant, UnaryOperator<CandleBar>> overrides,
+      Map<Instant, List<ExecutionReport>> reportsByWatermark,
+      List<com.melg.trading.core.strategy.StrategyProviderFactory> strategyFactories,
+      List<String> enabledProfileIds) {
+    var calendar = new P3FixtureSessionCalendar(FIXTURE.resolve("calendar.yaml"));
     var yaml = CalendarLoader.load(FIXTURE.resolve("calendar.yaml"));
     BarSource source =
         () ->
@@ -76,9 +100,6 @@ final class P3ReplayHarness {
     var detectorProvider = new TtfmDetectorProvider(calendar);
     var consumer =
         new AnalysisConsumer(new AnalysisProviderRegistry(List.of(detectorProvider)).resolve());
-    var strategyFactories = new ArrayList<com.melg.trading.core.strategy.StrategyProviderFactory>();
-    strategyFactories.add(new TtfmStrategyProvider(TtfmProfileConfig.defaults(PROFILE), calendar));
-    strategyFactories.addAll(extraStrategies);
     var plan =
         new StrategyPlanValidator()
             .validate(strategyFactories, enabledProfileIds, List.of(detectorProvider.descriptor()));

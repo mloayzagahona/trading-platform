@@ -8,7 +8,9 @@ import java.util.Set;
 /** Validated immutable configuration for the restricted TTFM_2027_POC_FIXED_H4_M15 profile. */
 public record TtfmProfileConfig(
     String profileId,
+    String contractId,
     BigDecimal tickSize,
+    int quantity,
     int minStopTicks,
     int entryOffsetTicks,
     int stopBufferTicks,
@@ -25,6 +27,7 @@ public record TtfmProfileConfig(
     String smtMode,
     String selectionPolicy) {
   public static final String PROFILE_ID = "TTFM_2027_POC_FIXED_H4_M15";
+  public static final String DEFAULT_CONTRACT_ID = "MNQ-SYNTHETIC";
   public static final String SPEC_VERSION = "0.7";
   public static final String REQUIRED_PAIR = "H4/M15";
   public static final String REQUIRED_WICK_CONFIRMATION = "FOUR_HOUR_CLOSURE";
@@ -53,8 +56,14 @@ public record TtfmProfileConfig(
     if (!PROFILE_ID.equals(profileId)) {
       throw new IllegalArgumentException("unsupported profile: " + profileId);
     }
+    if (contractId == null || contractId.isBlank()) {
+      throw new IllegalArgumentException("contractId must not be blank");
+    }
     if (tickSize == null || tickSize.signum() <= 0) {
       throw new IllegalArgumentException("tickSize must be positive");
+    }
+    if (quantity <= 0) {
+      throw new IllegalArgumentException("quantity must be positive");
     }
     if (minStopTicks <= 0 || entryOffsetTicks < 0 || stopBufferTicks < 0) {
       throw new IllegalArgumentException("tick counts must be non-negative with positive minimum");
@@ -95,7 +104,9 @@ public record TtfmProfileConfig(
   public static TtfmProfileConfig defaults(String profileId) {
     return new TtfmProfileConfig(
         profileId,
+        DEFAULT_CONTRACT_ID,
         new BigDecimal("0.25"),
+        1,
         8,
         2,
         0,
@@ -113,6 +124,32 @@ public record TtfmProfileConfig(
         REQUIRED_SELECTION);
   }
 
+  /** Builds effective profile execution identity from validated instrument and backtest facts. */
+  public static TtfmProfileConfig forInstrument(
+      String profileId, String contractId, BigDecimal tickSize, int quantity) {
+    TtfmProfileConfig base = defaults(profileId);
+    return new TtfmProfileConfig(
+        base.profileId(),
+        contractId,
+        tickSize,
+        quantity,
+        base.minStopTicks(),
+        base.entryOffsetTicks(),
+        base.stopBufferTicks(),
+        base.targetR(),
+        base.minRoomR(),
+        base.maxWickFraction(),
+        base.maxWickInvalidations(),
+        base.maxAttemptsPerBias(),
+        base.confirmationCutoff(),
+        base.entryCutoff(),
+        base.flattenLeadMinutes(),
+        base.timeframePair(),
+        base.wickConfirmation(),
+        base.smtMode(),
+        base.selectionPolicy());
+  }
+
   /** Parses supported overrides and rejects unknown or unsupported settings. */
   public static TtfmProfileConfig from(String profileId, Map<String, String> settings) {
     var base = defaults(profileId);
@@ -126,7 +163,9 @@ public record TtfmProfileConfig(
     }
     return new TtfmProfileConfig(
         profileId,
+        base.contractId(),
         base.tickSize(),
+        base.quantity(),
         intSetting(settings, "min-stop-ticks", base.minStopTicks()),
         intSetting(settings, "entry-offset-ticks", base.entryOffsetTicks()),
         intSetting(settings, "stop-buffer-ticks", base.stopBufferTicks()),

@@ -73,7 +73,7 @@ class StrategyEngineTest {
         new StrategyPlan(
             List.of(new EnabledStrategy(factory.descriptor(), factory)),
             java.util.Map.of(),
-            List.of("1"),
+            List.of("2"),
             List.of());
     var arbiter = new SameWatermarkArbiter();
     var first = new StrategyEngine(plan, arbiter).evaluate(input(), Set.of());
@@ -106,7 +106,7 @@ class StrategyEngineTest {
         new StrategyPlan(
             List.of(new EnabledStrategy(throwing.descriptor(), throwing)),
             java.util.Map.of(),
-            List.of("1"),
+            List.of("2"),
             List.of());
     var failure =
         assertThrows(
@@ -130,7 +130,7 @@ class StrategyEngineTest {
                 new EnabledStrategy(longProvider.descriptor(), longProvider),
                 new EnabledStrategy(shortProvider.descriptor(), shortProvider)),
             java.util.Map.of(),
-            List.of("1"),
+            List.of("2"),
             List.of());
     var batch = new StrategyEngine(plan, new SameWatermarkArbiter()).evaluate(input(), Set.of());
     assertEquals(

@@ -128,7 +128,7 @@ class P3StartupAndManifestTest {
             .build()
             .readTree(Files.readString(composedResults.resolve("manifest.json")));
     assertEquals(List.of("test-profile"), list(json.get("enabledProfileIds")));
-    assertEquals(List.of("1"), list(json.get("strategyApiVersions")));
+    assertEquals(List.of("2"), list(json.get("strategyApiVersions")));
     assertEquals(List.of("1"), list(json.get("providerApiVersions")));
     assertEquals("up", json.get("capabilityBindings").get("output").asString());
     assertNotEquals(

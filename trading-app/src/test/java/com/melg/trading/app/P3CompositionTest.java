@@ -154,6 +154,35 @@ class P3CompositionTest {
   }
 
   @Test
+  void reversedProviderRegistrationOrderProducesSamePlanAndReplayOutcomes() {
+    Instant end = Instant.parse("2026-03-09T14:05:00Z");
+    var enabled = List.of(PROFILE, SyntheticCrossStrategyProvider.PROFILE_ID);
+    var forwardCalendar = P3ReplayHarness.calendar();
+    var forward =
+        P3ReplayHarness.replayWithStrategyFactories(
+            "bars.csv",
+            end,
+            List.of(
+                new TtfmStrategyProvider(TtfmProfileConfig.defaults(PROFILE), forwardCalendar),
+                new SyntheticCrossStrategyProvider("21499.50", 50)),
+            enabled);
+    var reversedCalendar = P3ReplayHarness.calendar();
+    var reversed =
+        P3ReplayHarness.replayWithStrategyFactories(
+            "bars.csv",
+            end,
+            List.of(
+                new SyntheticCrossStrategyProvider("21499.50", 50),
+                new TtfmStrategyProvider(TtfmProfileConfig.defaults(PROFILE), reversedCalendar)),
+            enabled);
+    assertEquals(forward, reversed);
+    assertTrue(forward.size() > 0);
+    assertEquals(
+        List.of(SyntheticCrossStrategyProvider.PROFILE_ID, PROFILE),
+        forward.getFirst().evaluations().stream().map(ProfileEvaluation::profileId).toList());
+  }
+
+  @Test
   void bothEnabledOpposingDirectionsRejectBoth() {
     Instant previous = Instant.parse("2026-03-09T13:59:00Z");
     var batches =

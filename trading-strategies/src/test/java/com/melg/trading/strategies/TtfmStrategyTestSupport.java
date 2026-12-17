@@ -39,7 +39,10 @@ final class TtfmStrategyTestSupport {
   }
 
   static TtfmStrategyInstance instance(Instant sessionEnd, Instant decision) {
-    var config = TtfmProfileConfig.defaults(TtfmProfileConfig.PROFILE_ID);
+    return instance(TtfmProfileConfig.defaults(TtfmProfileConfig.PROFILE_ID), sessionEnd);
+  }
+
+  static TtfmStrategyInstance instance(TtfmProfileConfig config, Instant sessionEnd) {
     return new TtfmStrategyInstance(config, singleSessionCalendar(sessionEnd));
   }
 

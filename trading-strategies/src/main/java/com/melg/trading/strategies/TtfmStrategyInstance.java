@@ -15,6 +15,7 @@ import com.melg.trading.core.strategy.StrategyInput;
 import com.melg.trading.core.strategy.StrategyInstance;
 import com.melg.trading.core.strategy.StrategyOutcome;
 import com.melg.trading.core.strategy.StrategyState;
+import com.melg.trading.core.strategy.TargetModification;
 import com.melg.trading.core.strategy.TradeIntent;
 import com.melg.trading.core.strategy.TradingSessionCalendar;
 import com.melg.trading.core.strategy.TtfmCapabilities;
@@ -57,6 +58,7 @@ final class TtfmStrategyInstance implements StrategyInstance {
   private final List<StrategyDecision> decisions = new ArrayList<>();
   private final List<TradeIntent> intents = new ArrayList<>();
   private final List<ProtectiveRequest> protectiveRequests = new ArrayList<>();
+  private final List<TargetModification> targetModifications = new ArrayList<>();
 
   private TradeIntent armedIntent;
   private String armedSetupKey;
@@ -83,6 +85,7 @@ final class TtfmStrategyInstance implements StrategyInstance {
     decisions.clear();
     intents.clear();
     protectiveRequests.clear();
+    targetModifications.clear();
 
     countBars(snapshot);
     trackSessionM1(snapshot);
@@ -107,7 +110,8 @@ final class TtfmStrategyInstance implements StrategyInstance {
         List.copyOf(decisions),
         List.copyOf(intents),
         List.copyOf(protectiveRequests),
-        observations);
+        observations,
+        List.copyOf(targetModifications));
   }
 
   private void countBars(MarketSnapshot snapshot) {
@@ -213,6 +217,15 @@ final class TtfmStrategyInstance implements StrategyInstance {
               armedIntent.direction() == Direction.LONG
                   ? report.price().add(config.targetR().multiply(risk))
                   : report.price().subtract(config.targetR().multiply(risk)));
+      targetModifications.add(
+          new TargetModification(
+              "target:" + armedIntent.intentId(),
+              profileId,
+              armedIntent.intentId(),
+              armedIntent.contractId(),
+              target,
+              currentWatermark,
+              "actual-fill 2R target"));
       transition(
           StrategyState.IN_TRADE,
           "TARGET_REARMED",
@@ -701,7 +714,7 @@ final class TtfmStrategyInstance implements StrategyInstance {
             trigger,
             stop,
             target,
-            1,
+            config.quantity(),
             decisionTime,
             expiry,
             setupKey,
@@ -710,8 +723,7 @@ final class TtfmStrategyInstance implements StrategyInstance {
   }
 
   private String contractId() {
-    // The single configured P1 contract identity for the P3 acceptance fixture.
-    return "MNQ-SYNTHETIC";
+    return config.contractId();
   }
 
   private BigDecimal normalizePrice(BigDecimal value) {

@@ -1,10 +1,18 @@
 package com.melg.trading.app;
 
+import com.melg.trading.backtesting.BacktestingEngine;
 import com.melg.trading.backtesting.PassthroughBarAggregation;
 import com.melg.trading.backtesting.ReplayCoordinator;
 import com.melg.trading.core.BarAggregation;
 import com.melg.trading.core.BarSource;
 import com.melg.trading.core.MarketSnapshotListener;
+import com.melg.trading.core.backtesting.BacktestConfiguration;
+import com.melg.trading.core.backtesting.BacktestEvaluationPort;
+import com.melg.trading.core.backtesting.BacktestRequest;
+import com.melg.trading.core.backtesting.BacktestResult;
+import com.melg.trading.core.backtesting.InputIdentities;
+import com.melg.trading.core.backtesting.InstrumentFacts;
+import com.melg.trading.core.backtesting.RunProvenance;
 import com.melg.trading.marketdata.provenance.ProvenanceManifest;
 import com.melg.trading.marketdata.provenance.ProvenanceManifestWriter;
 import com.melg.trading.strategies.StrategyPlan;
@@ -39,9 +47,14 @@ class ReplayConfiguration {
       ObjectProvider<BarSource> sources,
       ObjectProvider<BarAggregation> aggregations,
       Supplier<MarketSnapshotListener> replaySnapshotListeners,
+      Supplier<BacktestEvaluationPort> backtestEvaluationPorts,
       ObjectProvider<MarketDataProperties> marketDataProperties,
+      ObjectProvider<BacktestingProperties> backtestingProperties,
+      ObjectProvider<InstrumentFacts> instrumentFacts,
+      ObjectProvider<InputIdentities> inputIdentities,
       ObjectProvider<ProvenanceManifestWriter> manifestWriter,
       ObjectProvider<StrategyPlan> strategyPlan,
+      BacktestingEngine backtestingEngine,
       ReplayCoordinator coordinator) {
     return args -> {
       BarSource source = sources.getIfAvailable();
@@ -49,13 +62,80 @@ class ReplayConfiguration {
         throw new IllegalStateException("No market-data source configured for BACKTEST");
       }
       BarAggregation aggregation = aggregations.getIfAvailable(PassthroughBarAggregation::new);
+      StrategyPlan plan = strategyPlan.getIfAvailable(StrategyPlan::empty);
+      BacktestingProperties backtesting = backtestingProperties.getIfAvailable();
+      if (backtesting != null) {
+        MarketDataProperties properties = marketDataProperties.getObject();
+        BacktestConfiguration config = backtesting.toConfiguration();
+        BacktestRequest request =
+            new BacktestRequest(
+                config,
+                instrumentFacts.getObject(),
+                inputIdentities.getObject(),
+                semanticConfiguration(properties, plan, config),
+                runProvenance(plan),
+                Path.of(properties.resultsDirectory()));
+        BacktestResult result =
+            backtestingEngine.execute(request, source, aggregation, backtestEvaluationPorts.get());
+        System.out.println("ReplayCompleted orders=" + result.orderCount());
+        System.out.println("RunDirectory=" + result.runDirectory());
+        return;
+      }
       coordinator.replay(source, aggregation, replaySnapshotListeners.get());
-      publishManifest(
-          marketDataProperties.getIfAvailable(),
-          manifestWriter.getIfAvailable(),
-          strategyPlan.getIfAvailable(StrategyPlan::empty));
+      publishManifest(marketDataProperties.getIfAvailable(), manifestWriter.getIfAvailable(), plan);
       System.out.println("ReplayCompleted orders=0");
     };
+  }
+
+  private static String semanticConfiguration(
+      MarketDataProperties properties, StrategyPlan plan, BacktestConfiguration config) {
+    List<String> profileIds =
+        plan.strategies().stream()
+            .map(enabled -> enabled.descriptor().profileId())
+            .sorted()
+            .toList();
+    String bindings =
+        plan.capabilityBindings().entrySet().stream()
+            .sorted(java.util.Map.Entry.comparingByKey())
+            .map(entry -> entry.getKey() + "=" + entry.getValue())
+            .collect(java.util.stream.Collectors.joining(","));
+    StringBuilder builder = new StringBuilder(properties.semanticConfiguration());
+    builder
+        .append('\n')
+        .append("strategies.profileIds=")
+        .append(String.join(",", profileIds))
+        .append('\n')
+        .append("strategies.apiVersions=")
+        .append(String.join(",", plan.strategyApiVersions()))
+        .append('\n')
+        .append("analysis.providerApiVersions=")
+        .append(String.join(",", plan.providerApiVersions()))
+        .append('\n')
+        .append("analysis.bindings=")
+        .append(bindings);
+    for (String line : config.canonicalText().split("\n")) {
+      builder.append('\n').append("backtesting.").append(line);
+    }
+    return builder.toString();
+  }
+
+  private static RunProvenance runProvenance(StrategyPlan plan) {
+    List<String> profileIds =
+        plan.strategies().stream()
+            .map(enabled -> enabled.descriptor().profileId())
+            .sorted()
+            .toList();
+    return new RunProvenance(
+        profileIds,
+        plan.strategyApiVersions(),
+        plan.providerApiVersions(),
+        plan.capabilityBindings(),
+        softwareVersion());
+  }
+
+  private static String softwareVersion() {
+    String version = TradingApplication.class.getPackage().getImplementationVersion();
+    return version == null || version.isBlank() ? "0.1.0-SNAPSHOT" : version;
   }
 
   /**

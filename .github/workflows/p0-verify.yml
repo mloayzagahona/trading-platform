@@ -106,6 +106,73 @@ jobs:
             exit 1
           }
           rm -rf "$results_dir"
+      - name: Verify packaged CLI replays the P4 synthetic fixture offline
+        shell: bash
+        run: |
+          results_dir="$PWD/target/p4-ci-results"
+          mkdir -p "$results_dir"
+          chmod 777 "$results_dir"
+          output=$(docker run --rm --network none \
+            -v "$PWD/data/synthetic/p4-replay:/fixture:ro" \
+            -v "$results_dir:/results" \
+            melg-trading-platform:p0-ci \
+            --trading.market-data.start=2026-02-01T23:00:00Z \
+            --trading.market-data.end=2026-03-09T14:02:00Z \
+            --trading.market-data.csv-path=/fixture/bars.csv \
+            --trading.market-data.instrument-metadata-path=/fixture/instruments.yaml \
+            --trading.market-data.calendar-path=/fixture/calendar.yaml \
+            --trading.market-data.contract-id=MNQ-SYNTHETIC \
+            --trading.market-data.timeframes=1m,15m,1h,4h,1d \
+            --trading.market-data.calendar-revision=MNQ-P4-SYNTHETIC-v1 \
+            --trading.market-data.results-directory=/results \
+            --trading.strategies.enabled-profile-ids=TTFM_2027_POC_FIXED_H4_M15 \
+            --trading.backtesting.initial-capital=10000.00 \
+            --trading.backtesting.quantity=1 \
+            --trading.backtesting.max-positions-per-instrument=1 \
+            --trading.backtesting.max-pending-entries-per-instrument=1 \
+            --trading.backtesting.fee-per-contract-per-side=0.40 \
+            --trading.backtesting.slippage-ticks-per-market-or-stop-fill=1 \
+            --trading.backtesting.spread-ticks=1 \
+            --trading.backtesting.price-reference=TRADE_PRICE_PROXY \
+            --trading.backtesting.ambiguous-exit-policy=STOP_FIRST \
+            --trading.backtesting.limit-fill-policy=STRICT_TRADE_THROUGH \
+            --trading.backtesting.end-of-data-policy=MARK_OPEN_AND_FLAG \
+            --trading.backtesting.conflict-policy=REJECT_OPPOSING 2>&1) || {
+              printf '%s\n' "$output" >&2
+              printf 'Expected exit 0 for the packaged P4 fixture replay\n' >&2
+              exit 1
+            }
+          grep -Fq 'ReplayCompleted orders=4' <<< "$output" || {
+            printf '%s\n' "$output" >&2
+            printf 'Missing P4 completion with four simulated orders\n' >&2
+            exit 1
+          }
+          run_dir="$results_dir/run-0001"
+          for artifact in run-manifest.json signals.csv rejected-signals.csv orders.csv fills.csv \
+            trades.csv equity-curve.csv events.jsonl backtest-results.json; do
+            if [[ ! -s "$run_dir/$artifact" ]]; then
+              printf 'Missing P4 artifact %s\n' "$artifact" >&2
+              exit 1
+            fi
+          done
+          if [[ -e "$results_dir/manifest.json" ]]; then
+            printf 'P4 run must not write legacy manifest.json\n' >&2
+            exit 1
+          fi
+          results="$run_dir/backtest-results.json"
+          grep -Fq '"canonicalHash":"2e0b44f92b2185d2779db177677b98f9ea80617b2d6544b69f5558d3e63dab92"' "$results" || {
+            printf 'Unexpected canonical result hash\n' >&2
+            exit 1
+          }
+          grep -Eq '"netPnl"[[:space:]]*:[[:space:]]*-4\.30' "$results" || {
+            printf 'Expected net P&L -4.30\n' >&2
+            exit 1
+          }
+          grep -Eq '"finalEquity"[[:space:]]*:[[:space:]]*9995\.70' "$results" || {
+            printf 'Expected final equity 9995.70\n' >&2
+            exit 1
+          }
+          rm -rf "$results_dir"
       - name: Upload runtime SBOM
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

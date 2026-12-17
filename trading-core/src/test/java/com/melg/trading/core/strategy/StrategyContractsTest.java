@@ -35,7 +35,7 @@ class StrategyContractsTest {
     var descriptor = new StrategyProfileDescriptor("TTFM", "1", StrategyApi.CURRENT, 10, input);
     input.clear();
     assertEquals(Set.of(CAP), descriptor.requiredCapabilities());
-    assertEquals("1", StrategyApi.CURRENT);
+    assertEquals("2", StrategyApi.CURRENT);
     assertThrows(
         UnsupportedOperationException.class, () -> descriptor.requiredCapabilities().clear());
     assertThrows(

@@ -71,6 +71,17 @@ record MarketDataProperties(
         "timeframes=" + String.join(",", timeframes));
   }
 
+  /** Path-free canonical rendering of semantic market-data configuration for P4 hashing. */
+  String semanticConfiguration() {
+    return String.join(
+        "\n",
+        "calendarRevision=" + calendarRevision,
+        "contractId=" + contractId,
+        "end=" + endInstant(),
+        "start=" + startInstant(),
+        "timeframes=" + String.join(",", timeframes));
+  }
+
   /** Returns the parsed, validated run-range start as a UTC instant. */
   Instant startInstant() {
     return requireMinuteAlignedOffset(start, "start");

@@ -14,7 +14,9 @@ class TtfmProfileConfigTest {
   void defaultsMatchRestrictedProfile() {
     var config = TtfmProfileConfig.defaults(TtfmProfileConfig.PROFILE_ID);
     assertEquals(TtfmProfileConfig.PROFILE_ID, config.profileId());
+    assertEquals(TtfmProfileConfig.DEFAULT_CONTRACT_ID, config.contractId());
     assertEquals(new BigDecimal("0.25"), config.tickSize());
+    assertEquals(1, config.quantity());
     assertEquals(8, config.minStopTicks());
     assertEquals(2, config.entryOffsetTicks());
     assertEquals(0, config.stopBufferTicks());
@@ -30,6 +32,27 @@ class TtfmProfileConfigTest {
     assertEquals("FOUR_HOUR_CLOSURE", config.wickConfirmation());
     assertEquals("OFF", config.smtMode());
     assertEquals("FIXED_4H_15M", config.selectionPolicy());
+  }
+
+  @Test
+  void buildsEffectiveExecutionIdentityFromConfiguredInstrumentAndQuantity() {
+    var config =
+        TtfmProfileConfig.forInstrument(
+            TtfmProfileConfig.PROFILE_ID, "CUSTOM-CONTRACT", new BigDecimal("0.05"), 2);
+    assertEquals("CUSTOM-CONTRACT", config.contractId());
+    assertEquals(new BigDecimal("0.05"), config.tickSize());
+    assertEquals(2, config.quantity());
+    assertEquals(8, config.minStopTicks());
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            TtfmProfileConfig.forInstrument(
+                TtfmProfileConfig.PROFILE_ID, " ", new BigDecimal("0.05"), 2));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            TtfmProfileConfig.forInstrument(
+                TtfmProfileConfig.PROFILE_ID, "CUSTOM-CONTRACT", new BigDecimal("0.05"), 0));
   }
 
   @Test

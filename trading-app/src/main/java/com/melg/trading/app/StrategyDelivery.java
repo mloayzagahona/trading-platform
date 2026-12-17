@@ -3,6 +3,7 @@ package com.melg.trading.app;
 import com.melg.trading.core.analysis.AnalysisBatchListener;
 import com.melg.trading.core.strategy.ExposureView;
 import com.melg.trading.core.strategy.StrategyArbiter;
+import com.melg.trading.core.strategy.StrategyEvaluationBatch;
 import com.melg.trading.core.strategy.StrategyEvaluationListener;
 import com.melg.trading.core.strategy.StrategyInput;
 import com.melg.trading.strategies.StrategyEngine;
@@ -30,12 +31,32 @@ final class StrategyDelivery {
   }
 
   AnalysisBatchListener newListener() {
-    var engine = new StrategyEngine(plan, arbiter);
+    RunEvaluator evaluator = newEvaluator();
     return batch -> {
       var input = new StrategyInput(batch.snapshot(), batch.results(), batch.evidence(), List.of());
       Set<String> exposed = exposureViews.getIfAvailable(() -> () -> Set.of()).exposedContracts();
-      var evaluation = engine.evaluate(input, exposed);
-      observers.orderedStream().forEach(observer -> observer.onStrategyEvaluated(evaluation));
+      evaluator.evaluate(input, exposed);
     };
+  }
+
+  RunEvaluator newEvaluator() {
+    return new RunEvaluator(new StrategyEngine(plan, arbiter), observers);
+  }
+
+  static final class RunEvaluator {
+    private final StrategyEngine engine;
+    private final ObjectProvider<StrategyEvaluationListener> observers;
+
+    private RunEvaluator(
+        StrategyEngine engine, ObjectProvider<StrategyEvaluationListener> observers) {
+      this.engine = engine;
+      this.observers = observers;
+    }
+
+    StrategyEvaluationBatch evaluate(StrategyInput input, Set<String> exposedContracts) {
+      var evaluation = engine.evaluate(input, exposedContracts);
+      observers.orderedStream().forEach(observer -> observer.onStrategyEvaluated(evaluation));
+      return evaluation;
+    }
   }
 }

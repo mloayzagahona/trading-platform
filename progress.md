@@ -1,6 +1,6 @@
 # POC Progress
 
-**Current status:** P0 Foundation, P1 Market Data, P2 Analysis Providers, and P3 Restricted TTFM Strategy are implemented, verified, synced, and archived. The P3 review follow-up completed the strategy SPI, TTFM detector/strategy profile, delivery seam, manifest extension, known-answer fixtures, and independent synthetic plugin proof.
+**Current status:** P0 Foundation, P1 Market Data, P2 Analysis Providers, and P3 Restricted TTFM Strategy are implemented, verified, synced, and archived. P4 Replay, Risk, Simulator, and Reporting is implemented, review findings addressed, and verified through the applied OpenSpec change `2026-12-17-p4-replay-risk-simulator-reporting`; its delta specs are pending sync and archive under the maintainer workflow.
 
 ## Milestone tracker
 
@@ -10,7 +10,7 @@
 | P1 | Market data: domain records, CSV validation, session calendar, bar aggregation | Archived | [Ready](openspec/specs/market-data/spec.md) | [Complete](openspec/changes/archive/2026-12-15-p1-market-data/proposal.md) | [Complete (21/21)](openspec/changes/archive/2026-12-15-p1-market-data/tasks.md) | [Passed](openspec/changes/archive/2026-12-15-p1-market-data/tasks.md#8-fixtures-and-offline-acceptance-gate) | [Synced](openspec/specs/market-data/spec.md) | [Archived](openspec/changes/archive/2026-12-15-p1-market-data/) |
 | P2 | Analysis providers, plugin SPI, and registry | Archived | [Ready](specifications/TradingPlatform-POC-P2-Analysis-Providers-EARS-Specification.md) | [Complete](openspec/changes/archive/2026-12-16-p2-analysis-providers/proposal.md) | [Complete (19/19)](openspec/changes/archive/2026-12-16-p2-analysis-providers/tasks.md) | [Passed](openspec/changes/archive/2026-12-16-p2-analysis-providers/tasks.md#6-integrated-exit-gate) | [Synced](openspec/specs/analysis-providers/spec.md) | [Archived](openspec/changes/archive/2026-12-16-p2-analysis-providers/) |
 | P3 | Restricted TTFM strategy and synthetic strategy SPI proof | Archived | [Ready](specifications/TradingPlatform-POC-P3-Restricted-TTFM-Strategy-EARS-Specification.md) | [Complete](openspec/changes/archive/2026-12-16-p3-restricted-ttfm-strategy/proposal.md) | [Complete (24/24)](openspec/changes/archive/2026-12-16-p3-restricted-ttfm-strategy/tasks.md) | [Passed](openspec/changes/archive/2026-12-16-p3-restricted-ttfm-strategy/implementation-evidence.md) | [Synced](openspec/specs/strategy-engine/spec.md) | [Archived](openspec/changes/archive/2026-12-16-p3-restricted-ttfm-strategy/) |
-| P4 | Replay, risk, simulated fills, and reporting | Not implemented | Not ready | Pending | Pending | Pending | Pending | Pending |
+| P4 | Replay, risk, simulated fills, and reporting | Verified | [Ready](specifications/TradingPlatform-POC-P4-Replay-Risk-Simulator-Reporting-EARS-Specification.md) | [Complete](openspec/changes/2026-12-17-p4-replay-risk-simulator-reporting/proposal.md) | [Complete (27/27)](openspec/changes/2026-12-17-p4-replay-risk-simulator-reporting/tasks.md) | [Passed](openspec/changes/2026-12-17-p4-replay-risk-simulator-reporting/implementation-evidence.md) | Pending | Pending |
 | P5 | JadeCap provider and combined strategy evaluation | Not implemented | Not ready | Pending | Pending | Pending | Pending | Pending |
 | P6 | POC evaluation, reproducibility, and architecture review | Not started | Not ready | Pending | Pending | Pending | Pending | Pending |
 
@@ -22,4 +22,4 @@ The maintainer creates OpenSpec objects after the standalone document is ready. 
 
 ## Next activity
 
-Prepare the standalone EARS specification for P4.
+Sync the `backtesting`, `strategy-engine`, and `market-data` deltas into main specs and archive the P4 change per the maintainer workflow.

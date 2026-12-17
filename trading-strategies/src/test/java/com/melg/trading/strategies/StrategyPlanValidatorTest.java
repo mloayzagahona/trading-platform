@@ -31,7 +31,7 @@ class StrategyPlanValidatorTest {
         List.of("a-profile", "b-profile"),
         plan.strategies().stream().map(s -> s.descriptor().profileId()).toList());
     assertEquals(java.util.Map.of("ttfm.bias", "ttfm-detector"), plan.capabilityBindings());
-    assertEquals(List.of("1"), plan.strategyApiVersions());
+    assertEquals(List.of("2"), plan.strategyApiVersions());
     assertEquals(List.of(AnalysisApi.CURRENT), plan.providerApiVersions());
     assertTrue(plan.composed());
     var reversed =

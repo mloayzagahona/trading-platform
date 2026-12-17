@@ -3,6 +3,7 @@ package com.melg.trading.strategies;
 import static com.melg.trading.strategies.TtfmStrategyTestSupport.BIAS_AVAILABLE;
 import static com.melg.trading.strategies.TtfmStrategyTestSupport.DECISION;
 import static com.melg.trading.strategies.TtfmStrategyTestSupport.EXPIRY;
+import static com.melg.trading.strategies.TtfmStrategyTestSupport.SESSION_END;
 import static com.melg.trading.strategies.TtfmStrategyTestSupport.WARM;
 import static com.melg.trading.strategies.TtfmStrategyTestSupport.alignment;
 import static com.melg.trading.strategies.TtfmStrategyTestSupport.bias;
@@ -66,6 +67,18 @@ class TtfmStrategyInstanceTest {
     assertTrue(stopOutcome.intents().isEmpty());
     assertTrue(
         stopOutcome.decisions().stream().anyMatch(d -> d.reason().equals("minimum stop not met")));
+  }
+
+  @Test
+  void emitsIntentsForConfiguredContractTickAndQuantity() {
+    var config =
+        TtfmProfileConfig.forInstrument(
+            TtfmProfileConfig.PROFILE_ID, "CUSTOM-CONTRACT", new BigDecimal("0.05"), 2);
+    var instance = instance(config, SESSION_END);
+    var outcome = arm(instance, "101.50", "100.00", "106.00", EXPIRY.toString());
+    assertEquals(1, outcome.intents().size());
+    assertEquals("CUSTOM-CONTRACT", outcome.intents().getFirst().contractId());
+    assertEquals(2, outcome.intents().getFirst().quantity());
   }
 
   @Test
@@ -279,6 +292,22 @@ class TtfmStrategyInstanceTest {
     assertTrue(
         rejected.decisions().stream()
             .anyMatch(d -> d.outcome().equals("REJECTED") && d.reason().equals("risk rejected")));
+    var duplicateRejected =
+        instance.onSnapshot(
+            input(
+                next.plusSeconds(60),
+                TtfmStrategyTestSupport.standardEvidence(next.plusSeconds(60)),
+                List.of(
+                    report(
+                        "rej-1",
+                        intentId,
+                        ExecutionReportType.REJECTED,
+                        null,
+                        "risk rejected",
+                        next.plusSeconds(60))),
+                "101.00"));
+    assertTrue(
+        duplicateRejected.decisions().stream().noneMatch(d -> d.outcome().equals("REJECTED")));
     // Same structural evidence at a later watermark must not resubmit.
     Instant w1 = Instant.parse("2026-03-09T10:02:00Z");
     var same =
@@ -320,6 +349,7 @@ class TtfmStrategyInstanceTest {
     assertTrue(
         outcome.protectiveRequests().stream()
             .anyMatch(p -> p.action() == ProtectiveAction.EXIT_POSITION));
+    assertTrue(outcome.targetModifications().isEmpty());
     // Duplicate delivery does not repeat transitions.
     var duplicate =
         failing.onSnapshot(
@@ -346,6 +376,12 @@ class TtfmStrategyInstanceTest {
     assertTrue(
         passOutcome.decisions().stream()
             .anyMatch(d -> d.reason().contains("actual-fill 2R target 106.75")));
+    assertEquals(1, passOutcome.targetModifications().size());
+    var modification = passOutcome.targetModifications().getFirst();
+    assertEquals("target:" + passIntent, modification.modificationId());
+    assertEquals(new BigDecimal("106.75"), modification.targetPrice());
+    assertEquals(fillAt, modification.availableAt());
+    assertEquals("actual-fill 2R target", modification.reason());
   }
 
   @Test
