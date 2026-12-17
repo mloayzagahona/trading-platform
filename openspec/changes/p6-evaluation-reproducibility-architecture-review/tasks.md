@@ -113,12 +113,12 @@ Runtime behavior corrections require separate approval and are not implementatio
 **Modules:** All
 **Dependencies:** Groups 1–7 (all evidence must be produced before exit rules are applied)
 
-- [ ] 8.1 On the final identified source revision, apply Google Java Format and run Java 25 `./mvnw -B verify`. Retain complete output and full-suite aggregate JaCoCo XML immediately, verify the 80% line gate and per-class branch dispositions, and report any failure without bypassing it.
-- [ ] 8.2 Using the freshly built executable from that revision, run the documented network-disabled smoke test, all three packaged pairs, strict-configuration probes, sensitivity checks, and RSS measurement. Verify the final matrix references this executable and refreshed results.
-- [ ] 8.3 Publish the full evidence bundle keyed by source revision and executable digest and finalize the compact evidence record. Verify retrieval location/checksum and clean-checkout reproduction instructions cover every matrix row and generated report.
-- [ ] 8.4 Apply the P6-R10 exit rules to recommend GO or NO-GO, label synthetic architectural proof only, and identify remaining limits/blockers. Verify every mandatory gap forces NO-GO and coverage exceptions have explicit maintainer references.
-- [ ] 8.5 Present the evidence for a separate maintainer exit decision and record its actual disposition or pending state, keeping next-scope authorization separate. Verify no evaluation outcome is represented as permission for empirical research or broker/paper/live trading.
-- [ ] 8.6 Validate the change with `openspec validate p6-evaluation-reproducibility-architecture-review --strict`, check whitespace, and update milestone evidence links. Verify planning/implementation status reflects actual completed work and any unresolved blockers.
+- [x] 8.1 On the final identified source revision, apply Google Java Format and run Java 25 `./mvnw -B verify`. Retain complete output and full-suite aggregate JaCoCo XML immediately, verify the 80% line gate and per-class branch dispositions, and report any failure without bypassing it.
+- [x] 8.2 Using the freshly built executable from that revision, run the documented network-disabled smoke test, all three packaged pairs, strict-configuration probes, sensitivity checks, and RSS measurement. Verify the final matrix references this executable and refreshed results.
+- [x] 8.3 Publish the full evidence bundle keyed by source revision and executable digest and finalize the compact evidence record. Verify retrieval location/checksum and clean-checkout reproduction instructions cover every matrix row and generated report.
+- [x] 8.4 Apply the P6-R10 exit rules to recommend GO or NO-GO, label synthetic architectural proof only, and identify remaining limits/blockers. Verify every mandatory gap forces NO-GO and coverage exceptions have explicit maintainer references.
+- [x] 8.5 Present the evidence for a separate maintainer exit decision and record its actual disposition or pending state, keeping next-scope authorization separate. Verify no evaluation outcome is represented as permission for empirical research or broker/paper/live trading.
+- [x] 8.6 Validate the change with `openspec validate p6-evaluation-reproducibility-architecture-review --strict`, check whitespace, and update milestone evidence links. Verify planning/implementation status reflects actual completed work and any unresolved blockers.
 
 **Group acceptance:** The evidence bundle is published and retrievable, the matrix is complete with PASS/FAIL/NOT VERIFIED for every row, the GO/NO-GO recommendation is supported by the evidence, and the maintainer's separate exit decision is recorded.
 

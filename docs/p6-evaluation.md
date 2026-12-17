@@ -118,7 +118,7 @@ python3 scripts/p6/coverage.py \
   --output target/p6-evaluation/coverage.json
 ```
 
-The command reports covered/missed branch counts and the per-class ratio for `ExecutionSimulator`, `RiskManager`, `TradingLedger`, and `BacktestRun` against the 90% target. Missing classes or branch counters block `GO`; any measured shortfall is `EXCEPTION_REQUIRED` and blocks `GO` unless a maintainer-supplied JSON exception entry provides a nonblank reference and nonempty untested-behavior list. The script never creates or grants an exception itself. The current observation after focused tests is: `ExecutionSimulator` 179/227 (78.85%), `RiskManager` 33/34 (97.06%), `TradingLedger` 35/42 (83.33%), and `BacktestRun` 40/50 (80.00%); final counts are refreshed from the final clean verify. No maintainer exception references are present, so the three shortfalls block `GO`.
+The command reports covered/missed branch counts and the per-class ratio for `ExecutionSimulator`, `RiskManager`, `TradingLedger`, and `BacktestRun` against the 90% target. Missing classes or branch counters block `GO`; any measured shortfall is `EXCEPTION_REQUIRED` and blocks `GO` unless a maintainer-supplied JSON exception entry provides a nonblank reference and nonempty untested-behavior list. The script never creates or grants an exception itself. The final clean-revision observation at `6f914ea47ddf8a0b0cb754d7b6a4c48d2568428c` is: `ExecutionSimulator` 179/227 (78.85%), `RiskManager` 33/34 (97.06%), `TradingLedger` 35/42 (83.33%), and `BacktestRun` 40/50 (80.00%). No maintainer exception references are present, so the three shortfalls block `GO`.
 
 ### Packaged P4 peak-RSS baseline
 
@@ -128,7 +128,7 @@ python3 scripts/p6/measure_rss.py \
   --output-dir target/p6-evaluation/rss
 ```
 
-`/usr/bin/time -v` wraps the packaged replay JVM directly inside the verified network namespace. The report records fixture rows/bytes, elapsed runtime, the exact command, Java identity, JAR digest, and peak resident memory. The current development observation is `613792 kB` (`599.41 MiB`) for the 35,640-row, 2,102,797-byte frozen P4 fixture with elapsed `0:04.53`; final evidence refreshes this measurement against the final executable. The CSV reader materializes all rows and replay retains the journal and reports before publication; this is a single-fixture baseline, not a scalability threshold or a larger-dataset claim. Retain `time.txt`, logs, `results/run-0001` artifacts, and `rss-measurement.json` in the revision/executable evidence bundle.
+`/usr/bin/time -v` wraps the packaged replay JVM directly inside the verified network namespace. The report records fixture rows/bytes, elapsed runtime, the exact command, Java identity, JAR digest, and peak resident memory. The final clean-revision observation is `634776 kB` (`619.9 MiB`) for the 35,640-row, 2,102,797-byte frozen P4 fixture with elapsed `0:06.67` on executable `80b420157d780fdf115636f7734d3984712f94b7309db867a9bce1caef315a79`. The CSV reader materializes all rows and replay retains the journal and reports before publication; this is a single-fixture baseline, not a scalability threshold or a larger-dataset claim. Retain `time.txt`, logs, `results/run-0001` artifacts, and `rss-measurement.json` in the revision/executable evidence bundle.
 
 ### Strict-configuration probes
 
@@ -141,3 +141,13 @@ python3 scripts/p6/run_configuration_probes.py \
 ```
 
 The probe report covers `trading`, `trading.market-data`, `trading.backtesting`, `trading.strategies`, and `trading.strategies.jadecap`, with a valid control and one unknown-field negative per namespace. A corrected runtime must be separately approved and rebuilt before this probe command can pass; the current observed acceptance of unknown fields in four namespaces is recorded as a `FAIL` / `NO-GO` blocker in the evaluation evidence, not as a passing check.
+
+## Final evidence record
+
+The final clean evaluation revision is `6f914ea47ddf8a0b0cb754d7b6a4c48d2568428c`; the freshly built executable SHA-256 is `80b420157d780fdf115636f7734d3984712f94b7309db867a9bce1caef315a79`. The compact record is [`implementation-evidence.md`](../openspec/changes/p6-evaluation-reproducibility-architecture-review/implementation-evidence.md) and the detailed findings are in [`architecture-review.md`](../openspec/changes/p6-evaluation-reproducibility-architecture-review/architecture-review.md). The retained full bundle is keyed by that revision and executable digest at:
+
+```text
+~/.local/share/melg-trading-platform/p6-evidence/6f914ea47ddf8a0b0cb754d7b6a4c48d2568428c/80b420157d780fdf115636f7734d3984712f94b7309db867a9bce1caef315a79/
+```
+
+`evidence-bundle.tar.gz` SHA-256: `185249b64ef9f8bda2b1731aab815a6b68bfdd45be57f969f02e29935e76bb62`. The bundle contains verification logs/XML/SBOM, preparation and descriptor inventory, six packaged replay runs, strict-configuration probe results, RSS measurement, and offline smoke/sensitivity logs. The evaluation recommendation is **NO-GO** for this revision because `P6-R11` and `P6-R08` have unapproved mandatory gaps; the maintainer exit decision remains pending. Synthetic architectural proof only; no paper/live trading or historical validation is authorized.

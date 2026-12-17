@@ -1,8 +1,8 @@
 # P6 Implementation Evidence
 
-**Evaluated revision:** TBD (final clean commit)
-**Executable identity:** TBD (JAR SHA-256)
-**Evidence status:** Evaluation in progress — all rows initially `NOT VERIFIED`.
+**Evaluated revision:** `6f914ea47ddf8a0b0cb754d7b6a4c48d2568428c`
+**Executable identity:** `trading-app-0.1.0-SNAPSHOT.jar` SHA-256 `80b420157d780fdf115636f7734d3984712f94b7309db867a9bce1caef315a79`
+**Evidence status:** Final evaluation complete for this clean revision; recommendation **NO-GO** pending separate maintainer exit decision.
 
 Only affirmative evidence from the evaluated revision supports `PASS`. Missing, skipped, or inconclusive checks are `NOT VERIFIED`; contradicted expectations are `FAIL`.
 
@@ -27,25 +27,25 @@ Only affirmative evidence from the evaluated revision supports `PASS`. Missing, 
 | POC-R15 | Fills, fees, spread, slippage, and net P&L reconcile; non-gap `-22.30` and separate gap case pass. | `ExecutionSimulatorTest.pocHandCalculationMarketEntryStopExitCostsAndTrade` (non-gap `-22.30`), `sameIntervalProtectionAmbiguityTargetActivationAndGapStop` (separate `STOP_GAP`, net `-32.30`), `P4FixtureReplayTest` | PASS | `trading-backtesting/src/test/java/com/melg/trading/backtesting/ExecutionSimulatorTest.java` |
 | POC-R16 | End-of-data exposure stays open with entry mark and no fake exit/close/flat confirmation; unexecuted management exit has terminal reason; eligible session exit still closes. | `P4FixtureReplayTest.endOfDataVariantRetainsOpenPositionWithoutFabricatedClose` (entry fill, mark, no exit/flat/close, `CANCELLED_END_OF_DATA`), `P5JadeCapReplayTest.preservesEqualTouchExpiryAndCalendarHoldingExits` (eligible `SESSION_FLATTEN` exit fills and ends flat) | PASS | `trading-app/src/test/java/com/melg/trading/app/P4FixtureReplayTest.java` |
 | POC-R17 | Versioned provenance and cross-artifact joins link every entry, protective, and management order to risk/intent/evidence; listener supplies source bars. | `P6ArtifactLineageTest.knownAnswerRunLinksEveryOrderThroughRiskIntentAndListenerEvidence` (roles ENTRY/EXIT/PROTECTIVE_STOP/PROTECTIVE_TARGET, signal/risk/evidence joins and listener source bars); `P5CombinedReplayTest` parsed rejected-intent joins | PASS | `trading-app/src/test/java/com/melg/trading/app/P6ArtifactLineageTest.java` |
-| POC-R18 | Three packaged pairs reproduce canonical hash, manifest identity, ordered records, and all nine artifacts. | `scripts/p6/run_packaged_replays.py` (six isolated runs; TTFM `2e0b44...`, combined `bf44d6...`, JadeCap `042eab...`; all pair artifacts equal) | PASS | `target/p6-evaluation/replay-docs-check/evidence.json` (final refreshed in Group 8) |
+| POC-R18 | Three packaged pairs reproduce canonical hash, manifest identity, ordered records, and all nine artifacts. | `scripts/p6/run_packaged_replays.py` (six isolated runs; TTFM `2e0b44...`, combined `bf44d6...`, JadeCap `042eab...`; all pair artifacts equal) | PASS | `target/p6-evaluation/replay/evidence.json` (SHA-256 `2127f059827196eeb2720d0a9ede1b320ad81c1eb661271c6c296942a0b15c06`) |
 | POC-R19 | Bound real required provider throwing after allocation fails composed P4 run with diagnostics, one FAILED manifest, no success artifacts. | `P6ComposedFailureTest.boundProviderFailurePublishesOnlyFailedManifestWithComposedDiagnostics`; supporting `AnalysisReplayFailureTest`, `BacktestingEngineTest.failurePropagation...` | PASS | `trading-app/src/test/java/com/melg/trading/app/P6ComposedFailureTest.java` |
-| POC-R20 | Packaged synthetic replay succeeds with networking disabled and no external services. | `SyntheticReplayTest`, P4/P5 replay tests; packaged runner | NOT VERIFIED | `trading-app/src/test/java/com/melg/trading/app/SyntheticReplayTest.java` |
+| POC-R20 | Packaged synthetic replay succeeds with networking disabled and no external services. | `SyntheticReplayTest`, P4/P5 replay tests, network-disabled smoke 9/9, packaged runner six runs | PASS | `target/p6-evaluation/offline-smoke.log`; `target/p6-evaluation/replay/evidence.json` |
 
 ## P6 requirement and subcheck matrix
 
 | P6 requirement | Expectation | Test or fixture | Observed outcome | Evidence location |
 | --- | --- | --- | --- | --- |
-| P6-R01 | Every parent and P6 row records anchored expectation, evidence, observed outcome, and location. | This evidence record; change validation | NOT VERIFIED | This file |
-| P6-R02 | TTFM-only, combined same-direction, and bullish JadeCap-only each reproduce twice in isolated fresh JVMs with identical nine artifacts and logical records. | `scripts/p6/run_packaged_replays.py replay` (6 runs, run-0001/run-0002 per pair, all nine files direct-compared, logical records/hash/config identity equal); `test_run_packaged_replays.py` altered-copy/isolation tests | PASS | `target/p6-evaluation/replay-docs-check/evidence.json` (final refreshed in Group 8) |
-| P6-R03 | Companion evidence records revision, executable, toolchain, exact arguments, input/config digests, descriptor/API versions, bindings, policies, and retrieval locations. | `prepare` exports fixture and descriptor inventory; `replay` records revision, JAR `80b420157d780fdf115636f7734d3984712f94b7309db867a9bce1caef315a79`, Java/Maven, arguments, input/config digests, descriptor/API versions, bindings/policies; commands in [evaluation guide](../../../docs/p6-evaluation.md#packaged-replay-strict-configuration-coverage-and-rss) | PASS | `target/p6-evaluation/replay-docs-check/evidence.json` (final refreshed in Group 8) |
+| P6-R01 | Every parent and P6 row records anchored expectation, evidence, observed outcome, and location. | This evidence record; `openspec validate p6-evaluation-reproducibility-architecture-review --strict` | PASS | This file |
+| P6-R02 | TTFM-only, combined same-direction, and bullish JadeCap-only each reproduce twice in isolated fresh JVMs with identical nine artifacts and logical records. | `scripts/p6/run_packaged_replays.py replay` (6 runs, run-0001/run-0002 per pair, all nine files direct-compared, logical records/hash/config identity equal); `test_run_packaged_replays.py` altered-copy/isolation tests | PASS | `target/p6-evaluation/replay/evidence.json` (SHA-256 `2127f059827196eeb2720d0a9ede1b320ad81c1eb661271c6c296942a0b15c06`) |
+| P6-R03 | Companion evidence records revision, executable, toolchain, exact arguments, input/config digests, descriptor/API versions, bindings, policies, and retrieval locations. | `prepare` exports fixture and descriptor inventory; `replay` records revision, JAR `80b420157d780fdf115636f7734d3984712f94b7309db867a9bce1caef315a79`, Java/Maven, arguments, input/config digests, descriptor/API versions, bindings/policies; commands in [evaluation guide](../../../docs/p6-evaluation.md#packaged-replay-strict-configuration-coverage-and-rss) | PASS | `target/p6-evaluation/replay/evidence.json`; [evaluation guide](../../../docs/p6-evaluation.md#final-evidence-record) |
 | P6-R04 | Four profile combinations with real providers; frozen P3/P4 digests/acceptance; composition order captured and reversed for all combined cases; stable-ID regression retained. | `P5JadeCapReplayTest` (5 tests), `P5CombinedReplayTest` (3 tests), `P3CompositionTest` (7 tests), `P3FixtureReplayTest`, `P3FixtureDigestTest`/`P4FixtureDigestTest`, `P4FixtureReplayTest` | PASS | `trading-app/src/test/java/com/melg/trading/app/P5CombinedReplayTest.java` |
 | P6-R05 | Zero/baseline/doubled costs with fixed non-cost inputs reconcile independently; zero-cost target rearm and open exposure; baseline `-4.30`; doubled `-6.60`. | `P6CostSensitivityTest.zeroBaselineAndDoubledCostsReconcileWithoutDoubleCountingSlippage` on frozen `MNQ-P4-SYNTHETIC-v1`; hand calculations in [evaluation guide](../../../docs/p6-evaluation.md#accounting-sensitivity-calculations) | PASS | `trading-app/src/test/java/com/melg/trading/app/P6CostSensitivityTest.java` |
 | P6-R06 | Matched stop/target cases differ only exit-bar low `19989.00` vs `19990.25`; stop/target outcomes, ambiguity marker/event, and `40.50` difference. | `P6AmbiguitySensitivityTest.singleLowEditSwitchesAmbiguousStopToTargetOnlyExit`; matched bar identity `open 20000.00 / high 20011.00 / close 20000.00`, stop `19990.00`, target `20010.00` | PASS | `trading-backtesting/src/test/java/com/melg/trading/backtesting/P6AmbiguitySensitivityTest.java` |
 | P6-R07 | ADRs 0001–0004 reviewed with guard scope, dependency/SBOM, phase order, native-map assertions/dispositions, and extension source trail through evaluated revision. | `ArchitectureTest` 5/5, CycloneDX SBOM 31 components/runtime dependency tree, `P6PhaseOrderTest`, ADR/native-rule review and P3→P5→evaluated source trail | PASS | [Architecture review](architecture-review.md) |
-| P6-R08 | Java 25 verify, 80% line gate, full-suite XML, per-class branch counts/ratios and explicit disposition for the four critical classes. | `verify` passed; coverage script: ExecutionSimulator 179/227 (78.85%, EXCEPTION_REQUIRED), RiskManager 33/34 (97.06%, PASS), TradingLedger 35/42 (83.33%, EXCEPTION_REQUIRED), BacktestRun 40/50 (80.00%, EXCEPTION_REQUIRED); no maintainer exceptions, blocksGo=true | FAIL | `target/p6-evaluation/coverage-dev2.json`; [architecture review](architecture-review.md#coverage-exception-requests-not-approved) |
-| P6-R09 | Synthetic architectural proof label, limitations, and packaged P4 peak-RSS baseline with fixture size/runtime/command and no scalability threshold. | `measure_rss.py` measured packaged replay JVM: `613792 kB` (599.41 MiB), 35,640 rows / 2,102,797 bytes, elapsed `0:04.53`; limitations recorded, no threshold/scalability claim | PASS | `target/p6-evaluation/rss-dev/rss-measurement.json` |
-| P6-R10 | Exit recommendation applies all mandatory gates; missing/failing gate forces NO-GO; maintainer decision separate from next-scope authorization. | This evidence record | NOT VERIFIED | This file |
-| P6-R11 | Packaged unknown-field probes cover every supported namespace with valid controls; observed typo acceptance remains FAIL/NOT VERIFIED blocker until separately approved correction. | `run_configuration_probes.py`: 5/5 valid controls PASS; backtesting negative PASS; `trading`, `trading.market-data` (`timeframess`), `trading.strategies` (`enabled-profile-idss`), `trading.strategies.jadecap` negative FAIL (exit 0, replay ran, run-0001 created); `P6StrictConfigurationTest` corroborates pre-source rejection for passing backtesting namespace | FAIL | `target/p6-evaluation/config-probes-dev/configuration-probes.json`; no correction approval reference |
+| P6-R08 | Java 25 verify, 80% line gate, full-suite XML, per-class branch counts/ratios and explicit disposition for the four critical classes. | Clean `verify` passed 346 tests, 93.10% line coverage; coverage script: ExecutionSimulator 179/227 (78.85%, EXCEPTION_REQUIRED), RiskManager 33/34 (97.06%, PASS), TradingLedger 35/42 (83.33%, EXCEPTION_REQUIRED), BacktestRun 40/50 (80.00%, EXCEPTION_REQUIRED); no maintainer exceptions, blocksGo=true | FAIL | `target/p6-evaluation/coverage.json`; [architecture review](architecture-review.md#coverage-exception-requests-not-approved) |
+| P6-R09 | Synthetic architectural proof label, limitations, and packaged P4 peak-RSS baseline with fixture size/runtime/command and no scalability threshold. | `measure_rss.py` measured packaged replay JVM at evaluated revision: `634776 kB` (619.9 MiB), 35,640 rows / 2,102,797 bytes, elapsed `0:06.67`; limitations recorded, no threshold/scalability claim | PASS | `target/p6-evaluation/rss/rss-measurement.json` (SHA-256 `0fccebbc835957cc83836b6d8e1620823777d314b7c51a75bf5b063f45cc31cd`) |
+| P6-R10 | Exit recommendation applies all mandatory gates; missing/failing gate forces NO-GO; maintainer decision separate from next-scope authorization. | **NO-GO recommended** because P6-R08 and P6-R11 mandatory gaps remain; all parent POC requirements and other P6 gates pass; maintainer exit decision pending and next-scope authorization not granted | PASS | This file; final evidence bundle below |
+| P6-R11 | Packaged unknown-field probes cover every supported namespace with valid controls; observed typo acceptance remains FAIL/NOT VERIFIED blocker until separately approved correction. | `run_configuration_probes.py`: 5/5 valid controls PASS; backtesting negative PASS; `trading`, `trading.market-data` (`timeframess`), `trading.strategies` (`enabled-profile-idss`), `trading.strategies.jadecap` negative FAIL (exit 0, replay ran, run-0001 created); `P6StrictConfigurationTest` corroborates pre-source rejection for passing backtesting namespace | FAIL | `target/p6-evaluation/config-probes/configuration-probes.json` (SHA-256 `326412fa3045a74f771cbf14afa9bc42b1abf1137c9e2aebd4070d50de24dfcc`); no correction approval reference |
 
 ## Group 2 focused verification
 
@@ -108,15 +108,15 @@ python3 scripts/p6/run_packaged_replays.py prepare \
   --artifacts-dir target/p6-evaluation/prepared --skip-build
 python3 scripts/p6/run_packaged_replays.py replay \
   --prepared-dir target/p6-evaluation/prepared \
-  --output-dir target/p6-evaluation/replay-docs-check --allow-dirty
+  --output-dir target/p6-evaluation/replay
 python3 -m unittest scripts/p6/test_run_packaged_replays.py -v
 python3 scripts/p6/run_packaged_replays.py replay \
   --prepared-dir target/p6-evaluation/prepared \
-  --output-dir /tmp/opencode/p6-isolation-probe --allow-dirty \
+  --output-dir /tmp/opencode/p6-isolation-probe \
   --network-isolator /bin/false
 ```
 
-Observed results: prepare produced `preparation.json`, deterministic JadeCap fixture export, and actual descriptor inventory; replay passed all six isolated runs with run numbers `run-0001`/`run-0002`, nine artifacts per run, equal canonical hashes and configuration identities, and known-answer assertions for all three cases. The runner unit checks passed 3/3 (altered copy rejected, missing artifact rejected, unavailable isolation fails closed). The `/bin/false` isolation probe exited 2 with `refusing online replay` and created no output directory. Expected hashes match the table in the [evaluation guide](../../../docs/p6-evaluation.md#packaged-replay-strict-configuration-coverage-and-rss).
+Observed results: prepare produced `preparation.json`, deterministic JadeCap fixture export, and actual descriptor inventory; replay on the clean revision passed all six isolated runs with run numbers `run-0001`/`run-0002`, nine artifacts per run, equal canonical hashes and configuration identities, and known-answer assertions for all three cases. The runner unit checks passed 3/3 (altered copy rejected, missing artifact rejected, unavailable isolation fails closed). The `/bin/false` isolation probe exited 2 with `refusing online replay` and created no output directory. Expected hashes match the table in the [evaluation guide](../../../docs/p6-evaluation.md#packaged-replay-strict-configuration-coverage-and-rss). Final evidence JSON SHA-256: `2127f059827196eeb2720d0a9ede1b320ad81c1eb661271c6c296942a0b15c06`.
 
 ## Strict configuration blocker (P6-R11)
 
@@ -132,7 +132,7 @@ The negative probes for `trading`, `trading.market-data` (`timeframess`), `tradi
 
 python3 scripts/p6/run_configuration_probes.py \
   --prepared-dir target/p6-evaluation/prepared \
-  --output-dir target/p6-evaluation/config-probes-dev
+  --output-dir target/p6-evaluation/config-probes
 ```
 
 Observed results: `P6StrictConfigurationTest` passed (unknown backtesting field rejects before the counting source opens). The packaged probe command exited `1`: 5/5 valid controls passed, only `trading.backtesting` negative passed, and the four other namespace negatives were `FAIL` with accepted unknown fields, successful replay, and `run-0001` artifacts. This is the recorded P6-R11 `NO-GO` blocker; no runtime behavior was changed.
@@ -141,18 +141,22 @@ Observed results: `P6StrictConfigurationTest` passed (unknown backtesting field 
 
 ```sh
 ./mvnw -B spotless:apply
-./mvnw -B verify
+./mvnw -B clean verify
 cp trading-app/target/site/jacoco-aggregate/jacoco.xml target/p6-evaluation/jacoco-full.xml
 python3 scripts/p6/coverage.py \
-  --xml target/p6-evaluation/jacoco-full.xml --output target/p6-evaluation/coverage-dev2.json
-./mvnw -B -o -pl trading-app -am \
-  -Dtest=ArchitectureTest,P6PhaseOrderTest -Dsurefire.failIfNoSpecifiedTests=false test
+  --xml target/p6-evaluation/jacoco-full.xml --output target/p6-evaluation/coverage.json
 python3 scripts/p6/measure_rss.py \
-  --prepared-dir target/p6-evaluation/prepared --output-dir target/p6-evaluation/rss-dev
+  --prepared-dir target/p6-evaluation/prepared --output-dir target/p6-evaluation/rss
 ```
 
-Observed results: Google Java Format applied; `./mvnw -B verify` passed including architecture, 80% aggregate line gate, and CycloneDX runtime SBOM (31 components, no broker/AI/database/TA4J runtime dependency). `ArchitectureTest` 5/5 and `P6PhaseOrderTest` passed. Coverage extraction exited `1` (`blocksGo=true`) with the three shortfalls recorded as `EXCEPTION_REQUIRED`; RiskManager passed at 97.06% after focused tests. Peak-RSS measurement passed for the packaged replay JVM: `613792 kB` (599.41 MiB), 35,640 rows, 2,102,797 bytes, elapsed `0:04.53`; CSV/journal/report in-memory retention and the no-threshold limitation are recorded.
+Observed results on clean revision `6f914ea47ddf8a0b0cb754d7b6a4c48d2568428c`: Google Java Format clean; `./mvnw -B clean verify` passed 346 tests, architecture checks, 80% aggregate line gate with 93.10% line coverage (`5061/5436`), and CycloneDX runtime SBOM (31 components, no broker/AI/database/TA4J runtime dependency). `ArchitectureTest` 5/5 and `P6PhaseOrderTest` passed. Coverage extraction exited `1` (`blocksGo=true`) with the three shortfalls recorded as `EXCEPTION_REQUIRED`; RiskManager passed at 97.06% after focused tests. Peak-RSS measurement passed for the packaged replay JVM: `634776 kB` (619.9 MiB), 35,640 rows, 2,102,797 bytes, elapsed `0:06.67`; CSV/journal/report in-memory retention and the no-threshold limitation are recorded. Network-disabled smoke passed 9/9 and network-disabled sensitivity tests passed both `P6CostSensitivityTest` and `P6AmbiguitySensitivityTest`.
 
-## Planned commands and artifact locations
+## Final evidence bundle and exit recommendation
 
-Final commands, executable digest, full-suite outputs, packaged run directories, sensitivity outputs, coverage XML, peak-RSS log, and retained bundle checksum are recorded after the final clean revision is built.
+- **Source revision:** `6f914ea47ddf8a0b0cb754d7b6a4c48d2568428c` (working tree clean).
+- **Executable:** packaged JAR SHA-256 `80b420157d780fdf115636f7734d3984712f94b7309db867a9bce1caef315a79`; Java 25.0.1; Maven 3.9.11.
+- **Retained bundle:** `~/.local/share/melg-trading-platform/p6-evidence/6f914ea47ddf8a0b0cb754d7b6a4c48d2568428c/80b420157d780fdf115636f7734d3984712f94b7309db867a9bce1caef315a79/evidence-bundle.tar.gz`; SHA-256 `185249b64ef9f8bda2b1731aab815a6b68bfdd45be57f969f02e29935e76bb62`.
+- **Retained contents:** `verify.log`, `jacoco-full.xml`, `bom.json`, `coverage.json`, preparation/descriptor inventory/fixture digests, six packaged run directories and logs, configuration probe results, RSS measurement/logs, and offline smoke/sensitivity logs.
+- **Parent requirements:** `POC-R01` through `POC-R20` all `PASS`. **P6 acceptance:** `P6-R01`–`P6-R07`, `P6-R09`, `P6-R10` `PASS`; `P6-R08` and `P6-R11` `FAIL`.
+- **Recommendation:** **NO-GO** for this revision under P6-R10 because (1) P6-R11 strict configuration fails four namespaces without a separately approved correction, and (2) P6-R08 has three below-90% branch classes without maintainer-approved exceptions. Corrective work requires separate approval, a new clean revision, rebuild, and refreshed evidence.
+- **Maintainer exit decision:** **PENDING** — no exit approval is recorded here. Next-scope authorization remains separate and not granted. The result is **synthetic architectural proof only**; empirical/historical research requires licensed data and an approved protocol, and no paper/live/broker authorization is granted.

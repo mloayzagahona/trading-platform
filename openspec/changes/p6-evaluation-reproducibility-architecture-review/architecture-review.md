@@ -1,7 +1,10 @@
 # P6 Architecture, Native-Rule, and Extension Review
 
-**Evaluated revision:** TBD (final clean commit)
-**Review status:** Draft collected during implementation; final verification refreshes the revision and coverage references.
+**Evaluated revision:** `6f914ea47ddf8a0b0cb754d7b6a4c48d2568428c`
+
+**Executable identity:** `trading-app-0.1.0-SNAPSHOT.jar` SHA-256 `80b420157d780fdf115636f7734d3984712f94b7309db867a9bce1caef315a79`
+
+**Review status:** Final for this clean revision.
 
 ## ADR 0001 — Java build and module boundaries
 
@@ -54,15 +57,15 @@ Affected acceptance: POC-R03–R04, P6-R07.
 
 - **P3 synthetic extension proof:** `SyntheticCrossStrategyProvider` is test-scope and implements the existing strategy SPI; `P3CompositionTest.secondProviderIsIsolatedToProviderAndFixturesWithoutKernelChange` scans production source for absence of the synthetic profile and verifies source/composition isolation. Approval reference: archived P3 change `openspec/changes/archive/2026-12-16-p3-restricted-ttfm-strategy/`. Impact: proves a second provider can be added through existing core contracts/test registration; current P3 tests pass.
 - **`b28fa99..97b42f1` (P5 JadeCap extension):** The P5 diff adds JadeCap analysis and strategy packages plus application installation/configuration/provenance wiring, tests, specifications, and evidence. It changes no files in `trading-core`, `trading-market-data`, `trading-backtesting`, analysis registry internals, existing TTFM implementations, or `SameWatermarkArbiter`, and preserves frozen P3/P4 inputs. Approval reference: archived P5 change `openspec/changes/archive/2026-12-17-p5-jadecap-combined-evaluation/`. Impact: proves the second production-style strategy extension required no kernel rewrite; current P5 tests and packaged combined replay verify it.
-- **`97b42f1..<evaluated-revision>` (P6 follow-on):** The P6 work adds test, evaluation-script, and documentation assets only; no production source behavior changes are intended in this interval. The final comparison against the evaluated commit is refreshed with the final evidence bundle; any separately approved defect correction would require its own approval reference, rebuild, and full evidence refresh.
+- **`97b42f1..6f914ea47ddf8a0b0cb754d7b6a4c48d2568428c` (P6 follow-on):** `git diff --name-only 97b42f1 6f914ea -- ':(glob)trading-*/src/main/**'` is empty; the P6 interval changes test, evaluation-script, specification, and documentation assets only. No kernel, provider-installation, replay, registry, or simulator production behavior changed. Approval reference: this P6 change `p6-evaluation-reproducibility-architecture-review` (planning/implementation evidence); impact: evaluation harness and evidence only; current evidence: clean verify and packaged replay bundle. Any separately approved defect correction would require its own approval reference, clean rebuild, and full evidence refresh.
 
 ## SBOM and dependency evidence
 
-`./mvnw -B verify` generated `trading-app/target/bom.json` (CycloneDX 1.6, 31 components). The runtime SBOM reports Spring Boot 4.2.0/Spring Framework 7.1.0, Jackson 3.1.8, Logback 1.6.6, SnakeYAML, SLF4J, Micrometer, and the reactor modules; it contains no broker, database, AI, or TA4J production dependency. `./mvnw -B -o -pl trading-app -am dependency:tree -Dscope=runtime` agrees. This complements, rather than replaces, the source/dependency review above.
+`./mvnw -B clean verify` at `6f914ea47ddf8a0b0cb754d7b6a4c48d2568428c` generated `trading-app/target/bom.json` (CycloneDX 1.6, 31 components; retained in the evidence bundle as `bom.json`). The runtime SBOM reports Spring Boot 4.2.0/Spring Framework 7.1.0, Jackson 3.1.8, Logback 1.6.6, SnakeYAML, SLF4J, Micrometer, and the reactor modules; it contains no broker, database, AI, or TA4J production dependency. `./mvnw -B -o -pl trading-app -am dependency:tree -Dscope=runtime` agrees. This complements, rather than replaces, the source/dependency review above. The clean verify passed 346 tests and the 80% line gate with 93.10% aggregate line coverage (`5061/5436`).
 
 ## Coverage exception requests (not approved)
 
-The full-suite JaCoCo XML at the current revision measured:
+The full-suite JaCoCo XML at revision `6f914ea47ddf8a0b0cb754d7b6a4c48d2568428c` measured:
 
 | Critical class | Covered / total branches | Ratio | Disposition | Untested behaviors requiring maintainer exception |
 | --- | ---: | ---: | --- | --- |
