@@ -7,10 +7,12 @@ import com.melg.trading.core.BarSource;
 import com.melg.trading.core.MarketSnapshotListener;
 import com.melg.trading.marketdata.provenance.ProvenanceManifest;
 import com.melg.trading.marketdata.provenance.ProvenanceManifestWriter;
+import com.melg.trading.strategies.StrategyPlan;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.function.Supplier;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.ApplicationRunner;
@@ -39,6 +41,7 @@ class ReplayConfiguration {
       Supplier<MarketSnapshotListener> replaySnapshotListeners,
       ObjectProvider<MarketDataProperties> marketDataProperties,
       ObjectProvider<ProvenanceManifestWriter> manifestWriter,
+      ObjectProvider<StrategyPlan> strategyPlan,
       ReplayCoordinator coordinator) {
     return args -> {
       BarSource source = sources.getIfAvailable();
@@ -47,7 +50,10 @@ class ReplayConfiguration {
       }
       BarAggregation aggregation = aggregations.getIfAvailable(PassthroughBarAggregation::new);
       coordinator.replay(source, aggregation, replaySnapshotListeners.get());
-      publishManifest(marketDataProperties.getIfAvailable(), manifestWriter.getIfAvailable());
+      publishManifest(
+          marketDataProperties.getIfAvailable(),
+          manifestWriter.getIfAvailable(),
+          strategyPlan.getIfAvailable(StrategyPlan::empty));
       System.out.println("ReplayCompleted orders=0");
     };
   }
@@ -57,19 +63,52 @@ class ReplayConfiguration {
    * fails the run rather than degrading provenance.
    */
   private static void publishManifest(
-      MarketDataProperties properties, ProvenanceManifestWriter writer) {
+      MarketDataProperties properties, ProvenanceManifestWriter writer, StrategyPlan plan) {
     if (properties == null || writer == null) {
       return;
     }
     try {
-      writer.write(
-          ProvenanceManifest.of(
-              Path.of(properties.csvPath()),
-              Path.of(properties.instrumentMetadataPath()),
-              Path.of(properties.calendarPath()),
-              properties.effectiveConfiguration(),
-              properties.calendarRevision()),
-          Path.of(properties.resultsDirectory()));
+      String effectiveConfiguration = properties.effectiveConfiguration();
+      ProvenanceManifest manifest;
+      if (plan.composed()) {
+        List<String> profileIds =
+            plan.strategies().stream()
+                .map(enabled -> enabled.descriptor().profileId())
+                .sorted()
+                .toList();
+        String extension =
+            String.join(
+                "\n",
+                "strategies.profileIds=" + String.join(",", profileIds),
+                "strategies.apiVersions=" + String.join(",", plan.strategyApiVersions()),
+                "analysis.providerApiVersions=" + String.join(",", plan.providerApiVersions()),
+                "analysis.bindings="
+                    + plan.capabilityBindings().entrySet().stream()
+                        .sorted(java.util.Map.Entry.comparingByKey())
+                        .map(entry -> entry.getKey() + "=" + entry.getValue())
+                        .collect(java.util.stream.Collectors.joining(",")));
+        effectiveConfiguration = effectiveConfiguration + "\n" + extension;
+        manifest =
+            ProvenanceManifest.of(
+                Path.of(properties.csvPath()),
+                Path.of(properties.instrumentMetadataPath()),
+                Path.of(properties.calendarPath()),
+                effectiveConfiguration,
+                properties.calendarRevision(),
+                profileIds,
+                plan.strategyApiVersions(),
+                plan.providerApiVersions(),
+                plan.capabilityBindings());
+      } else {
+        manifest =
+            ProvenanceManifest.of(
+                Path.of(properties.csvPath()),
+                Path.of(properties.instrumentMetadataPath()),
+                Path.of(properties.calendarPath()),
+                effectiveConfiguration,
+                properties.calendarRevision());
+      }
+      writer.write(manifest, Path.of(properties.resultsDirectory()));
     } catch (IOException e) {
       throw new IllegalStateException("failed to write provenance manifest: " + e.getMessage(), e);
     }

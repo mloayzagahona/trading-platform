@@ -1,6 +1,6 @@
 # POC Progress
 
-**Current status:** P0 Foundation, P1 Market Data, and P2 Analysis Providers are implemented, verified, synced, and archived. The P2 review follow-up restored per-run provider isolation and snapshot listener order and verified complete, ordered result delivery.
+**Current status:** P0 Foundation, P1 Market Data, P2 Analysis Providers, and P3 Restricted TTFM Strategy are implemented, verified, synced, and archived. The P3 review follow-up completed the strategy SPI, TTFM detector/strategy profile, delivery seam, manifest extension, known-answer fixtures, and independent synthetic plugin proof.
 
 ## Milestone tracker
 
@@ -9,7 +9,7 @@
 | P0 | Foundation: Java 25 build, architecture checks, offline synthetic replay | Archived | [Ready](openspec/specs/poc-foundation/spec.md) | [Complete](openspec/changes/archive/2026-12-14-p0-foundation/proposal.md) | [Complete (8/8)](openspec/changes/archive/2026-12-14-p0-foundation/tasks.md) | [Passed](openspec/changes/archive/2026-12-14-p0-foundation/tasks.md#4-integrated-exit-gate) | [Synced](openspec/specs/poc-foundation/spec.md) | [Archived](openspec/changes/archive/2026-12-14-p0-foundation/) |
 | P1 | Market data: domain records, CSV validation, session calendar, bar aggregation | Archived | [Ready](openspec/specs/market-data/spec.md) | [Complete](openspec/changes/archive/2026-12-15-p1-market-data/proposal.md) | [Complete (21/21)](openspec/changes/archive/2026-12-15-p1-market-data/tasks.md) | [Passed](openspec/changes/archive/2026-12-15-p1-market-data/tasks.md#8-fixtures-and-offline-acceptance-gate) | [Synced](openspec/specs/market-data/spec.md) | [Archived](openspec/changes/archive/2026-12-15-p1-market-data/) |
 | P2 | Analysis providers, plugin SPI, and registry | Archived | [Ready](specifications/TradingPlatform-POC-P2-Analysis-Providers-EARS-Specification.md) | [Complete](openspec/changes/archive/2026-12-16-p2-analysis-providers/proposal.md) | [Complete (19/19)](openspec/changes/archive/2026-12-16-p2-analysis-providers/tasks.md) | [Passed](openspec/changes/archive/2026-12-16-p2-analysis-providers/tasks.md#6-integrated-exit-gate) | [Synced](openspec/specs/analysis-providers/spec.md) | [Archived](openspec/changes/archive/2026-12-16-p2-analysis-providers/) |
-| P3 | Restricted TTFM strategy and synthetic strategy SPI proof | Not implemented | Not ready | Pending | Pending | Pending | Pending | Pending |
+| P3 | Restricted TTFM strategy and synthetic strategy SPI proof | Archived | [Ready](specifications/TradingPlatform-POC-P3-Restricted-TTFM-Strategy-EARS-Specification.md) | [Complete](openspec/changes/archive/2026-12-16-p3-restricted-ttfm-strategy/proposal.md) | [Complete (24/24)](openspec/changes/archive/2026-12-16-p3-restricted-ttfm-strategy/tasks.md) | [Passed](openspec/changes/archive/2026-12-16-p3-restricted-ttfm-strategy/implementation-evidence.md) | [Synced](openspec/specs/strategy-engine/spec.md) | [Archived](openspec/changes/archive/2026-12-16-p3-restricted-ttfm-strategy/) |
 | P4 | Replay, risk, simulated fills, and reporting | Not implemented | Not ready | Pending | Pending | Pending | Pending | Pending |
 | P5 | JadeCap provider and combined strategy evaluation | Not implemented | Not ready | Pending | Pending | Pending | Pending | Pending |
 | P6 | POC evaluation, reproducibility, and architecture review | Not started | Not ready | Pending | Pending | Pending | Pending | Pending |
@@ -22,4 +22,4 @@ The maintainer creates OpenSpec objects after the standalone document is ready. 
 
 ## Next activity
 
-Prepare the standalone EARS specification for P3.
+Prepare the standalone EARS specification for P4.

@@ -85,5 +85,10 @@ class ArchitectureTest {
     assertTrue(PRODUCTION.contain(com.melg.trading.core.MarketSnapshotListener.class));
     assertTrue(PRODUCTION.contain(com.melg.trading.core.Timeframe.class));
     assertTrue(PRODUCTION.contain(com.melg.trading.core.BarAggregation.class));
+    assertTrue(PRODUCTION.contain(com.melg.trading.core.strategy.StrategyProfileDescriptor.class));
+    assertTrue(PRODUCTION.contain(com.melg.trading.core.strategy.StrategyArbiter.class));
+    assertTrue(PRODUCTION.contain(com.melg.trading.core.strategy.TradeIntent.class));
+    assertTrue(PRODUCTION.contain(com.melg.trading.core.strategy.StrategyEvaluationListener.class));
+    assertTrue(PRODUCTION.contain(com.melg.trading.core.analysis.EvidenceResult.class));
   }
 }

@@ -9,4 +9,13 @@ import java.util.Map;
 public interface AnalysisInstance {
   List<AnalysisResult> onSnapshot(
       MarketSnapshot snapshot, Map<CapabilityId, AnalysisResult> upstreamResults);
+
+  /**
+   * Additive typed evidence emitted alongside the numeric result batch. Defaults to none so P2
+   * providers and lambda fixtures remain valid.
+   */
+  default List<EvidenceResult> evidenceOnSnapshot(
+      MarketSnapshot snapshot, Map<CapabilityId, AnalysisResult> upstreamResults) {
+    return List.of();
+  }
 }

@@ -10,7 +10,7 @@ The [POC specification](../../specifications/TradingPlatform-POC-Specification-v
 
 ## SPI
 
-Keep `BarSource` as the P1 seam for a per-run, ordered stream of closed bars. Bind instrument, range, and input configuration when composing the source. Treat `MarketDataProvider.load(...)` in the POC example as illustrative; there is no need for a second replay input interface. Define the JDK-only analysis and strategy factory interfaces in P2 alongside their first callers and fixtures. Provider factories create fresh per-run instances, which receive logical time and read-only views through their contracts.
+Keep `BarSource` as the P1 seam for a per-run, ordered stream of closed bars. Bind instrument, range, and input configuration when composing the source. Treat `MarketDataProvider.load(...)` in the POC example as illustrative; there is no need for a second replay input interface. Define the JDK-only analysis factory interfaces in P2 alongside their first callers and fixtures; define the strategy factory interfaces in P3 alongside their first caller, TTFM profile provider, and fixtures. P2 registers no strategy providers; the strategy SPI milestone claim here is superseded by [P2-R08](../../openspec/changes/archive/2026-12-16-p2-analysis-providers/specs/analysis-providers/spec.md#requirement-p2-r08-in-process-extensibility) and the P3 specification. Provider factories create fresh per-run instances, which receive logical time and read-only views through their contracts.
 
 ## Module topology
 

@@ -26,7 +26,12 @@ import org.springframework.context.annotation.Import;
 
 @SpringBootConfiguration(proxyBeanMethods = false)
 @EnableAutoConfiguration
-@Import({ReplayCoordinator.class, ReplayConfiguration.class, ReplaySnapshotConfiguration.class})
+@Import({
+  ReplayCoordinator.class,
+  ReplayConfiguration.class,
+  ReplaySnapshotConfiguration.class,
+  StrategyConfiguration.class
+})
 public class TradingApplication {
   public static void main(String[] args) {
     application().run(args).close();
@@ -41,6 +46,11 @@ public class TradingApplication {
     application.addInitializers(context -> {
       Binder.get(context.getEnvironment())
           .bindOrCreate(TradingProperties.PREFIX, TradingProperties.class);
+      StrategyProperties strategyProperties =
+          Binder.get(context.getEnvironment())
+              .bind(StrategyProperties.PREFIX, StrategyProperties.class)
+              .orElseGet(StrategyProperties::empty);
+      context.getBeanFactory().registerSingleton("strategyProperties", strategyProperties);
       MarketDataProperties marketData =
           Binder.get(context.getEnvironment())
               .bind(MarketDataProperties.PREFIX, MarketDataProperties.class)
