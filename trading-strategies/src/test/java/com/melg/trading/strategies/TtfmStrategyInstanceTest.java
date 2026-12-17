@@ -37,6 +37,21 @@ import org.junit.jupiter.api.Test;
 
 class TtfmStrategyInstanceTest {
   @Test
+  void missingProtectedSwingContextPreventsEntryAuthorization() {
+    var instance = instance();
+    armWarmup(instance);
+    var evidence = new ArrayList<>(TtfmStrategyTestSupport.standardEvidence(DECISION));
+    evidence.removeIf(
+        e -> e.capabilityId().equals(com.melg.trading.core.strategy.TtfmCapabilities.CONTEXT));
+
+    var outcome = instance.onSnapshot(input(DECISION, evidence, List.of(), "101.00"));
+
+    assertTrue(outcome.intents().isEmpty());
+    assertTrue(
+        outcome.decisions().stream().noneMatch(d -> d.nextState() == StrategyState.ENTRY_ARMED));
+  }
+
+  @Test
   void geometryAndRoomBoundaries() {
     var passing = instance();
     var outcome = arm(passing, "101.50", "100.00", "106.00", EXPIRY.toString());

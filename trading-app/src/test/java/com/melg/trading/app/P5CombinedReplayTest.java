@@ -7,6 +7,7 @@ import static com.melg.trading.app.P5CombinedReplayFixture.P4;
 import static com.melg.trading.app.P5CombinedReplayFixture.TTFM;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.melg.trading.analysis.jadecap.JadeCapAnalysisProvider;
@@ -40,7 +41,9 @@ class P5CombinedReplayTest {
     var disabled = fixture.replay("ttfm-with-disabled-jadecap", original, TTFM, false, true);
     assertSameReplay(baseline, disabled);
     var combined = fixture.replay("both", original, BOTH, false, false);
-    assertSameReplay(combined, fixture.replay("both-reversed", original, BOTH, true, false));
+    var reversed = fixture.replay("both-reversed", original, BOTH, true, false);
+    assertSameReplay(combined, reversed);
+    assertReversedCompositionInputOrder(combined, reversed);
     assertEquals(Map.of(TTFM, 50, JADECAP, 60), combined.priorities());
     assertFalse(baseline.priorities().containsKey(JADECAP));
     assertEquals(1, baseline.batch().evaluations().size());
@@ -49,8 +52,11 @@ class P5CombinedReplayTest {
     assertEquals(ArbitrationStatus.SELECTED, status(combined, TTFM));
     assertEquals(ArbitrationStatus.REJECTED_PRIORITY, status(combined, JADECAP));
     assertStableUnderReversedCandidates(combined, Set.of());
+    assertRejectedWithoutOrder(combined, JADECAP, "lower priority", "REJECTED_PRIORITY");
     assertTrue(
-        Files.readString(combined.directory().resolve("rejected-signals.csv")).contains(JADECAP));
+        P6Csv.read(combined.directory().resolve("orders.csv")).stream()
+            .anyMatch(row -> row.get("intent_id").equals(intentId(combined, TTFM))));
+    assertListenerEvidenceResolves(combined);
   }
 
   @Test
@@ -70,13 +76,16 @@ class P5CombinedReplayTest {
                   : row;
             });
     var combined = fixture.replay("opposing", bars, BOTH, false, false);
-    assertSameReplay(combined, fixture.replay("opposing-reversed", bars, BOTH, true, false));
+    var reversed = fixture.replay("opposing-reversed", bars, BOTH, true, false);
+    assertSameReplay(combined, reversed);
+    assertReversedCompositionInputOrder(combined, reversed);
     assertEquals(ArbitrationStatus.REJECTED_OPPOSING_BATCH, status(combined, TTFM));
     assertEquals(ArbitrationStatus.REJECTED_OPPOSING_BATCH, status(combined, JADECAP));
-    assertTrue(
-        Files.readAllLines(combined.directory().resolve("orders.csv")).stream()
-            .skip(1)
-            .noneMatch(row -> row.contains(CONFLICT.toString())));
+    assertRejectedWithoutOrder(
+        combined, TTFM, "opposing eligible entries", "REJECTED_OPPOSING_BATCH");
+    assertRejectedWithoutOrder(
+        combined, JADECAP, "opposing eligible entries", "REJECTED_OPPOSING_BATCH");
+    assertListenerEvidenceResolves(combined);
     assertStableUnderReversedCandidates(combined, Set.of());
   }
 
@@ -96,10 +105,20 @@ class P5CombinedReplayTest {
               };
             });
     var occupied = combinedFixture.replay("occupied", bars, BOTH, false, false);
-    assertSameReplay(
-        occupied, combinedFixture.replay("occupied-reversed", bars, BOTH, true, false));
+    var occupiedReversed = combinedFixture.replay("occupied-reversed", bars, BOTH, true, false);
+    assertSameReplay(occupied, occupiedReversed);
+    assertReversedCompositionInputOrder(occupied, occupiedReversed);
+    assertEquals(Map.of(TTFM, 50, JADECAP, 60), occupied.priorities());
     assertEquals(ArbitrationStatus.REJECTED_EXPOSURE, status(occupied, TTFM));
-    assertTrue(Files.readString(occupied.directory().resolve("fills.csv")).contains(JADECAP));
+    assertRejectedWithoutOrder(
+        occupied, TTFM, "existing pending or open exposure", "REJECTED_EXPOSURE");
+    var occupiedFills = P6Csv.read(occupied.directory().resolve("fills.csv"));
+    assertTrue(occupiedFills.stream().anyMatch(row -> row.get("profile_id").equals(JADECAP)));
+    assertTrue(
+        P6Csv.read(occupied.directory().resolve("orders.csv")).stream()
+            .anyMatch(row -> row.get("profile_id").equals(JADECAP)));
+    P6ArtifactLineageTest.assertLineage(occupied.directory(), occupied.evidence());
+    assertListenerEvidenceResolves(occupied);
     var fixture = P5ReplayFixture.write(temporary.resolve("none"), 60, false, Map.of());
     var snapshots = new AtomicInteger();
     var app = TradingApplication.application();
@@ -123,18 +142,103 @@ class P5CombinedReplayTest {
     assertEquals(1, Files.readAllLines(parent.resolve("run-0001/signals.csv")).size());
   }
 
+  private static void assertRejectedWithoutOrder(
+      Combined result, String profile, String expectedReason, String expectedStatus)
+      throws IOException {
+    String intentId = intentId(result, profile);
+    var rejected =
+        P6Csv.read(result.directory().resolve("rejected-signals.csv")).stream()
+            .filter(row -> row.get("intent_id").equals(intentId))
+            .toList();
+    assertEquals(1, rejected.size(), profile);
+    assertEquals("ARBITRATION", rejected.getFirst().get("stage"), profile);
+    assertTrue(rejected.getFirst().get("reason").contains(expectedReason), rejected.toString());
+    var signal =
+        P6Csv.read(result.directory().resolve("signals.csv")).stream()
+            .filter(row -> row.get("intent_id").equals(intentId))
+            .toList();
+    assertEquals(1, signal.size(), profile);
+    assertEquals(expectedStatus, signal.getFirst().get("arbitration_status"), profile);
+    assertTrue(signal.getFirst().get("order_id").isBlank(), signal.toString());
+    assertTrue(signal.getFirst().get("risk_decision_id").isBlank(), signal.toString());
+    assertTrue(
+        P6Csv.read(result.directory().resolve("orders.csv")).stream()
+            .noneMatch(row -> row.get("intent_id").equals(intentId)),
+        profile);
+  }
+
+  private static String intentId(Combined result, String profile) {
+    return result.batch().evaluations().stream()
+        .filter(evaluation -> evaluation.profileId().equals(profile))
+        .findFirst()
+        .orElseThrow(() -> new AssertionError("Missing evaluation " + profile))
+        .outcome()
+        .intents()
+        .getFirst()
+        .intentId();
+  }
+
+  private static void assertListenerEvidenceResolves(Combined result) {
+    var evidenceById =
+        result.evidence().stream()
+            .collect(
+                java.util.stream.Collectors.groupingBy(
+                    com.melg.trading.core.analysis.EvidenceResult::evidenceId));
+    for (var evaluation : result.batch().evaluations()) {
+      for (var intent : evaluation.outcome().intents()) {
+        for (String evidenceId : intent.evidenceIds()) {
+          var matches = evidenceById.getOrDefault(evidenceId, java.util.List.of());
+          assertFalse(matches.isEmpty(), "Missing listener evidence " + evidenceId);
+          assertTrue(
+              matches.stream().anyMatch(item -> !item.sourceBars().isEmpty()),
+              "Listener evidence has no source bars: " + evidenceId);
+        }
+      }
+    }
+  }
+
   private static void assertSameReplay(Combined expected, Combined actual) throws IOException {
     assertEquals(expected.bindings(), actual.bindings());
     assertEquals(expected.priorities(), actual.priorities());
     assertEquals(expected.evidence(), actual.evidence());
     assertEquals(expected.batch(), actual.batch());
-    for (String artifact : java.util.List.of("events.jsonl", "backtest-results.json")) {
+    for (String artifact :
+        java.util.List.of(
+            "run-manifest.json",
+            "signals.csv",
+            "rejected-signals.csv",
+            "orders.csv",
+            "fills.csv",
+            "trades.csv",
+            "equity-curve.csv",
+            "events.jsonl",
+            "backtest-results.json")) {
       assertEquals(
           -1,
           Files.mismatch(
               expected.directory().resolve(artifact), actual.directory().resolve(artifact)),
           artifact);
     }
+  }
+
+  private static void assertReversedCompositionInputOrder(Combined forward, Combined reversed) {
+    assertEquals(
+        java.util.List.of(
+            com.melg.trading.analysis.jadecap.JadeCapAnalysisProvider.PROVIDER_ID,
+            com.melg.trading.analysis.ttfm.TtfmDetectorProvider.PROVIDER_ID),
+        forward.effectiveAnalysisOrder());
+    assertEquals(
+        java.util.List.of(
+            com.melg.trading.analysis.ttfm.TtfmDetectorProvider.PROVIDER_ID,
+            com.melg.trading.analysis.jadecap.JadeCapAnalysisProvider.PROVIDER_ID),
+        reversed.effectiveAnalysisOrder());
+    assertEquals(java.util.List.of(JADECAP), forward.registeredStrategyOrder());
+    assertEquals(java.util.List.of(TTFM, JADECAP), reversed.registeredStrategyOrder());
+    assertEquals(java.util.List.of(JADECAP, TTFM), forward.effectiveStrategyOrder());
+    assertEquals(java.util.List.of(TTFM, JADECAP), reversed.effectiveStrategyOrder());
+    assertNotEquals(forward.registeredAnalysisOrder(), reversed.registeredAnalysisOrder());
+    assertEquals(forward.effectiveAnalysisOrder().reversed(), reversed.effectiveAnalysisOrder());
+    assertEquals(forward.effectiveStrategyOrder().reversed(), reversed.effectiveStrategyOrder());
   }
 
   private static ArbitrationStatus status(Combined result, String profile) {

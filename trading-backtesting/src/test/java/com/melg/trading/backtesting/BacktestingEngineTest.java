@@ -363,6 +363,57 @@ class BacktestingEngineTest {
   }
 
   @Test
+  void pendingEntryBlocksAdditionalExposureAcrossLaterWatermarks(@TempDir Path root)
+      throws Exception {
+    Path parent = Files.createDirectories(root.resolve("pending-exposure"));
+    List<CandleBar> bars = List.of(bar(W1, "21499.00"), bar(W2, "21499.00"));
+    ScriptedPort port =
+        new ScriptedPort((analysis, context) -> {
+          Instant watermark = analysis.snapshot().watermark();
+          if (watermark.equals(W1)) {
+            TradeIntent first =
+                intent(
+                    "pending-first",
+                    Direction.LONG,
+                    "RESTING_STOP",
+                    "21500.00",
+                    "21498.00",
+                    "21504.00",
+                    W1,
+                    W1.plusSeconds(3600));
+            return selectedBatch(analysis.snapshot(), List.of(new ProfileIntent(PROFILE, first)));
+          }
+          if (watermark.equals(W2)) {
+            assertTrue(context.exposedContracts().contains(CONTRACT));
+            TradeIntent second =
+                intent(
+                    "pending-second",
+                    Direction.LONG,
+                    "RESTING_STOP",
+                    "21500.00",
+                    "21498.00",
+                    "21504.00",
+                    W2,
+                    W2.plusSeconds(3600));
+            return selectedBatch(analysis.snapshot(), List.of(new ProfileIntent(PROFILE, second)));
+          }
+          return emptyBatch(watermark);
+        });
+    BacktestResult result =
+        new BacktestingEngine(new ReplayCoordinator())
+            .execute(request(parent), source(bars), new PassthroughBarAggregation(), port);
+    assertEquals(2, result.signalCount());
+    assertEquals(1, result.rejectedSignalCount());
+    assertEquals(1, result.orderCount());
+    String rejected = Files.readString(result.runDirectory().resolve("rejected-signals.csv"));
+    assertTrue(rejected.contains("pending-second"), rejected);
+    assertTrue(rejected.contains("EXPOSURE_LIMIT"), rejected);
+    String orders = Files.readString(result.runDirectory().resolve("orders.csv"));
+    assertTrue(orders.contains("pending-first"), orders);
+    assertFalse(orders.contains("pending-second"), orders);
+  }
+
+  @Test
   void noFillInSignalIntervalAndPrefixInvarianceAndEmptyRunArtifacts(@TempDir Path root)
       throws Exception {
     Path signalParent = Files.createDirectories(root.resolve("signal"));

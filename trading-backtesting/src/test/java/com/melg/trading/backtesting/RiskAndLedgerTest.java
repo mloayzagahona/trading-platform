@@ -247,6 +247,60 @@ class RiskAndLedgerTest {
   }
 
   @Test
+  void riskRejectsOffTickStopOrTargetAndAcceptsRiskBelowConfiguredCap() {
+    var risk = new RiskManager(config(), instrument());
+    var offTickStop =
+        intent(
+            "off-stop",
+            Direction.LONG,
+            "MARKET",
+            "20000.00",
+            "19990.10",
+            "20020.00",
+            T0,
+            T0.plusSeconds(300));
+    assertEquals(
+        "OFF_TICK_PRICE",
+        risk.validate(
+                offTickStop,
+                "p",
+                T0,
+                new TradingLedger(config(), instrument()),
+                new BigDecimal("20000.00"))
+            .reason());
+    var offTickTarget =
+        intent(
+            "off-target",
+            Direction.LONG,
+            "MARKET",
+            "20000.00",
+            "19990.00",
+            "20020.10",
+            T0,
+            T0.plusSeconds(300));
+    assertEquals(
+        "OFF_TICK_PRICE",
+        risk.validate(
+                offTickTarget,
+                "p",
+                T0,
+                new TradingLedger(config(), instrument()),
+                new BigDecimal("20000.00"))
+            .reason());
+    var cappedConfig = config(new BigDecimal("100.00"));
+    var accepted =
+        new RiskManager(cappedConfig, instrument())
+            .validate(
+                longMarket("under-cap", "20000.00", "19990.00", "20020.00"),
+                "p",
+                T0,
+                new TradingLedger(cappedConfig, instrument()),
+                new BigDecimal("20000.00"));
+    assertEquals(RiskDecision.RiskStatus.ACCEPTED, accepted.status());
+    assertEquals(new BigDecimal("22.30"), accepted.plannedRisk());
+  }
+
+  @Test
   void reservationReleaseAndFillTransferAreExactlyOnce() {
     var ledger = new TradingLedger(config(), instrument());
     var risk = new RiskManager(config(), instrument());

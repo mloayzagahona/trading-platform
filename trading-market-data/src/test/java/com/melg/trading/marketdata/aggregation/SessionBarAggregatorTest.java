@@ -175,6 +175,42 @@ class SessionBarAggregatorTest {
   }
 
   @Test
+  void futureOnlyInputEditDoesNotChangePublishedAggregateOhlcvThroughWatermark() {
+    YamlExchangeCalendar calendar = calendar(singleSession(interval("10:00", "10:15")));
+    SessionBarAggregator baseline =
+        new SessionBarAggregator(calendar, List.of(Timeframe.MINUTE_5), range("10:00", "10:15"));
+    SessionBarAggregator edited =
+        new SessionBarAggregator(calendar, List.of(Timeframe.MINUTE_5), range("10:00", "10:15"));
+    List<CandleBar> baselinePublished = new ArrayList<>();
+    List<CandleBar> editedPublished = new ArrayList<>();
+    for (int minute = 1; minute <= 15; minute++) {
+      boolean future = minute > 10;
+      String close = String.format("10:%02d", minute);
+      baselinePublished.addAll(
+          baseline.accept(
+              bar(close, "20000.00", "20001.00", "19999.00", future ? "20000.25" : "20000.50", 1)));
+      editedPublished.addAll(
+          edited.accept(
+              bar(
+                  close,
+                  "20000.00",
+                  future ? "20010.00" : "20001.00",
+                  future ? "19990.00" : "19999.00",
+                  future ? "20005.00" : "20000.50",
+                  future ? 100 : 1)));
+    }
+
+    Instant watermark = instant("10:10");
+    List<CandleBar> baselinePrefix =
+        baselinePublished.stream().filter(bar -> !bar.end().isAfter(watermark)).toList();
+    List<CandleBar> editedPrefix =
+        editedPublished.stream().filter(bar -> !bar.end().isAfter(watermark)).toList();
+    assertEquals(baselinePrefix, editedPrefix);
+    assertEquals(
+        2, baselinePrefix.stream().filter(bar -> bar.timeframe() == Timeframe.MINUTE_5).count());
+  }
+
+  @Test
   void producesIdenticalBoundariesAcrossAProcessRestart() {
     // Bucket boundaries are calendar-derived, so a process restart (a fresh aggregator built from
     // the same calendar revision and configuration) cannot shift them. Simulate the restart by

@@ -281,6 +281,7 @@ class ExecutionSimulatorTest {
     assertEquals("STOP_EXIT", gapExit.getFirst().reason());
     assertEquals(new BigDecimal("19984.75"), gapExit.getFirst().price());
     assertEquals("STOP_GAP", gapStop.ledger.fills().get(1).reason());
+    assertEquals(new BigDecimal("-32.30"), gapStop.ledger.trades().getFirst().netPnl());
   }
 
   @Test

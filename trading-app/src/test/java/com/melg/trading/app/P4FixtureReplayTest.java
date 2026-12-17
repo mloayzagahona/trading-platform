@@ -103,9 +103,24 @@ class P4FixtureReplayTest {
     assertEquals("NO_CLOSED_TRADES", resultsJson.get("netExpectancyNullReason").asString());
     JsonNode open = resultsJson.get("openPosition");
     assertEquals("LONG", open.get("direction").asString());
+    assertDecimal(open.get("entryPrice"), "21500.25");
     assertDecimal(open.get("markPrice"), "21499.25");
     assertDecimal(open.get("unrealizedGrossPnl"), "-2.00");
+    assertEquals(1, resultsJson.get("fillCount").asInt());
+    assertEquals(4, resultsJson.get("orderCount").asInt());
     assertEquals(1, Files.readString(runDir.resolve("trades.csv")).lines().count());
+    Path fills = runDir.resolve("fills.csv");
+    assertEquals(2, Files.readAllLines(fills).size());
+    assertEquals("ENTRY", csvValue(fills, 0, "role"));
+    assertEquals("21500.25", csvValue(fills, 0, "fill_price"));
+    assertEquals("2026-03-09T14:01:00Z", csvValue(fills, 0, "watermark_utc"));
+    String orders = Files.readString(runDir.resolve("orders.csv"));
+    assertTrue(orders.contains("CANCELLED_END_OF_DATA"), orders);
+    String events = Files.readString(runDir.resolve("events.jsonl"));
+    assertTrue(events.contains("\"type\":\"EXIT_REQUESTED\""), events);
+    assertTrue(events.contains("MANAGEMENT_EXIT"), events);
+    assertTrue(events.contains("\"type\":\"ORDER_CANCELLED_END_OF_DATA\""), events);
+    assertFalse(events.contains("FLAT_CONFIRMED"), events);
   }
 
   @Test

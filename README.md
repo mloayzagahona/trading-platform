@@ -121,3 +121,7 @@ unshare --user --map-current-user --net -- ./mvnw -B -o -pl trading-app -am \
 The suite generates its synthetic bars and calendars in temporary directories. To see JadeCap and TTFM compete in the packaged P4 fixture above, add `5m` to that command's timeframes and set `--trading.strategies.enabled-profile-ids=TTFM_2027_POC_FIXED_H4_M15,JADECAP_POC_H1_M5`. JadeCap loses the same-direction conflict to TTFM at 10:00 EDT.
 
 The [P5 specification](specifications/TradingPlatform-POC-P5-JadeCap-Combined-Evaluation-EARS-Specification.md) defines the EQ limit, gross 3R target, session rules, and synthetic acceptance cases.
+
+## P6 evaluation
+
+The [P6 evaluation guide](docs/p6-evaluation.md) documents fixture export, identity capture, network-disabled reproduction, strict-configuration probes, coverage extraction, and the peak-RSS baseline. P6 evaluation uses synthetic data and produces an engineering `GO` or `NO-GO` recommendation, not authorization for historical, paper, or live trading.

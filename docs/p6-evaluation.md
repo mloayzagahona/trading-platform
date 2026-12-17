@@ -1,0 +1,143 @@
+# P6 POC evaluation and reproduction
+
+P6 evaluates the committed local, offline `BACKTEST` runtime with synthetic fixtures only. It does not authorize broker connectivity, paper trading, or live trading. Follow the milestone workflow in [`progress.md`](../progress.md) and keep runtime behavior unchanged during this evaluation.
+
+## Prerequisites
+
+- Java 25 and the Maven wrapper from the repository root.
+- Linux with user namespaces for `unshare` network isolation (or the documented Docker `--network none` fallback where available).
+- Maven dependencies already resolved; preparation and offline replay are separate phases.
+
+## Frozen fixture identity
+
+Run these checks from the repository root before and after preparation. They must leave the frozen P3/P4 fixture bytes unchanged:
+
+```sh
+(cd data/synthetic/p3-ttfm && sha256sum -c digests.sha256)
+(cd data/synthetic/p4-replay && sha256sum -c digests.sha256)
+```
+
+## Export the bullish JadeCap fixture
+
+The export command materializes the existing bullish `P5ReplayFixture` fill case, including instrument metadata and calendar copies plus `digests.sha256`. The test verifies two exports have identical bytes and that the exported fixture reproduces the existing JadeCap known-answer intent, fill, and exit.
+
+```sh
+rm -rf target/p6-evaluation/fixtures/jadecap-bullish
+./mvnw -B -pl trading-app -am \
+  -Dtest=P6FixtureExportTest -Dsurefire.failIfNoSpecifiedTests=false \
+  -Dp6.fixture.output="$PWD/target/p6-evaluation/fixtures/jadecap-bullish" test
+(cd target/p6-evaluation/fixtures/jadecap-bullish && sha256sum -c digests.sha256)
+```
+
+The exported input files are `bars.csv`, `calendar.yaml`, and `instruments.yaml`; `digests.sha256` records their SHA-256 identities.
+
+## Build and identity capture
+
+Build and verify the evaluated revision, retaining full-suite verification output and `trading-app/target/site/jacoco-aggregate/jacoco.xml` before any focused run overwrites module coverage data:
+
+```sh
+./mvnw -B verify
+cp trading-app/target/site/jacoco-aggregate/jacoco.xml target/p6-evaluation/jacoco-full.xml
+```
+
+Capture the source and executable identities in the companion evidence record. The runtime manifest records semantic configuration, input identities, API versions, bindings, and policies, but not the Git revision, executable digest, or provider implementation descriptor versions.
+
+```sh
+git rev-parse HEAD
+git status --porcelain
+sha256sum trading-app/target/trading-app-0.1.0-SNAPSHOT.jar
+java -version
+./mvnw -v
+sha256sum data/synthetic/p4-replay/bars.csv \
+  data/synthetic/p4-replay/instruments.yaml \
+  data/synthetic/p4-replay/calendar.yaml
+```
+
+Record the effective semantic configuration SHA-256 from each `run-manifest.json` separately from these fixture-file SHA-256 values. The manifest's `softwareVersion` is a Maven package version and is not a substitute for the commit or executable identity.
+
+## Accounting sensitivity calculations
+
+`P6CostSensitivityTest` holds the frozen P4 fixture, replay horizon, profile, initial capital (`10000.00`), quantity (`1`), instrument (`pointValue 2.00`, tick `0.25`), and execution policies fixed while changing only fees, spread ticks, and slippage ticks. The test's expected ledger is calculated from those constants and the observed fill rows with explicit `BigDecimal` arithmetic; it does not call production ledger calculation code to derive the expectation. Slippage is embedded in the executable fill prices and is therefore not subtracted a second time from net P&L.
+
+| Case | Fees/side; spread; slippage ticks | Entry → exit | Fees / spread / slippage | Realized gross / net | Planned risk | Ending equity |
+| --- | --- | --- | --- | --- | --- | --- |
+| Zero | `0.00; 0; 0` | `21500.00` → none | `0.00 / 0.00 / 0.00` | no close; unrealized `-2.00` | `4.00` | `9998.00` |
+| Baseline | `0.40; 1; 1` | `21500.25` → `21498.75` | `0.80 / 0.50 / 1.00` | `-3.00 / -4.30` | `6.30` | `9995.70` |
+| Stressed | `0.80; 2; 2` | `21500.50` → `21498.50` | `1.60 / 1.00 / 2.00` | `-4.00 / -6.60` | `8.60` | `9993.40` |
+
+At zero cost the stop entry fills at `21500.00`; the `21504.00` objective gives exactly `4.00` reward against `2 × 2.00` required risk, so TTFM rearms the target instead of requesting the baseline management exit. The final mark `21499.00` leaves the position open with `-2.00` unrealized gross P&L. Baseline and stressed entries move adversely by one and two ticks respectively; the actual entry fill price leaves insufficient objective room, causing the management exit at the next open under the same fixed policies.
+
+`P6AmbiguitySensitivityTest` uses one matched long position with active stop `19990.00` and strict target `20010.00`. Both cases have identical entry, entry-bar, and exit-bar open/high/close/volume values; only the exit-bar low changes from `19989.00` to `19990.25`.
+
+| Exit-bar low | Exit | Net P&L | Ambiguity |
+| --- | --- | --- | --- |
+| `19989.00` (stop and target reachable) | Stop exit `19989.75` (`STOP_FIRST`) | `-22.30` | `STOP_FIRST_AMBIGUOUS` marker and `AMBIGUITY_RESOLVED` event |
+| `19990.25` (target only strictly reached) | Target limit `20010.00` | `18.20` | No marker or event |
+
+The `40.50` equity difference (`10018.20 - 9977.70`) is reconciled by the test from hand-calculated gross and cost terms. An OHLC bar cannot establish whether the stop or target traded first when both are reachable; the ambiguous case records the configured worst-case `STOP_FIRST` disposition rather than inferring intrabar order.
+
+## Packaged replay, strict configuration, coverage, and RSS
+
+The external packaged replay runner separates preparation from network-disabled execution. From a clean checkout, after dependency resolution, run:
+
+```sh
+./mvnw spotless:apply
+./mvnw -B verify
+cp trading-app/target/site/jacoco-aggregate/jacoco.xml target/p6-evaluation/jacoco-full.xml
+
+python3 scripts/p6/run_packaged_replays.py prepare \
+  --artifacts-dir target/p6-evaluation/prepared --skip-build
+
+python3 scripts/p6/run_packaged_replays.py replay \
+  --prepared-dir target/p6-evaluation/prepared \
+  --output-dir target/p6-evaluation/replay
+```
+
+`prepare` builds the packaged JAR when `--skip-build` is omitted, exports the bullish JadeCap fixture and `digests.sha256` under the artifacts directory, writes the actual installed descriptor inventory, and records the JAR SHA-256, Java/Maven versions, and preparation commands in `preparation.json`. `replay` requires a clean git revision by default, verifies both fixture digest files, verifies the `unshare --user --map-current-user --net --` isolation command before starting Java, and executes TTFM-only, combined same-direction, and bullish JadeCap-only cases twice each in fresh JVMs.
+
+Each pair uses copied input bytes at different JVM-visible absolute paths, separate output roots, and distinct allocated run directories (`run-0001` in pair A and `run-0002` in pair B because pair B pre-occupies `run-0001`). The runner captures stdout/stderr, exits, exact arguments, manifest/configuration/input digests, descriptor/API versions, bindings, policies, and the nine-artifact inventory in `evidence.json` plus `evidence.json.sha256`. All six successful runs are required; any mismatch, missing artifact, altered copied file, or failed exit stops the command with a nonzero status. If network isolation cannot be established, the runner exits with `refusing online replay` before executing Java; there is no online fallback.
+
+Expected canonical hashes for the evaluated revision are:
+
+| Case | Canonical SHA-256 |
+| --- | --- |
+| `ttfm-only` | `2e0b44f92b2185d2779db177677b98f9ea80617b2d6544b69f5558d3e63dab92` |
+| `combined-same-direction` | `bf44d6fdbe10046dd35e50492b920dfa6a9ee32c3030c1663aba57d1f9560776` |
+| `jadecap-bullish` | `042eab59fa767e0ddaf613937f066b111257f9ed2d280a1f8612fd2e4332bd70` |
+
+`python3 -m unittest scripts/p6/test_run_packaged_replays.py -v` checks that an altered copied artifact is rejected, a missing artifact is not normalized away, and unavailable isolation fails closed. Use `--allow-dirty` only for a development trial; final evidence requires a clean identified source revision and must be refreshed after any runtime correction and rebuild.
+
+### Full-suite branch coverage disposition
+
+After `verify`, preserve the full-suite XML and extract the four critical classes:
+
+```sh
+cp trading-app/target/site/jacoco-aggregate/jacoco.xml target/p6-evaluation/jacoco-full.xml
+python3 scripts/p6/coverage.py \
+  --xml target/p6-evaluation/jacoco-full.xml \
+  --output target/p6-evaluation/coverage.json
+```
+
+The command reports covered/missed branch counts and the per-class ratio for `ExecutionSimulator`, `RiskManager`, `TradingLedger`, and `BacktestRun` against the 90% target. Missing classes or branch counters block `GO`; any measured shortfall is `EXCEPTION_REQUIRED` and blocks `GO` unless a maintainer-supplied JSON exception entry provides a nonblank reference and nonempty untested-behavior list. The script never creates or grants an exception itself. The current observation after focused tests is: `ExecutionSimulator` 179/227 (78.85%), `RiskManager` 33/34 (97.06%), `TradingLedger` 35/42 (83.33%), and `BacktestRun` 40/50 (80.00%); final counts are refreshed from the final clean verify. No maintainer exception references are present, so the three shortfalls block `GO`.
+
+### Packaged P4 peak-RSS baseline
+
+```sh
+python3 scripts/p6/measure_rss.py \
+  --prepared-dir target/p6-evaluation/prepared \
+  --output-dir target/p6-evaluation/rss
+```
+
+`/usr/bin/time -v` wraps the packaged replay JVM directly inside the verified network namespace. The report records fixture rows/bytes, elapsed runtime, the exact command, Java identity, JAR digest, and peak resident memory. The current development observation is `613792 kB` (`599.41 MiB`) for the 35,640-row, 2,102,797-byte frozen P4 fixture with elapsed `0:04.53`; final evidence refreshes this measurement against the final executable. The CSV reader materializes all rows and replay retains the journal and reports before publication; this is a single-fixture baseline, not a scalability threshold or a larger-dataset claim. Retain `time.txt`, logs, `results/run-0001` artifacts, and `rss-measurement.json` in the revision/executable evidence bundle.
+
+### Strict-configuration probes
+
+After preparation, run the packaged namespace probes:
+
+```sh
+python3 scripts/p6/run_configuration_probes.py \
+  --prepared-dir target/p6-evaluation/prepared \
+  --output-dir target/p6-evaluation/config-probes
+```
+
+The probe report covers `trading`, `trading.market-data`, `trading.backtesting`, `trading.strategies`, and `trading.strategies.jadecap`, with a valid control and one unknown-field negative per namespace. A corrected runtime must be separately approved and rebuilt before this probe command can pass; the current observed acceptance of unknown fields in four namespaces is recorded as a `FAIL` / `NO-GO` blocker in the evaluation evidence, not as a passing check.

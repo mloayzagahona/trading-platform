@@ -64,6 +64,28 @@ class CommittedFixtureTest {
   }
 
   @Test
+  void holidaySpanningFixtureReplaysWithoutMissingMinuteOrGapErrors() {
+    Path fixture = fixturesRoot().resolve("holiday-closures");
+    YamlExchangeCalendar calendar = CalendarLoader.load(fixture.resolve("calendar.yaml"));
+    SessionBarAggregator aggregation =
+        new SessionBarAggregator(
+            calendar,
+            List.of(Timeframe.MINUTE_1),
+            new ReplayRange(
+                Instant.parse("2026-01-16T14:30:00Z"), Instant.parse("2026-01-20T21:00:00Z")));
+    int closedBars = 0;
+    try (var bars =
+        new CsvBarSource(fixture.resolve("bars.csv"), "MNQ-SYNTHETIC", TICK_SIZE).open()) {
+      for (var bar : bars.toList()) {
+        closedBars += aggregation.accept(bar).size();
+      }
+    }
+    aggregation.finish();
+
+    assertEquals(780, closedBars);
+  }
+
+  @Test
   void dstFixtureShiftsSessionUtcOffsetsAcrossTheTransition() {
     YamlExchangeCalendar calendar = loadCalendar("dst-transition");
 

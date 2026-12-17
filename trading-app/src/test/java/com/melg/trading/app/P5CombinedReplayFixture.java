@@ -80,20 +80,32 @@ record P5CombinedReplayFixture(Path temporary) {
           context.getBeanProvider(AnalysisProviderFactory.class).orderedStream().toList();
       var strategyFactories =
           context.getBeanProvider(StrategyProviderFactory.class).orderedStream().toList();
+      var registeredAnalysisOrder =
+          analysisFactories.stream().map(factory -> factory.descriptor().providerId()).toList();
+      var registeredStrategyOrder =
+          strategyFactories.stream().map(factory -> factory.descriptor().profileId()).toList();
+      var effectiveAnalysisOrder =
+          InstalledProviders.analysisProviders(analysisFactories, calendar, enabledIds).stream()
+              .map(factory -> factory.descriptor().providerId())
+              .toList();
+      var effectiveStrategyOrder =
+          InstalledProviders.strategyFactories(strategyFactories, calendar, enabledIds).stream()
+              .map(factory -> factory.descriptor().profileId())
+              .toList();
       if (profiles.equals(BOTH)) {
-        var analysisOrder =
-            List.of(JadeCapAnalysisProvider.PROVIDER_ID, TtfmDetectorProvider.PROVIDER_ID);
-        var strategyOrder = List.of(JADECAP, TTFM);
         assertEquals(
-            reversed ? analysisOrder.reversed() : analysisOrder,
-            InstalledProviders.analysisProviders(analysisFactories, calendar, enabledIds).stream()
-                .map(factory -> factory.descriptor().providerId())
-                .toList());
+            reversed
+                ? List.of(TtfmDetectorProvider.PROVIDER_ID, JadeCapAnalysisProvider.PROVIDER_ID)
+                : List.of(JadeCapAnalysisProvider.PROVIDER_ID),
+            registeredAnalysisOrder);
+        assertEquals(reversed ? List.of(TTFM, JADECAP) : List.of(JADECAP), registeredStrategyOrder);
         assertEquals(
-            reversed ? strategyOrder.reversed() : strategyOrder,
-            InstalledProviders.strategyFactories(strategyFactories, calendar, enabledIds).stream()
-                .map(factory -> factory.descriptor().profileId())
-                .toList());
+            reversed
+                ? List.of(TtfmDetectorProvider.PROVIDER_ID, JadeCapAnalysisProvider.PROVIDER_ID)
+                : List.of(JadeCapAnalysisProvider.PROVIDER_ID, TtfmDetectorProvider.PROVIDER_ID),
+            effectiveAnalysisOrder);
+        assertEquals(
+            reversed ? List.of(TTFM, JADECAP) : List.of(JADECAP, TTFM), effectiveStrategyOrder);
       }
       var priorities =
           plan.strategies().stream()
@@ -107,7 +119,11 @@ record P5CombinedReplayFixture(Path temporary) {
           batches.getFirst(),
           priorities,
           List.copyOf(evidence),
-          plan.capabilityBindings());
+          plan.capabilityBindings(),
+          registeredAnalysisOrder,
+          registeredStrategyOrder,
+          effectiveAnalysisOrder,
+          effectiveStrategyOrder);
     }
   }
 
@@ -161,5 +177,9 @@ record P5CombinedReplayFixture(Path temporary) {
       StrategyEvaluationBatch batch,
       Map<String, Integer> priorities,
       List<EvidenceResult> evidence,
-      Map<String, String> bindings) {}
+      Map<String, String> bindings,
+      List<String> registeredAnalysisOrder,
+      List<String> registeredStrategyOrder,
+      List<String> effectiveAnalysisOrder,
+      List<String> effectiveStrategyOrder) {}
 }
