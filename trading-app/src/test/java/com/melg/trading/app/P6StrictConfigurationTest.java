@@ -19,7 +19,20 @@ class P6StrictConfigurationTest {
   @TempDir java.nio.file.Path results;
 
   @Test
-  void unknownBacktestingFieldRejectsBeforeCountingSourceOpens() {
+  void validProbeConfigurationOpensCountingSource() throws Exception {
+    OPENED.set(0);
+    try (var context =
+        TradingApplication.application()
+            .run(
+                "--trading.mode=BACKTEST",
+                "--spring.main.sources=" + ProbeConfiguration.class.getName())) {
+      assertTrue(context.isActive());
+    }
+    assertEquals(1, OPENED.get());
+  }
+
+  @Test
+  void unknownBacktestingFieldRejectsBeforeCountingSourceOpens() throws Exception {
     OPENED.set(0);
     String[] args = P4FixtureReplayTest.p4Args(results, "2026-03-09T14:02:00Z");
     String[] invalid = new String[args.length + 2];
@@ -36,6 +49,9 @@ class P6StrictConfigurationTest {
             || message.contains("unknown backtesting property"),
         message);
     assertEquals(0, OPENED.get());
+    try (var entries = java.nio.file.Files.list(results)) {
+      assertEquals(0, entries.count());
+    }
   }
 
   @Configuration(proxyBeanMethods = false)

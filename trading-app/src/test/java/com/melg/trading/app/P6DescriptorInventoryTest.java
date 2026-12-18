@@ -1,57 +1,88 @@
 package com.melg.trading.app;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.melg.trading.analysis.jadecap.JadeCapAnalysisProvider;
 import com.melg.trading.analysis.ttfm.TtfmDetectorProvider;
 import com.melg.trading.core.analysis.AnalysisProviderFactory;
-import com.melg.trading.core.strategy.StrategyProviderFactory;
+import com.melg.trading.core.strategy.StrategyProfileDescriptor;
 import com.melg.trading.core.strategy.TradingSessionCalendar;
-import com.melg.trading.marketdata.calendar.CalendarLoader;
-import com.melg.trading.marketdata.calendar.YamlExchangeCalendar;
-import com.melg.trading.strategies.TtfmProfileConfig;
-import com.melg.trading.strategies.TtfmStrategyProvider;
-import com.melg.trading.strategies.jadecap.JadeCapProfileConfig;
-import com.melg.trading.strategies.jadecap.JadeCapStrategyProvider;
-import java.math.BigDecimal;
+import com.melg.trading.strategies.StrategyPlan;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Writes actual installed provider/profile descriptors for companion P6 provenance. */
+/** Writes actual composed provider/profile descriptors for companion P6 provenance. */
 class P6DescriptorInventoryTest {
-  @Test
-  void writesInstalledDescriptorInventoryWhenRequested() throws Exception {
-    Path fixture = Path.of("../data/synthetic/p4-replay").toAbsolutePath().normalize();
-    YamlExchangeCalendar calendar = CalendarLoader.load(fixture.resolve("calendar.yaml"));
-    TradingSessionCalendar sessions = new YamlTradingSessionCalendar(calendar);
-    AnalysisProviderFactory jadeCapAnalysis = new JadeCapAnalysisProvider(12, calendar);
-    AnalysisProviderFactory ttfmAnalysis = new TtfmDetectorProvider(sessions);
-    StrategyProviderFactory ttfmStrategy =
-        new TtfmStrategyProvider(
-            TtfmProfileConfig.forInstrument(
-                TtfmProfileConfig.PROFILE_ID, "MNQ-SYNTHETIC", new BigDecimal("0.25"), 1),
-            sessions);
-    StrategyProviderFactory jadeCapStrategy =
-        new JadeCapStrategyProvider(
-            new JadeCapProfileConfig("MNQ-SYNTHETIC", new BigDecimal("0.25"), 1, 12),
-            sessions,
-            calendar,
-            JadeCapAnalysisProvider.OUTSIDE,
-            JadeCapAnalysisProvider.LOCATION_EQ);
+  @TempDir Path results;
 
+  @Test
+  void writesInstalledDescriptorInventoryFromComposedContext() throws Exception {
+    String[] args =
+        Arrays.stream(P4FixtureReplayTest.p4Args(results, "2026-03-09T14:02:00Z"))
+            .map(arg -> {
+              if (arg.startsWith("--trading.market-data.timeframes=")) {
+                return "--trading.market-data.timeframes=1m,15m,1h,4h,1d,5m";
+              }
+              if (arg.startsWith("--trading.strategies.enabled-profile-ids=")) {
+                return "--trading.strategies.enabled-profile-ids="
+                    + P5CombinedReplayFixture.TTFM
+                    + ","
+                    + P5CombinedReplayFixture.JADECAP;
+              }
+              return arg;
+            })
+            .toArray(String[]::new);
     Map<String, Object> document = new LinkedHashMap<>();
-    document.put("analysisProviders", List.of(analysis(jadeCapAnalysis), analysis(ttfmAnalysis)));
-    document.put("strategyProfiles", List.of(strategy(jadeCapStrategy), strategy(ttfmStrategy)));
+    try (var context = TradingApplication.application().run(args)) {
+      assertTrue(context.isActive());
+      var plan = context.getBean(StrategyPlan.class);
+      var analysisFactories =
+          context.getBeanProvider(AnalysisProviderFactory.class).orderedStream().toList();
+      var enabledIds = context.getBean(StrategyProperties.class).enabledProfileIds();
+      var effectiveAnalysis =
+          InstalledProviders.analysisProviders(
+                  analysisFactories, context.getBean(TradingSessionCalendar.class), enabledIds)
+              .stream()
+              .sorted(Comparator.comparing(f -> f.descriptor().providerId()))
+              .toList();
+      assertTrue(
+          effectiveAnalysis.stream()
+              .anyMatch(
+                  f -> f.descriptor().providerId().equals(JadeCapAnalysisProvider.PROVIDER_ID)));
+      assertTrue(
+          effectiveAnalysis.stream()
+              .anyMatch(f -> f.descriptor().providerId().equals(TtfmDetectorProvider.PROVIDER_ID)));
+      assertEquals(2, plan.strategies().size());
+      document.put(
+          "analysisProviders",
+          effectiveAnalysis.stream().map(P6DescriptorInventoryTest::analysis).toList());
+      document.put(
+          "strategyProfiles",
+          plan.strategies().stream()
+              .map(enabled -> strategy(enabled.descriptor()))
+              .sorted(Comparator.comparing(s -> (String) s.get("profileId")))
+              .toList());
+    }
+
     String json =
         JsonMapper.builder().build().writerWithDefaultPrettyPrinter().writeValueAsString(document);
     assertFalse(json.isBlank());
+    assertTrue(json.contains("\"providerId\" : \"jadecap-detectors\""));
+    assertTrue(json.contains("\"providerId\" : \"ttfm-detectors\""));
+    assertTrue(json.contains("\"profileId\" : \"JADECAP_POC_H1_M5\""));
+    assertTrue(json.contains("\"profileId\" : \"TTFM_2027_POC_FIXED_H4_M15\""));
+    assertTrue(json.contains("\"apiVersion\""));
+    assertTrue(json.contains("\"priority\""));
 
     String destination = System.getProperty("p6.descriptor.inventory");
     if (destination != null && !destination.isBlank()) {
@@ -83,8 +114,7 @@ class P6DescriptorInventoryTest {
     return document;
   }
 
-  private static Map<String, Object> strategy(StrategyProviderFactory factory) {
-    var descriptor = factory.descriptor();
+  private static Map<String, Object> strategy(StrategyProfileDescriptor descriptor) {
     var required = new ArrayList<String>();
     descriptor.requiredCapabilities().stream()
         .map(item -> item.value())

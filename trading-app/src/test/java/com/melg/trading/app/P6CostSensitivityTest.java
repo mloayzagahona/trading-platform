@@ -52,8 +52,23 @@ class P6CostSensitivityTest {
     assertEquals(0, zeroOpen.get("plannedRisk").decimalValue().compareTo(new BigDecimal("4.00")));
     assertEquals(
         0, zeroOpen.get("targetPrice").decimalValue().compareTo(new BigDecimal("21504.00")));
-    assertTrue(Files.readString(zero.resolve("run-0001/events.jsonl")).contains("TARGET_MODIFIED"));
-    assertEquals(2, Files.readAllLines(zero.resolve("run-0001/fills.csv")).size());
+    var zeroFills = P6Csv.read(zero.resolve("run-0001/fills.csv"));
+    assertEquals(1, zeroFills.size());
+    assertEquals("ENTRY", zeroFills.getFirst().get("role"));
+    assertEquals("21500.00", zeroFills.getFirst().get("fill_price"));
+    for (String costColumn : java.util.List.of("fee", "spread_cost", "slippage_amount")) {
+      assertEquals(
+          0, BigDecimal.ZERO.compareTo(new BigDecimal(zeroFills.getFirst().get(costColumn))));
+    }
+    var zeroEvents =
+        Files.readAllLines(zero.resolve("run-0001/events.jsonl")).stream()
+            .map(line -> JsonMapper.builder().build().readTree(line))
+            .toList();
+    assertTrue(
+        zeroEvents.stream()
+            .anyMatch(event ->
+                "TARGET_MODIFIED".equals(event.get("type").asString())
+                    && "21504.00".equals(event.get("detail").asString())));
     assertEquals(1, Files.readAllLines(zero.resolve("run-0001/trades.csv")).size());
 
     assertClosedCase(
@@ -81,6 +96,27 @@ class P6CostSensitivityTest {
     String[] stressedArgs = args(stressed.resolve("unused"), "0.80", 2, 2);
     assertEquals(nonCostSignature(zeroArgs), nonCostSignature(baselineArgs));
     assertEquals(nonCostSignature(baselineArgs), nonCostSignature(stressedArgs));
+    assertEquals(
+        semanticConfigurationWithoutCosts(zero), semanticConfigurationWithoutCosts(baseline));
+    assertEquals(
+        semanticConfigurationWithoutCosts(baseline), semanticConfigurationWithoutCosts(stressed));
+  }
+
+  private static String semanticConfigurationWithoutCosts(Path parent) throws Exception {
+    String configuration = manifest(parent).get("semanticConfiguration").asString();
+    return configuration
+        .lines()
+        .filter(line -> !line.startsWith("backtesting.feePerContractPerSide="))
+        .filter(line -> !line.startsWith("backtesting.spreadTicks="))
+        .filter(line -> !line.startsWith("backtesting.slippageTicksPerMarketOrStopFill="))
+        .sorted()
+        .collect(java.util.stream.Collectors.joining("\n"));
+  }
+
+  private static JsonNode manifest(Path parent) throws Exception {
+    return JsonMapper.builder()
+        .build()
+        .readTree(Files.readString(parent.resolve("run-0001/run-manifest.json")));
   }
 
   private void assertClosedCase(

@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import copy
+import hashlib
+import json
 import os
 import subprocess
 import sys
@@ -106,6 +108,76 @@ class PackagedReplayRunnerTest(unittest.TestCase):
                     "TZ",
                 },
                 set(provenance["strippedAmbientVariables"]),
+            )
+
+    def test_digest_file_and_isolation_success_checks(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            (directory / "bars.csv").write_bytes(b"bars")
+            digest = hashlib.sha256(b"bars").hexdigest()
+            (directory / "digests.sha256").write_text(
+                f"{digest}  bars.csv\n", encoding="utf-8"
+            )
+            self.assertEqual({"bars.csv": digest}, runner.verify_digest_file(directory))
+            (directory / "bars.csv").write_bytes(b"changed")
+            with self.assertRaises(runner.PackagedReplayError):
+                runner.verify_digest_file(directory)
+
+        prefix = runner.validate_isolation("/bin/true")
+        self.assertEqual(
+            ["/bin/true", "--user", "--map-current-user", "--net", "--"], prefix
+        )
+
+    def test_descriptor_inventory_and_known_answer_validation(self) -> None:
+        descriptor = {
+            "analysisProviders": [
+                {
+                    "providerId": "jadecap-detectors",
+                    "providerVersion": "1",
+                    "apiVersion": "1",
+                    "providedCapabilities": [],
+                    "requiredCapabilities": [],
+                },
+                {
+                    "providerId": "ttfm-detectors",
+                    "providerVersion": "1",
+                    "apiVersion": "1",
+                    "providedCapabilities": [],
+                    "requiredCapabilities": [],
+                },
+            ],
+            "strategyProfiles": [
+                {
+                    "profileId": "JADECAP_POC_H1_M5",
+                    "providerVersion": "0.1",
+                    "apiVersion": "2",
+                    "priority": 60,
+                    "requiredCapabilities": [],
+                },
+                {
+                    "profileId": "TTFM_2027_POC_FIXED_H4_M15",
+                    "providerVersion": "0.7",
+                    "apiVersion": "2",
+                    "priority": 50,
+                    "requiredCapabilities": [],
+                },
+            ],
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "inventory.json"
+            path.write_text(json.dumps(descriptor), encoding="utf-8")
+            self.assertEqual(descriptor, runner.validate_descriptor_inventory(path))
+            invalid = copy.deepcopy(descriptor)
+            invalid["strategyProfiles"][0].pop("priority")
+            path.write_text(json.dumps(invalid), encoding="utf-8")
+            with self.assertRaises(runner.PackagedReplayError):
+                runner.validate_descriptor_inventory(path)
+
+        with self.assertRaises(runner.PackagedReplayError):
+            runner.assert_known_answer("unknown-case", Path("."), {}, {})
+        with self.assertRaises(runner.PackagedReplayError):
+            runner.assert_known_answer(
+                "ttfm-only", Path("."), {}, {"canonicalHash": "wrong"}
             )
 
     def test_git_provenance_checks_return_codes_and_dirty_tree(self) -> None:

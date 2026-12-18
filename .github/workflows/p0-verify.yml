@@ -18,6 +18,8 @@ jobs:
           java-version: '25'
       - name: Verify Maven reactor
         run: ./mvnw -B verify
+      - name: Run P6 evaluation script tests
+        run: python3 -m unittest discover -s scripts/p6 -p 'test_*.py' -v
       - name: Run synthetic replay without network access
         run: |
           sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups \

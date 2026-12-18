@@ -17,6 +17,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.json.JsonMapper;
@@ -59,12 +60,42 @@ class P6FixtureExportTest {
     assertEquals(at(SETUP + 5), intent.expiresAt());
     Path run = replay.results().resolve("run-0001");
     assertEquals(1, result(run).get("closedTradeCount").asInt());
-    assertEquals(3, Files.readAllLines(run.resolve("fills.csv")).size());
-    String fills = Files.readString(run.resolve("fills.csv"));
-    assertTrue(fills.contains(at(SETUP + 2).toString()), fills);
-    assertTrue(fills.contains(at(SETUP + 4).toString()), fills);
-    assertTrue(Files.readString(run.resolve("events.jsonl")).contains("PARENT_EXTREME_TOUCHED"));
+    var fills = P6Csv.read(run.resolve("fills.csv"));
+    assertEquals(2, fills.size());
+    assertEquals(List.of("ENTRY", "EXIT"), fills.stream().map(row -> row.get("role")).toList());
+    assertEquals(
+        List.of("100.00", "99.75"), fills.stream().map(row -> row.get("fill_price")).toList());
+    assertEquals(
+        List.of(at(SETUP + 2).toString(), at(SETUP + 4).toString()),
+        fills.stream().map(row -> row.get("watermark_utc")).toList());
+    var trades = P6Csv.read(run.resolve("trades.csv"));
+    assertEquals(1, trades.size());
+    assertEquals("100.00", trades.getFirst().get("entry_price"));
+    assertEquals("99.75", trades.getFirst().get("exit_price"));
+    assertEquals("-1.80", trades.getFirst().get("net_pnl"));
+    assertEquals("MANAGEMENT_EXIT", trades.getFirst().get("exit_reason"));
+    var events =
+        Files.readAllLines(run.resolve("events.jsonl")).stream().map(line -> json(line)).toList();
+    assertTrue(
+        events.stream()
+            .anyMatch(event ->
+                "TARGET_MODIFIED".equals(event.get("type").asString())
+                    && "109.75".equals(event.get("detail").asString())));
+    assertTrue(
+        events.stream()
+            .anyMatch(event ->
+                "STRATEGY_DECISION".equals(event.get("type").asString())
+                    && event.get("detail").asString().contains("PARENT_EXTREME_TOUCHED")));
+    assertTrue(
+        events.stream()
+            .anyMatch(event ->
+                "EXIT_REQUESTED".equals(event.get("type").asString())
+                    && event.get("detail").asString().contains("MANAGEMENT_EXIT")));
     assertTrue(result(run).get("canonicalHash").asString().matches("[0-9a-f]{64}"));
+  }
+
+  private static tools.jackson.databind.JsonNode json(String line) {
+    return JsonMapper.builder().build().readTree(line);
   }
 
   private static void assertSameExportFiles(Path expected, Path actual) throws IOException {

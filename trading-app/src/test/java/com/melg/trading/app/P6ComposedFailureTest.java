@@ -72,26 +72,34 @@ class P6ComposedFailureTest {
     });
 
     var failure = assertThrows(Exception.class, () -> app.run(replayArgs(parent, PROFILE)));
+    assertFalse(thrownAt.isEmpty(), "throwing provider was not invoked");
     Throwable cause = NestedExceptionUtils.getMostSpecificCause(failure);
     String diagnostics = failure.getMessage() + " | " + cause.getMessage();
     assertTrue(diagnostics.contains("provider=" + PROVIDER), diagnostics);
     assertTrue(diagnostics.contains("capabilities=[" + CAPABILITY.value() + "]"), diagnostics);
     assertTrue(diagnostics.contains("watermark=" + thrownAt.getFirst()), diagnostics);
-    assertFalse(thrownAt.isEmpty());
 
+    assertFalse(Files.exists(parent.resolve("manifest.json")));
+    try (var parentEntries = Files.list(parent)) {
+      assertEquals(
+          List.of("run-0001"), parentEntries.map(path -> path.getFileName().toString()).toList());
+    }
     Path run = parent.resolve("run-0001");
     assertTrue(Files.isDirectory(run));
-    assertEquals(
-        List.of("run-manifest.json"),
-        Files.list(run).map(path -> path.getFileName().toString()).toList());
+    try (var runEntries = Files.list(run)) {
+      assertEquals(
+          List.of("run-manifest.json"),
+          runEntries.map(path -> path.getFileName().toString()).toList());
+    }
     JsonNode manifest =
         JsonMapper.builder().build().readTree(Files.readString(run.resolve("run-manifest.json")));
     assertEquals("FAILED", manifest.get("status").asString());
-    String diagnostic = manifest.get("diagnostic").asString();
+    JsonNode diagnosticNode = manifest.get("diagnostic");
+    assertNotNull(diagnosticNode, "failed manifest missing diagnostic");
+    String diagnostic = diagnosticNode.asString();
     assertTrue(diagnostic.contains("provider=" + PROVIDER), diagnostic);
     assertTrue(diagnostic.contains("capabilities=[" + CAPABILITY.value() + "]"), diagnostic);
     assertTrue(diagnostic.contains("watermark=" + thrownAt.getFirst()), diagnostic);
-    assertNotNull(diagnostic);
   }
 
   private static String[] replayArgs(Path parent, String profile) {

@@ -43,11 +43,18 @@ CONTROLLED_ENV_NAMES = {
     "LC_MESSAGES",
 }
 PINNED_ENV = {"TZ": "UTC", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"}
-EXPECTED_HASHES = {
-    "ttfm-only": "2e0b44f92b2185d2779db177677b98f9ea80617b2d6544b69f5558d3e63dab92",
-    "combined-same-direction": "bf44d6fdbe10046dd35e50492b920dfa6a9ee32c3030c1663aba57d1f9560776",
-    "jadecap-bullish": "042eab59fa767e0ddaf613937f066b111257f9ed2d280a1f8612fd2e4332bd70",
-}
+EXPECTED_HASHES_PATH = Path(__file__).with_name("expected-hashes.json")
+
+
+def load_expected_hashes(path: Path = EXPECTED_HASHES_PATH) -> dict[str, str]:
+    document = json.loads(path.read_text(encoding="utf-8"))
+    hashes = document.get("canonicalHashes")
+    if document.get("schemaVersion") != "p6-expected-hashes-v1" or not isinstance(hashes, dict):
+        raise PackagedReplayError(f"invalid expected hashes file: {path}")
+    return {str(key): str(value) for key, value in hashes.items()}
+
+
+EXPECTED_HASHES = load_expected_hashes()
 CASES = {
     "ttfm-only": {
         "fixture": "p4",
@@ -480,9 +487,12 @@ def compare_artifact_directories(first: Path, second: Path) -> dict[str, bool]:
 
 
 def assert_known_answer(case_name: str, run_dir: Path, manifest: dict, result: dict) -> None:
-    if result.get("canonicalHash", "") != EXPECTED_HASHES[case_name] and EXPECTED_HASHES[case_name] is not None:
+    expected_hash = EXPECTED_HASHES.get(case_name)
+    if expected_hash is None:
+        raise PackagedReplayError(f"missing expected canonical hash for {case_name}")
+    if result.get("canonicalHash") != expected_hash:
         raise PackagedReplayError(
-            f"{case_name} canonicalHash {result.get('canonicalHash')} != {EXPECTED_HASHES[case_name]}"
+            f"{case_name} canonicalHash {result.get('canonicalHash')} != {expected_hash}"
         )
     if case_name == "ttfm-only":
         assert_ttfm_answer(run_dir, manifest, result)
@@ -505,8 +515,10 @@ def assert_known_answer(case_name: str, run_dir: Path, manifest: dict, result: d
             value == "jadecap-detectors" for value in manifest["capabilityBindings"].values()
         ):
             raise PackagedReplayError(f"combined missing JadeCap binding: {manifest['capabilityBindings']}")
-    else:
+    elif case_name == "jadecap-bullish":
         assert_jadecap_answer(run_dir, manifest, result)
+    else:
+        raise PackagedReplayError(f"unknown known-answer case: {case_name}")
 
 
 def assert_ttfm_answer(run_dir: Path, manifest: dict, result: dict) -> None:
@@ -531,6 +543,23 @@ def assert_jadecap_answer(run_dir: Path, manifest: dict, result: dict) -> None:
     fills = parse_csv(run_dir / "fills.csv")
     if len(fills) != 2:
         raise PackagedReplayError(f"JadeCap fill count mismatch: {len(fills)}")
+    if [(row["role"], row["fill_price"]) for row in fills] != [
+        ("ENTRY", "100.00"),
+        ("EXIT", "99.75"),
+    ]:
+        raise PackagedReplayError(f"JadeCap fill answer mismatch: {fills}")
+    if [new_row["fee"] for new_row in fills] != ["0.40", "0.40"]:
+        raise PackagedReplayError(f"JadeCap fee mismatch: {fills}")
+    trades = parse_csv(run_dir / "trades.csv")
+    if len(trades) != 1:
+        raise PackagedReplayError(f"JadeCap trade count mismatch: {trades}")
+    if (
+        trades[0]["entry_price"] != "100.00"
+        or trades[0]["exit_price"] != "99.75"
+        or trades[0]["net_pnl"] != "-1.80"
+        or trades[0]["exit_reason"] != "MANAGEMENT_EXIT"
+    ):
+        raise PackagedReplayError(f"JadeCap trade answer mismatch: {trades}")
     signals = parse_csv(run_dir / "signals.csv")
     if len(signals) != 1 or signals[0]["direction"] != "LONG":
         raise PackagedReplayError(f"JadeCap signal mismatch: {signals}")
@@ -538,6 +567,24 @@ def assert_jadecap_answer(run_dir: Path, manifest: dict, result: dict) -> None:
         raise PackagedReplayError(f"JadeCap entry geometry mismatch: {signals}")
     if signals[0]["stop_price"] != "96.75" or signals[0]["target_price"] != "109.75":
         raise PackagedReplayError(f"JadeCap protective geometry mismatch: {signals}")
+    events = parse_jsonl(run_dir / "events.jsonl")
+    event_types = [event.get("type") for event in events if isinstance(event, dict)]
+    if "TARGET_MODIFIED" not in event_types:
+        raise PackagedReplayError("JadeCap missing TARGET_MODIFIED event")
+    if not any(
+        isinstance(event, dict)
+        and event.get("type") == "STRATEGY_DECISION"
+        and "PARENT_EXTREME_TOUCHED" in str(event.get("detail", ""))
+        for event in events
+    ):
+        raise PackagedReplayError("JadeCap missing parent-extreme exit decision")
+    if not any(
+        isinstance(event, dict)
+        and event.get("type") == "EXIT_REQUESTED"
+        and "MANAGEMENT_EXIT" in str(event.get("detail", ""))
+        for event in events
+    ):
+        raise PackagedReplayError("JadeCap missing management exit request")
     if set(manifest["enabledProfileIds"]) != {JADECAP_PROFILE}:
         raise PackagedReplayError(f"JadeCap profile mismatch: {manifest['enabledProfileIds']}")
 
@@ -818,8 +865,15 @@ def replay(
                 character not in "0123456789abcdef" for character in configuration_sha
             ):
                 raise PackagedReplayError(f"{case_name} missing configurationSha256")
-            if sha256_text(manifest.get("semanticConfiguration", "")) != configuration_sha:
-                raise PackagedReplayError(f"{case_name} configurationSha256 does not match semanticConfiguration")
+            semantic_configuration = manifest.get("semanticConfiguration")
+            if not isinstance(semantic_configuration, str) or not semantic_configuration:
+                raise PackagedReplayError(
+                    f"{case_name} semanticConfiguration must be a nonempty string"
+                )
+            if sha256_text(semantic_configuration) != configuration_sha:
+                raise PackagedReplayError(
+                    f"{case_name} configurationSha256 does not match semanticConfiguration"
+                )
             manifest_policy_fields = (
                 "enabledProfileIds",
                 "strategyApiVersions",

@@ -2,7 +2,9 @@ package com.melg.trading.app;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.melg.trading.core.analysis.AnalysisBatchListener;
@@ -66,7 +68,7 @@ class P6ArtifactLineageTest {
             matches.stream().anyMatch(item -> !item.sourceBars().isEmpty()),
             "no source bars for " + evidenceId);
       }
-      ordersById.put(order.get("order_id"), order);
+      assertNull(ordersById.put(order.get("order_id"), order), "duplicate order ID");
     }
     var fillsById = new LinkedHashMap<String, P6Csv.Row>();
     for (P6Csv.Row fill : fills) {
@@ -75,9 +77,10 @@ class P6ArtifactLineageTest {
       assertEquals(order.get("intent_id"), fill.get("intent_id"));
       assertEquals(order.get("risk_decision_id"), fill.get("risk_decision_id"));
       assertEquals(order.get("profile_id"), fill.get("profile_id"));
-      fillsById.put(fill.get("fill_id"), fill);
+      assertNull(fillsById.put(fill.get("fill_id"), fill), "duplicate fill ID");
     }
     for (P6Csv.Row trade : P6Csv.read(run.resolve("trades.csv"))) {
+      assertNotEquals(trade.get("entry_fill_id"), trade.get("exit_fill_id"));
       P6Csv.Row entry = fillsById.get(trade.get("entry_fill_id"));
       P6Csv.Row exit = fillsById.get(trade.get("exit_fill_id"));
       assertNotNull(entry, "trade references missing entry fill " + trade.get("trade_id"));
@@ -86,6 +89,8 @@ class P6ArtifactLineageTest {
       assertEquals(trade.get("risk_decision_id"), entry.get("risk_decision_id"));
       assertEquals(trade.get("profile_id"), entry.get("profile_id"));
       assertEquals(trade.get("intent_id"), exit.get("intent_id"));
+      assertEquals(trade.get("risk_decision_id"), exit.get("risk_decision_id"));
+      assertEquals(trade.get("profile_id"), exit.get("profile_id"));
     }
   }
 

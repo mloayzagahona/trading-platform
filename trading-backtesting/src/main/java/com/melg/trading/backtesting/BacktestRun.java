@@ -26,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 /** Per-run phase loop invoked synchronously for each P1 market snapshot. */
 final class BacktestRun implements MarketSnapshotListener {
@@ -35,14 +36,23 @@ final class BacktestRun implements MarketSnapshotListener {
   private final RiskManager riskManager;
   private final EventJournal journal = new EventJournal();
   private final ExecutionSimulator simulator;
+  private final Consumer<String> phaseMarker;
   private final List<SignalState> signals = new ArrayList<>();
   private final List<RejectedSignalRow> rejectedSignals = new ArrayList<>();
   private final List<ExecutionReport> pendingFeedback = new ArrayList<>();
   private Instant lastWatermark;
 
   BacktestRun(BacktestRequest request, BacktestEvaluationPort evaluationPort) {
+    this(request, evaluationPort, ignored -> {});
+  }
+
+  BacktestRun(
+      BacktestRequest request,
+      BacktestEvaluationPort evaluationPort,
+      Consumer<String> phaseMarker) {
     this.request = Objects.requireNonNull(request, "request");
     this.evaluationPort = Objects.requireNonNull(evaluationPort, "evaluationPort");
+    this.phaseMarker = Objects.requireNonNull(phaseMarker, "phaseMarker");
     this.ledger = new TradingLedger(request.configuration(), request.instrument());
     this.riskManager = new RiskManager(request.configuration(), request.instrument());
     this.simulator =
@@ -61,6 +71,7 @@ final class BacktestRun implements MarketSnapshotListener {
       List<ExecutionReport> currentReports = new ArrayList<>(pendingFeedback);
       pendingFeedback.clear();
       currentReports.addAll(simulator.processInterval(interval, watermark));
+      phaseMarker.accept("execution");
       for (ExecutionReport report : currentReports) {
         journal.record(
             watermark,

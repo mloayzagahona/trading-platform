@@ -70,6 +70,49 @@ def probe_definitions() -> list[dict[str, str]]:
     ]
 
 
+def error_context_matches(log_text: str, field: str) -> bool:
+    lowered = log_text.lower()
+    return field in log_text and any(
+        token in lowered
+        for token in ("unknown", "failed to bind", "unsupported", "invalid", "property")
+    )
+
+
+def classify_probe(definition: dict[str, str], valid: dict, negative: dict) -> dict:
+    negative_log = (
+        Path(negative["stdoutLog"]).read_text(encoding="utf-8")
+        + "\n"
+        + Path(negative["stderrLog"]).read_text(encoding="utf-8")
+    )
+    diagnostic_match = error_context_matches(negative_log, definition["unknownField"])
+    no_replay_start = (
+        not negative["stdoutHasSnapshot"]
+        and not negative["stdoutHasReplayCompleted"]
+        and negative["resultEntries"] == []
+    )
+    valid_passed = (
+        valid["exitCode"] == 0
+        and valid["stdoutHasReplayCompleted"]
+        and valid["completedRunDirectories"] == 1
+        and valid["manifestStatus"] == "COMPLETED"
+    )
+    negative_passed = (
+        negative["exitCode"] != 0
+        and diagnostic_match
+        and no_replay_start
+        and negative["completedRunDirectories"] == 0
+    )
+    passed = valid_passed and negative_passed
+    return {
+        "status": "PASS" if passed else "FAIL",
+        "passed": passed,
+        "diagnosticMatchesField": diagnostic_match,
+        "noReplayStart": no_replay_start,
+        "validPassed": valid_passed,
+        "negativePassed": negative_passed,
+    }
+
+
 def execute_probe(
     prepared_dir: Path,
     output_dir: Path,
@@ -111,12 +154,6 @@ def execute_probe(
             namespace_dir / "valid",
             pinned_env,
         )
-        valid_passed = (
-            valid["exitCode"] == 0
-            and valid["stdoutHasReplayCompleted"]
-            and valid["completedRunDirectories"] == 1
-            and valid["manifestStatus"] == "COMPLETED"
-        )
         negative_results = namespace_dir / "negative-results"
         negative_results.mkdir()
         negative_inputs = namespace_dir / "negative-inputs"
@@ -130,43 +167,23 @@ def execute_probe(
             namespace_dir / "negative",
             pinned_env,
         )
-        negative_log = (
-            Path(negative["stdoutLog"]).read_text(encoding="utf-8")
-            + "\n"
-            + Path(negative["stderrLog"]).read_text(encoding="utf-8")
-        )
-        diagnostic_match = (
-            definition["unknownField"] in negative_log
-            or definition["negativeArg"].split("=", 1)[0] in negative_log
-        )
-        no_replay_start = (
-            not negative["stdoutHasSnapshot"]
-            and not negative["stdoutHasReplayCompleted"]
-            and negative["resultEntries"] == []
-        )
-        negative_passed = (
-            negative["exitCode"] != 0
-            and diagnostic_match
-            and no_replay_start
-            and negative["completedRunDirectories"] == 0
-        )
-        passed = valid_passed and negative_passed
-        all_passed = all_passed and passed
+        classification = classify_probe(definition, valid, negative)
+        all_passed = all_passed and classification["passed"]
         namespace_results.append(
             {
                 "namespace": namespace,
                 "validField": definition["validField"],
                 "unknownField": definition["unknownField"],
                 "negativeArg": definition["negativeArg"],
-                "status": "PASS" if passed else "FAIL",
+                "status": classification["status"],
                 "validControl": {
-                    "status": "PASS" if valid_passed else "FAIL",
+                    "status": "PASS" if classification["validPassed"] else "FAIL",
                     **valid,
                 },
                 "negativeProbe": {
-                    "status": "PASS" if negative_passed else "FAIL",
-                    "diagnosticMatchesField": diagnostic_match,
-                    "noReplayStart": no_replay_start,
+                    "status": "PASS" if classification["negativePassed"] else "FAIL",
+                    "diagnosticMatchesField": classification["diagnosticMatchesField"],
+                    "noReplayStart": classification["noReplayStart"],
                     "noSuccessArtifacts": negative["completedRunDirectories"] == 0
                     and not negative["resultEntries"],
                     **negative,

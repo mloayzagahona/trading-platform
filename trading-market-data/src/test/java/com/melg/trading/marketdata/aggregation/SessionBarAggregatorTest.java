@@ -2,6 +2,7 @@ package com.melg.trading.marketdata.aggregation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -177,10 +178,11 @@ class SessionBarAggregatorTest {
   @Test
   void futureOnlyInputEditDoesNotChangePublishedAggregateOhlcvThroughWatermark() {
     YamlExchangeCalendar calendar = calendar(singleSession(interval("10:00", "10:15")));
+    List<Timeframe> timeframes = List.of(Timeframe.MINUTE_1, Timeframe.MINUTE_5);
     SessionBarAggregator baseline =
-        new SessionBarAggregator(calendar, List.of(Timeframe.MINUTE_5), range("10:00", "10:15"));
+        new SessionBarAggregator(calendar, timeframes, range("10:00", "10:15"));
     SessionBarAggregator edited =
-        new SessionBarAggregator(calendar, List.of(Timeframe.MINUTE_5), range("10:00", "10:15"));
+        new SessionBarAggregator(calendar, timeframes, range("10:00", "10:15"));
     List<CandleBar> baselinePublished = new ArrayList<>();
     List<CandleBar> editedPublished = new ArrayList<>();
     for (int minute = 1; minute <= 15; minute++) {
@@ -208,6 +210,14 @@ class SessionBarAggregatorTest {
     assertEquals(baselinePrefix, editedPrefix);
     assertEquals(
         2, baselinePrefix.stream().filter(bar -> bar.timeframe() == Timeframe.MINUTE_5).count());
+    assertEquals(
+        10, baselinePrefix.stream().filter(bar -> bar.timeframe() == Timeframe.MINUTE_1).count());
+    List<CandleBar> baselineAfter =
+        baselinePublished.stream().filter(bar -> bar.end().isAfter(watermark)).toList();
+    List<CandleBar> editedAfter =
+        editedPublished.stream().filter(bar -> bar.end().isAfter(watermark)).toList();
+    assertFalse(baselineAfter.isEmpty());
+    assertNotEquals(baselineAfter, editedAfter);
   }
 
   @Test
