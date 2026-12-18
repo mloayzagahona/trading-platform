@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.melg.trading.core.BarSource;
 import com.melg.trading.core.CandleBar;
 import com.melg.trading.core.MarketSnapshot;
+import com.melg.trading.core.Timeframe;
 import com.melg.trading.core.analysis.AnalysisBatch;
 import com.melg.trading.core.backtesting.BacktestEvaluationPort;
 import com.melg.trading.core.backtesting.BacktestResult;
@@ -628,6 +629,114 @@ class BacktestingEngineTest {
     assertEquals(new java.math.BigDecimal("21500.25"), result.fills().getFirst().fillPrice());
     assertEquals(published, result.orders().getFirst().submittedAt());
     assertEquals(published, result.orders().getFirst().availableAt());
+  }
+
+  @Test
+  void emptySourceAndAlreadyWrappedFailureAreHandled(@TempDir Path root) throws Exception {
+    Path emptyParent = Files.createDirectories(root.resolve("empty"));
+    ScriptedPort emptyPort =
+        new ScriptedPort((analysis, context) -> emptyBatch(analysis.snapshot().watermark()));
+    BacktestResult empty =
+        new BacktestingEngine(new ReplayCoordinator())
+            .execute(
+                request(emptyParent),
+                source(List.of()),
+                new PassthroughBarAggregation(),
+                emptyPort);
+    assertEquals(0, empty.signalCount());
+    assertEquals(0, empty.orderCount());
+    assertTrue(Files.exists(empty.runDirectory().resolve("run-manifest.json")));
+
+    Path wrappedParent = Files.createDirectories(root.resolve("wrapped"));
+    ScriptedPort wrapped =
+        new ScriptedPort((analysis, context) -> {
+          throw new BacktestingException("already wrapped");
+        });
+    var failure =
+        assertThrows(
+            BacktestingException.class,
+            () ->
+                new BacktestingEngine(new ReplayCoordinator())
+                    .execute(
+                        request(wrappedParent),
+                        source(List.of(bar(W1, "21499.00"))),
+                        new PassthroughBarAggregation(),
+                        wrapped));
+    assertTrue(failure.getMessage().contains("already wrapped"), failure::getMessage);
+    assertTrue(failure.getCause() instanceof BacktestingException);
+  }
+
+  @Test
+  void malformedSnapshotAndUnknownArbitrationAreRejected(@TempDir Path root) throws Exception {
+    Path runParent = Files.createDirectories(root.resolve("snapshot-run"));
+    var run =
+        new BacktestRun(
+            request(runParent),
+            new ScriptedPort((analysis, context) -> emptyBatch(analysis.snapshot().watermark())));
+    Instant watermark = T0.plusSeconds(60);
+    CandleBar valid = bar(watermark, "20000.00");
+    CandleBar aggregate =
+        new CandleBar(
+            CONTRACT,
+            Timeframe.MINUTE_5,
+            watermark.minusSeconds(300),
+            watermark,
+            watermark,
+            1,
+            new java.math.BigDecimal("20000.00"),
+            new java.math.BigDecimal("20000.00"),
+            new java.math.BigDecimal("20000.00"),
+            new java.math.BigDecimal("20000.00"),
+            1,
+            false);
+    CandleBar truncated =
+        new CandleBar(
+            CONTRACT,
+            Timeframe.MINUTE_1,
+            watermark.minusSeconds(60),
+            watermark,
+            watermark,
+            1,
+            new java.math.BigDecimal("20000.00"),
+            new java.math.BigDecimal("20000.00"),
+            new java.math.BigDecimal("20000.00"),
+            new java.math.BigDecimal("20000.00"),
+            1,
+            true);
+    run.onSnapshot(BacktestingFixtures.snapshot(valid, aggregate, truncated));
+    assertEquals(1, run.ledger().equityCurve().size());
+
+    var malformedFailure =
+        assertThrows(
+            BacktestingException.class,
+            () -> run.onSnapshot(BacktestingFixtures.snapshot(valid, valid)));
+    assertTrue(
+        malformedFailure.getMessage().contains("requires exactly one non-truncated 1m interval"),
+        malformedFailure::getMessage);
+
+    Path unknownParent = Files.createDirectories(root.resolve("unknown-arb"));
+    ScriptedPort unknownArbitration =
+        new ScriptedPort((analysis, context) ->
+            new StrategyEvaluationBatch(
+                analysis.snapshot().watermark(),
+                List.of(),
+                new ArbitrationResult(
+                    List.of(
+                        new ArbitrationDecision(
+                            "missing", "missing-profile", ArbitrationStatus.SELECTED, "none"))),
+                List.of()));
+    var arbitrationFailure =
+        assertThrows(
+            BacktestingException.class,
+            () ->
+                new BacktestingEngine(new ReplayCoordinator())
+                    .execute(
+                        request(unknownParent),
+                        source(List.of(bar(W1, "21499.00"))),
+                        new PassthroughBarAggregation(),
+                        unknownArbitration));
+    assertTrue(
+        arbitrationFailure.getMessage().contains("unknown intent"), arbitrationFailure::getMessage);
   }
 
   private static BarSource source(List<CandleBar> bars) {

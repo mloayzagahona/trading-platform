@@ -442,10 +442,16 @@ class RiskAndLedgerTest {
         T0.plusSeconds(60),
         "f1",
         "STOP");
+    assertTrue(ledger.isExposed(BacktestingFixtures.CONTRACT));
+    assertFalse(ledger.isExposed("OTHER"));
     EquityPoint point = ledger.mark(T0.plusSeconds(60), new BigDecimal("21499.25"));
     assertEquals(new BigDecimal("9997.35"), point.equity());
     assertEquals(new BigDecimal("0.0265"), point.drawdownPercent());
     assertTrue(point.openPositions() == 1);
+    var openSnapshot = ledger.snapshot();
+    assertEquals(1, openSnapshot.openPositions());
+    assertEquals(point.watermark(), openSnapshot.watermark());
+    assertEquals(point.equity(), openSnapshot.equity());
     var metrics =
         MetricsCalculator.calculate(
             config(), List.of(), List.of(point), ledger.openPosition(), ledger);

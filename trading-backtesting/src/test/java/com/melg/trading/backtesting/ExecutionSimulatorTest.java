@@ -8,9 +8,12 @@ import static com.melg.trading.backtesting.BacktestingFixtures.intent;
 import static com.melg.trading.backtesting.BacktestingFixtures.longMarket;
 import static com.melg.trading.backtesting.BacktestingFixtures.longStop;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.melg.trading.core.backtesting.BacktestConfiguration;
+import com.melg.trading.core.backtesting.OrderRole;
 import com.melg.trading.core.backtesting.OrderStatus;
 import com.melg.trading.core.backtesting.RiskDecision;
 import com.melg.trading.core.backtesting.TradeRecord;
@@ -706,6 +709,303 @@ class ExecutionSimulatorTest {
     assertEquals(new BigDecimal("20000.00"), limitFill.getFirst().price());
     assertEquals(BigDecimal.ZERO.setScale(2), limit.ledger.fills().getFirst().slippageAmount());
     assertEquals("LIMIT", limit.ledger.fills().getFirst().reason());
+  }
+
+  @Test
+  void simulatorGuardsAndRequestPreconditions() {
+    Fixture mismatch = new Fixture(config());
+    assertThrows(
+        IllegalStateException.class,
+        () ->
+            mismatch.sim.processInterval(bar(T0.plusSeconds(60), "20000.00"), T0.plusSeconds(120)));
+
+    Fixture empty = new Fixture(config());
+    assertTrue(
+        empty
+            .sim
+            .cancelEntry(
+                new ProtectiveRequest(
+                    "cancel:missing",
+                    BacktestingFixtures.PROFILE,
+                    BacktestingFixtures.CONTRACT,
+                    ProtectiveAction.CANCEL_ENTRY,
+                    "missing",
+                    T0,
+                    "none"),
+                T0)
+            .isEmpty());
+    assertTrue(
+        empty.journal.events().stream()
+            .anyMatch(e ->
+                e.type().equals("CANCEL_REQUEST_IGNORED")
+                    && e.detail().equals("TARGET_NOT_FOUND")));
+    empty.sim.requestExit(
+        new ProtectiveRequest(
+            "exit:none",
+            BacktestingFixtures.PROFILE,
+            BacktestingFixtures.CONTRACT,
+            ProtectiveAction.EXIT_POSITION,
+            "position",
+            T0,
+            "none"),
+        T0);
+    assertTrue(
+        empty.journal.events().stream()
+            .anyMatch(e ->
+                e.type().equals("EXIT_REQUEST_IGNORED") && e.detail().equals("no open position")));
+    empty.sim.applyTargetModification(
+        new TargetModification(
+            "target:none",
+            BacktestingFixtures.PROFILE,
+            "none",
+            BacktestingFixtures.CONTRACT,
+            new BigDecimal("20001.00"),
+            T0,
+            "none"),
+        T0);
+    assertTrue(
+        empty.journal.events().stream()
+            .anyMatch(e ->
+                e.type().equals("TARGET_MODIFICATION_REJECTED")
+                    && e.detail().equals("NO_OPEN_POSITION")));
+
+    TradeIntent unsupported =
+        intent(
+            "unsupported",
+            Direction.LONG,
+            "BOGUS",
+            "20000.00",
+            "19990.00",
+            "20020.00",
+            T0,
+            T0.plusSeconds(3600));
+    RiskDecision rejected = empty.accept(unsupported, "20000.00");
+    assertThrows(
+        IllegalArgumentException.class, () -> empty.sim.submitEntry(unsupported, rejected, T0));
+  }
+
+  @Test
+  void requestExitAliasDuplicateAndTargetMismatch() {
+    Fixture f = new Fixture(config());
+    TradeIntent entry = longMarket("exit-alias", "20000.00", "19990.00", "20020.00");
+    RiskDecision risk = f.accept(entry, "20000.00");
+    f.sim.submitEntry(entry, risk, T0);
+    f.sim.processInterval(
+        bar(T0.plusSeconds(60), "20000.00", "20001.00", "19999.00", "20000.00"),
+        T0.plusSeconds(60));
+    f.sim.requestExit(
+        new ProtectiveRequest(
+            "exit:wrong",
+            BacktestingFixtures.PROFILE,
+            BacktestingFixtures.CONTRACT,
+            ProtectiveAction.EXIT_POSITION,
+            "wrong-intent",
+            T0.plusSeconds(60),
+            "wrong"),
+        T0.plusSeconds(60));
+    assertTrue(
+        f.journal.events().stream()
+            .anyMatch(e ->
+                e.type().equals("EXIT_REQUEST_IGNORED")
+                    && e.detail().equals("target does not match open position")));
+    f.sim.requestExit(
+        new ProtectiveRequest(
+            "exit:alias",
+            BacktestingFixtures.PROFILE,
+            BacktestingFixtures.CONTRACT,
+            ProtectiveAction.EXIT_POSITION,
+            "position",
+            T0.plusSeconds(60),
+            "alias"),
+        T0.plusSeconds(60));
+    assertEquals(1, f.sim.orderRecords().stream().filter(o -> o.role() == OrderRole.EXIT).count());
+    f.sim.requestExit(
+        new ProtectiveRequest(
+            "exit:alias-2",
+            BacktestingFixtures.PROFILE,
+            BacktestingFixtures.CONTRACT,
+            ProtectiveAction.EXIT_POSITION,
+            "position",
+            T0.plusSeconds(60),
+            "alias again"),
+        T0.plusSeconds(120));
+    assertEquals(1, f.sim.orderRecords().stream().filter(o -> o.role() == OrderRole.EXIT).count());
+  }
+
+  @Test
+  void shortPositionStopGapTargetAndSameIntervalProtection() {
+    String shortSpec = "short-exit";
+    TradeIntent shortEntry =
+        intent(
+            shortSpec,
+            Direction.SHORT,
+            "MARKET",
+            "20000.00",
+            "20010.00",
+            "19980.00",
+            T0,
+            T0.plusSeconds(3600));
+
+    Fixture stop = new Fixture(config());
+    RiskDecision stopRisk = stop.accept(shortEntry, "20000.00");
+    stop.sim.submitEntry(shortEntry, stopRisk, T0);
+    stop.sim.processInterval(
+        bar(T0.plusSeconds(60), "20000.00", "20001.00", "19999.00", "20000.00"),
+        T0.plusSeconds(60));
+    var stopExit =
+        stop.sim.processInterval(
+            bar(T0.plusSeconds(120), "20000.00", "20012.00", "19999.00", "20005.00"),
+            T0.plusSeconds(120));
+    assertEquals("STOP_EXIT", stopExit.getFirst().reason());
+    assertEquals(new BigDecimal("20010.25"), stopExit.getFirst().price());
+    assertEquals("STOP", stop.ledger.fills().get(1).reason());
+
+    Fixture gap = new Fixture(config());
+    RiskDecision gapRisk = gap.accept(shortEntry, "20000.00");
+    gap.sim.submitEntry(shortEntry, gapRisk, T0);
+    gap.sim.processInterval(
+        bar(T0.plusSeconds(60), "20000.00", "20001.00", "19999.00", "20000.00"),
+        T0.plusSeconds(60));
+    var gapExit =
+        gap.sim.processInterval(
+            bar(T0.plusSeconds(120), "20015.00", "20020.00", "20014.00", "20018.00"),
+            T0.plusSeconds(120));
+    assertEquals("STOP_EXIT", gapExit.getFirst().reason());
+    assertEquals(new BigDecimal("20015.25"), gapExit.getFirst().price());
+    assertEquals("STOP_GAP", gap.ledger.fills().get(1).reason());
+
+    Fixture target = new Fixture(config());
+    RiskDecision targetRisk = target.accept(shortEntry, "20000.00");
+    target.sim.submitEntry(shortEntry, targetRisk, T0);
+    target.sim.processInterval(
+        bar(T0.plusSeconds(60), "20000.00", "20001.00", "19999.00", "20000.00"),
+        T0.plusSeconds(60));
+    var targetExit =
+        target.sim.processInterval(
+            bar(T0.plusSeconds(120), "20002.00", "20003.00", "19979.00", "19985.00"),
+            T0.plusSeconds(120));
+    assertEquals("TARGET_EXIT", targetExit.getFirst().reason());
+    assertEquals(new BigDecimal("19980.00"), targetExit.getFirst().price());
+
+    Fixture same = new Fixture(config());
+    RiskDecision sameRisk = same.accept(shortEntry, "20000.00");
+    same.sim.submitEntry(shortEntry, sameRisk, T0);
+    var sameReports =
+        same.sim.processInterval(
+            bar(T0.plusSeconds(60), "20000.00", "20012.00", "19999.00", "20005.00"),
+            T0.plusSeconds(60));
+    assertEquals(2, sameReports.size());
+    assertEquals("SAME_INTERVAL_PROTECTION", same.ledger.trades().getFirst().ambiguityMarker());
+    assertFalse(same.ledger.hasOpenPosition());
+
+    Fixture pendingStop = new Fixture(config());
+    TradeIntent stopIntent = longStop("not-triggered");
+    RiskDecision stopIntentRisk = pendingStop.accept(stopIntent, "21499.00");
+    pendingStop.sim.submitEntry(stopIntent, stopIntentRisk, T0);
+    assertTrue(
+        pendingStop
+            .sim
+            .processInterval(
+                bar(T0.plusSeconds(60), "21499.00", "21499.50", "21499.00", "21499.00"),
+                T0.plusSeconds(60))
+            .isEmpty());
+  }
+
+  @Test
+  void targetModificationDelayedActivationAndGuardRejections() {
+    Fixture f = new Fixture(config());
+    TradeIntent entry = longMarket("mod-delayed", "21500.00", "21498.00", "21504.00");
+    RiskDecision risk = f.accept(entry, "21499.00");
+    f.sim.submitEntry(entry, risk, T0);
+    f.sim.processInterval(
+        bar(T0.plusSeconds(60), "21499.00", "21500.50", "21499.00", "21499.25"),
+        T0.plusSeconds(60));
+    Instant later = T0.plusSeconds(120);
+    f.sim.applyTargetModification(
+        new TargetModification(
+            "target:later",
+            BacktestingFixtures.PROFILE,
+            "mod-delayed",
+            BacktestingFixtures.CONTRACT,
+            new BigDecimal("21504.75"),
+            T0.plusSeconds(60),
+            "later"),
+        later);
+    var targetOrder =
+        f.sim.workingOrders().stream()
+            .filter(o -> o.role == OrderRole.PROTECTIVE_TARGET)
+            .findFirst()
+            .orElseThrow();
+    assertEquals(later, targetOrder.activeFrom);
+    f.sim.applyTargetModification(
+        new TargetModification(
+            "wrong-contract",
+            BacktestingFixtures.PROFILE,
+            "mod-delayed",
+            "OTHER",
+            new BigDecimal("21504.75"),
+            T0,
+            "wrong contract"),
+        later);
+    f.sim.applyTargetModification(
+        new TargetModification(
+            "wrong-intent",
+            BacktestingFixtures.PROFILE,
+            "other-intent",
+            BacktestingFixtures.CONTRACT,
+            new BigDecimal("21504.75"),
+            T0,
+            "wrong intent"),
+        later);
+    f.sim.applyTargetModification(
+        new TargetModification(
+            "wrong-side",
+            BacktestingFixtures.PROFILE,
+            "mod-delayed",
+            BacktestingFixtures.CONTRACT,
+            new BigDecimal("21499.00"),
+            T0,
+            "wrong side"),
+        later);
+    var details =
+        f.journal.events().stream()
+            .filter(e -> e.type().equals("TARGET_MODIFICATION_REJECTED"))
+            .map(e -> e.detail())
+            .toList();
+    assertTrue(details.contains("TARGET_MISMATCH"));
+    assertTrue(details.contains("TARGET_WRONG_SIDE"));
+
+    Fixture shortFixture = new Fixture(config());
+    TradeIntent shortEntry =
+        intent(
+            "short-target",
+            Direction.SHORT,
+            "MARKET",
+            "20000.00",
+            "20010.00",
+            "19980.00",
+            T0,
+            T0.plusSeconds(3600));
+    RiskDecision shortRisk = shortFixture.accept(shortEntry, "20000.00");
+    shortFixture.sim.submitEntry(shortEntry, shortRisk, T0);
+    shortFixture.sim.processInterval(
+        bar(T0.plusSeconds(60), "20000.00", "20001.00", "19999.00", "20000.00"),
+        T0.plusSeconds(60));
+    shortFixture.sim.applyTargetModification(
+        new TargetModification(
+            "short-wrong-side",
+            BacktestingFixtures.PROFILE,
+            "short-target",
+            BacktestingFixtures.CONTRACT,
+            new BigDecimal("20000.25"),
+            T0.plusSeconds(60),
+            "wrong side"),
+        T0.plusSeconds(60));
+    assertTrue(
+        shortFixture.journal.events().stream()
+            .anyMatch(e ->
+                e.type().equals("TARGET_MODIFICATION_REJECTED")
+                    && e.detail().equals("TARGET_WRONG_SIDE")));
   }
 
   private static final class Fixture {

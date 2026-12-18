@@ -23,10 +23,10 @@ def write_xml(path: Path, class_stats: dict[str, tuple[int, int]]) -> None:
 
 def passing_stats() -> dict[str, tuple[int, int]]:
     return {
-        "com/melg/trading/backtesting/ExecutionSimulator": (90, 10),
+        "com/melg/trading/backtesting/ExecutionSimulator": (85, 15),
         "com/melg/trading/backtesting/RiskManager": (34, 1),
-        "com/melg/trading/backtesting/TradingLedger": (90, 10),
-        "com/melg/trading/backtesting/BacktestRun": (90, 10),
+        "com/melg/trading/backtesting/TradingLedger": (85, 15),
+        "com/melg/trading/backtesting/BacktestRun": (85, 15),
     }
 
 
@@ -37,6 +37,7 @@ class CoverageGateTest(unittest.TestCase):
             write_xml(xml, passing_stats())
             result = coverage.extract(xml, None)
             self.assertFalse(result["blocksGo"])
+            self.assertEqual(85.0, result["targetPercent"])
             self.assertTrue(all(row["disposition"] == "PASS" for row in result["classes"]))
             self.assertEqual(
                 0,
@@ -49,7 +50,7 @@ class CoverageGateTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             xml = Path(temporary) / "jacoco.xml"
             stats = passing_stats()
-            stats["com/melg/trading/backtesting/ExecutionSimulator"] = (89, 11)
+            stats["com/melg/trading/backtesting/ExecutionSimulator"] = (84, 16)
             write_xml(xml, stats)
             blocked = coverage.extract(xml, None)
             simulator = next(

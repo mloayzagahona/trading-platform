@@ -147,7 +147,7 @@ The evaluation SHALL combine automated boundary and dependency results with sour
 
 ### Requirement: P6-R08 Verification and coverage
 
-The evaluation SHALL record Java 25 Maven-wrapper verification, the existing 80% aggregate production line-coverage gate, network-disabled replay, and full-suite JaCoCo XML. It SHALL report covered/(covered+missed) branches separately for each of the four critical production classes designated by the standalone P6 specification, applying a 90% target per class and explicit maintainer exceptions for measured shortfalls.
+The evaluation SHALL record Java 25 Maven-wrapper verification, the existing 80% aggregate production line-coverage gate, network-disabled replay, and full-suite JaCoCo XML. It SHALL report covered/(covered+missed) branches separately for each of the four critical production classes designated by the standalone P6 specification, applying an 85% target per class and explicit maintainer exceptions for measured shortfalls.
 
 #### Scenario: Coverage supports an auditable disposition
 

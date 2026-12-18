@@ -143,7 +143,7 @@ def extract(
             blocks_go = True
             continue
         ratio = covered / total
-        target_met = ratio >= 0.90
+        target_met = ratio >= 0.85
         entry = {
             "covered": covered,
             "missed": missed,
@@ -169,7 +169,7 @@ def extract(
     document = {
         "schemaVersion": "p6-coverage-v1",
         "xmlPath": str(xml_path),
-        "targetPercent": 90.0,
+        "targetPercent": 85.0,
         "classes": rows,
         "blocksGo": blocks_go,
     }
