@@ -55,6 +55,10 @@ sha256sum data/synthetic/p4-replay/bars.csv \
 
 Record the effective semantic configuration SHA-256 from each `run-manifest.json` separately from these fixture-file SHA-256 values. The manifest's `softwareVersion` is a Maven package version and is not a substitute for the commit or executable identity.
 
+## Environment pinning and provenance
+
+Packaged replay, configuration-probe, and RSS commands run every packaged JVM with a pinned minimal child environment: inherited `HOME` and `PATH`, plus `TZ=UTC`, `LANG=C.UTF-8`, and `LC_ALL=C.UTF-8`. They strip ambient variables that can alter configuration, JVM startup, locale, or time zone, including `TRADING_*`, `SPRING_*`, `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`, `JDK_JAVA_OPTIONS`, `CLASSPATH`, and locale variables. This prevents ambient settings such as `TRADING_MODE=paper` from changing results or rejecting startup while recorded arguments stay identical. Each `preparation.json`, replay `evidence.json`, probe report, and RSS report records the effective pinned variables and the names of stripped ambient variables; preparation also records relevant build-caller variable names without values.
+
 ## Accounting sensitivity calculations
 
 `P6CostSensitivityTest` holds the frozen P4 fixture, replay horizon, profile, initial capital (`10000.00`), quantity (`1`), instrument (`pointValue 2.00`, tick `0.25`), and execution policies fixed while changing only fees, spread ticks, and slippage ticks. The test's expected ledger is calculated from those constants and the observed fill rows with explicit `BigDecimal` arithmetic; it does not call production ledger calculation code to derive the expectation. Slippage is embedded in the executable fill prices and is therefore not subtracted a second time from net P&L.
@@ -119,6 +123,8 @@ python3 scripts/p6/coverage.py \
 ```
 
 The command reports covered/missed branch counts and the per-class ratio for `ExecutionSimulator`, `RiskManager`, `TradingLedger`, and `BacktestRun` against the 90% target. Missing classes or branch counters block `GO`; any measured shortfall is `EXCEPTION_REQUIRED` and blocks `GO` unless a maintainer-supplied JSON exception entry provides a nonblank reference and nonempty untested-behavior list. The script never creates or grants an exception itself. The final clean-revision observation at `6f914ea47ddf8a0b0cb754d7b6a4c48d2568428c` is: `ExecutionSimulator` 179/227 (78.85%), `RiskManager` 33/34 (97.06%), `TradingLedger` 35/42 (83.33%), and `BacktestRun` 40/50 (80.00%). No maintainer exception references are present, so the three shortfalls block `GO`.
+
+P6-R08 deliberately makes the parent §10.2 *proposed initial* 90% branch gate for critical simulator/risk rules binding per class for these four classes, including `TradingLedger` and `BacktestRun`; the approved decision and its effect on the NO-GO are recorded in the evaluation evidence and architecture review. Parent §4.6 lists eight legacy outputs and omits `fills.csv`; P4-R10 and the shipped serializer define the nine-artifact suite checked by P6-R02.
 
 ### Packaged P4 peak-RSS baseline
 

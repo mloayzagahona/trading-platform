@@ -3,10 +3,12 @@
 
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import run_packaged_replays as runner
@@ -55,6 +57,52 @@ class PackagedReplayRunnerTest(unittest.TestCase):
         with self.assertRaises(runner.IsolationError) as context:
             runner.validate_isolation("/bin/false")
         self.assertIn("refusing online replay", str(context.exception))
+
+    def test_replay_environment_pins_and_scrubs_ambient_overrides(self) -> None:
+        ambient = {
+            "PATH": "/usr/bin:/bin",
+            "HOME": "/tmp/home",
+            "TRADING_MODE": "paper",
+            "TRADING_MARKET_DATA_TIMEFRAMES": "1m",
+            "SPRING_PROFILES_ACTIVE": "json-logs",
+            "JAVA_TOOL_OPTIONS": "-Dambient=true",
+            "_JAVA_OPTIONS": "-Dambient=true",
+            "JDK_JAVA_OPTIONS": "-Dambient=true",
+            "TZ": "Pacific/Honolulu",
+            "LANG": "fr_FR.UTF-8",
+        }
+        with mock.patch.dict(os.environ, ambient, clear=True):
+            env = runner.replay_environment()
+            self.assertEqual("UTC", env["TZ"])
+            self.assertEqual("C.UTF-8", env["LANG"])
+            self.assertEqual("C.UTF-8", env["LC_ALL"])
+            self.assertEqual("/usr/bin:/bin", env["PATH"])
+            self.assertEqual("/tmp/home", env["HOME"])
+            for removed in (
+                "TRADING_MODE",
+                "TRADING_MARKET_DATA_TIMEFRAMES",
+                "SPRING_PROFILES_ACTIVE",
+                "JAVA_TOOL_OPTIONS",
+                "_JAVA_OPTIONS",
+                "JDK_JAVA_OPTIONS",
+            ):
+                self.assertNotIn(removed, env)
+            provenance = runner.environment_provenance()
+            self.assertEqual("pinned-minimal-child-environment", provenance["mode"])
+            self.assertEqual(runner.PINNED_ENV, provenance["pinnedVariables"])
+            self.assertEqual(
+                {
+                    "_JAVA_OPTIONS",
+                    "JAVA_TOOL_OPTIONS",
+                    "JDK_JAVA_OPTIONS",
+                    "LANG",
+                    "SPRING_PROFILES_ACTIVE",
+                    "TRADING_MARKET_DATA_TIMEFRAMES",
+                    "TRADING_MODE",
+                    "TZ",
+                },
+                set(provenance["strippedAmbientVariables"]),
+            )
 
 
 if __name__ == "__main__":

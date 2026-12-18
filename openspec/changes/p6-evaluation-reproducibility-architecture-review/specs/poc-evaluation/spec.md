@@ -56,13 +56,14 @@ The evaluator SHALL run TTFM-only, combined same-direction, and bullish JadeCap-
 
 ### Requirement: P6-R03 Reproduction provenance and retention
 
-Published evaluation evidence SHALL identify the source revision, executable, toolchain, arguments, fixtures, input and effective configuration digests, descriptor/API versions, bindings, and policies. It SHALL provide clean-checkout reproduction commands with preparation separated from offline execution, and retain retrievable full artifacts keyed by source revision and executable digest alongside a compact committed evidence record.
+Published evaluation evidence SHALL identify the source revision, executable, toolchain, arguments, pinned child-JVM environment, fixtures, input and effective configuration digests, descriptor/API versions, bindings, and policies. It SHALL provide clean-checkout reproduction commands with preparation separated from offline execution, and retain retrievable full artifacts keyed by source revision and executable digest alongside a compact committed evidence record.
 
 #### Scenario: Another maintainer reproduces an evaluation
 
 - **WHEN** the evaluator publishes the evidence record
 - **THEN** it includes the JAR SHA-256 or resolved container image ID, build/runtime Java versions, Maven version, exact arguments, fixture IDs, CSV/metadata/calendar SHA-256 values, effective configuration and its SHA-256, provider and strategy descriptor versions, API versions, bindings, and execution policies
 - **AND** configuration digests remain distinct from frozen fixture-file digests
+- **AND** packaged replay, configuration-probe, and RSS commands pin the child-JVM environment, record effective pinned variables and stripped ambient variable names, and remove ambient `TRADING_*`, `SPRING_*`, `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`, and `JDK_JAVA_OPTIONS` overrides
 - **AND** commands separate dependency/image preparation from offline replay and specify expected exits, assertions, and canonical hashes
 - **AND** tests, fixtures, source comparisons, generated reports, and verification outputs have retrieval or reproduction locations
 - **AND** companion provenance supplies revision, executable, and implementation identities not established by the runtime manifest
@@ -98,7 +99,7 @@ The acceptance suite SHALL verify all four profile combinations with real enable
 
 ### Requirement: P6-R05 Cost sensitivity
 
-The evaluator SHALL compare zero, baseline, and doubled baseline fees, spread, and slippage on the frozen P4 case while holding inputs, horizon, profiles, capital, quantity, and execution policies fixed. Actual fills, cost attribution, realized gross/net P&L, marked exposure, and ending equity SHALL reconcile to hand calculations or a checked ledger calculation without counting executable-price slippage twice.
+The evaluator SHALL compare zero, baseline, and doubled baseline fees, spread, and slippage on the frozen P4 input fixture and replay horizon while holding inputs, horizon, profiles, capital, quantity, and execution policies fixed. Actual fills, cost attribution, realized gross/net P&L, marked exposure, and ending equity SHALL reconcile to hand calculations or a checked ledger calculation without counting executable-price slippage twice.
 
 #### Scenario: Costs change both execution and the exit decision
 

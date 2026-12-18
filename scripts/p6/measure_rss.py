@@ -45,6 +45,7 @@ def measure(
     p4_fixture = repo_root / "data/synthetic/p4-replay"
     p4_digests = runner.verify_digest_file(p4_fixture)
     isolation_prefix = runner.validate_isolation(isolator)
+    pinned_env = runner.replay_environment()
     source_revision = runner.run_command(["git", "rev-parse", "HEAD"], repo_root).stdout.strip()
     dirty = bool(runner.run_command(["git", "status", "--porcelain"], repo_root).stdout.strip())
     if output_dir.exists():
@@ -67,7 +68,7 @@ def measure(
         str(jar),
         *args,
     ]
-    result = runner.run_command(command, repo_root, timeout=300)
+    result = runner.run_command(command, repo_root, timeout=300, env=pinned_env)
     (output_dir / "stdout.log").write_text(result.stdout or "", encoding="utf-8")
     (output_dir / "stderr.log").write_text(result.stderr or "", encoding="utf-8")
     if result.returncode != 0:
@@ -89,8 +90,9 @@ def measure(
         "jarSha256": preparation["jarSha256"],
         "java": java,
         "javaVersion": runner.command_output(
-            runner.run_command([java, "-version"], repo_root)
+            runner.run_command([java, "-version"], repo_root, env=pinned_env)
         ).strip(),
+        "environment": runner.environment_provenance(),
         "fixtureId": "MNQ-P4-SYNTHETIC-v1",
         "fixtureRows": rows,
         "fixtureBytes": bars.stat().st_size,

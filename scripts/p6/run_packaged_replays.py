@@ -7,6 +7,7 @@ import argparse
 import csv
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -28,6 +29,19 @@ JADECAP_PROFILE = "JADECAP_POC_H1_M5"
 P4_REVISION = "MNQ-P4-SYNTHETIC-v1"
 P5_REVISION = "MNQ-P5-SYNTHETIC-v1"
 EXPECTED_ARTIFACTS = set(NINE_ARTIFACTS)
+CONTROLLED_ENV_PREFIXES = ("TRADING_", "SPRING_")
+CONTROLLED_ENV_NAMES = {
+    "JAVA_TOOL_OPTIONS",
+    "_JAVA_OPTIONS",
+    "JDK_JAVA_OPTIONS",
+    "CLASSPATH",
+    "TZ",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "LC_MESSAGES",
+}
+PINNED_ENV = {"TZ": "UTC", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"}
 EXPECTED_HASHES = {
     "ttfm-only": "2e0b44f92b2185d2779db177677b98f9ea80617b2d6544b69f5558d3e63dab92",
     "combined-same-direction": "bf44d6fdbe10046dd35e50492b920dfa6a9ee32c3030c1663aba57d1f9560776",
@@ -130,8 +144,48 @@ def verify_digest_file(directory: Path) -> dict[str, str]:
     return recorded
 
 
-def run_command(command: list[str], cwd: Path, timeout: int = 600) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(command, cwd=cwd, text=True, capture_output=True, timeout=timeout)
+def replay_environment() -> dict[str, str]:
+    """Build the minimal pinned child environment used by packaged JVMs."""
+    environment = {
+        name: os.environ[name] for name in ("PATH", "HOME") if name in os.environ
+    }
+    environment.update(PINNED_ENV)
+    return environment
+
+
+def relevant_ambient_names(environ: dict[str, str] | None = None) -> list[str]:
+    source = os.environ if environ is None else environ
+    return sorted(
+        name
+        for name in source
+        if name.upper().startswith(CONTROLLED_ENV_PREFIXES)
+        or name.upper() in CONTROLLED_ENV_NAMES
+    )
+
+
+def environment_provenance(environ: dict[str, str] | None = None) -> dict:
+    return {
+        "mode": "pinned-minimal-child-environment",
+        "pinnedVariables": dict(PINNED_ENV),
+        "retainedInheritedVariables": ["HOME", "PATH"],
+        "strippedAmbientVariables": relevant_ambient_names(environ),
+        "note": (
+            "Child JVMs receive only inherited HOME/PATH plus pinned TZ/LANG/LC_ALL; "
+            "ambient TRADING_*, SPRING_*, JAVA_TOOL_OPTIONS, _JAVA_OPTIONS, "
+            "JDK_JAVA_OPTIONS, CLASSPATH, and locale variables are removed."
+        ),
+    }
+
+
+def run_command(
+    command: list[str],
+    cwd: Path,
+    timeout: int = 600,
+    env: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        command, cwd=cwd, text=True, capture_output=True, timeout=timeout, env=env
+    )
 
 
 def command_output(result: subprocess.CompletedProcess[str]) -> str:
@@ -184,7 +238,8 @@ def prepare(repo_root: Path, artifacts_dir: Path, skip_build: bool) -> None:
             f"fixture/descriptor preparation failed (exit {export.returncode}):\n{command_output(export)}"
         )
     verify_digest_file(fixture_dir)
-    java_version = command_output(run_command(["java", "-version"], repo_root))
+    pinned_env = replay_environment()
+    java_version = command_output(run_command(["java", "-version"], repo_root, env=pinned_env))
     maven_version = command_output(run_command([str(mvnw), "-v"], repo_root))
     document = {
         "schemaVersion": "p6-preparation-v1",
@@ -193,6 +248,11 @@ def prepare(repo_root: Path, artifacts_dir: Path, skip_build: bool) -> None:
         "jarSha256": sha256_file(jar),
         "javaVersion": java_version.strip(),
         "mavenVersion": maven_version.strip(),
+        "environment": environment_provenance(),
+        "buildCallerEnvironment": {
+            "relevantVariableNames": relevant_ambient_names(),
+            "note": "Caller variable names recorded without values to avoid leaking secrets; replay uses the pinned child environment.",
+        },
         "fixtureDirectory": str(fixture_dir),
         "fixtureDigests": verify_digest_file(fixture_dir),
         "descriptorInventory": str(descriptor_inventory),
@@ -359,15 +419,17 @@ def invoke_run(
     results: Path,
     isolation_prefix: list[str],
     java: str,
+    env: dict[str, str] | None = None,
 ) -> dict[str, object]:
     args = cli_args(case_name, inputs, results)
     command = [*isolation_prefix, java, "-jar", str(jar), *args]
-    result = run_command(command, Path.cwd(), timeout=300)
+    result = run_command(command, Path.cwd(), timeout=300, env=env)
     (run_dir / "stdout.log").write_text(result.stdout or "", encoding="utf-8")
     (run_dir / "stderr.log").write_text(result.stderr or "", encoding="utf-8")
     invocation = {
         "command": command,
         "arguments": args,
+        "environment": environment_provenance(),
         "exitCode": result.returncode,
         "stdoutSha256": sha256_file(run_dir / "stdout.log"),
         "stderrSha256": sha256_file(run_dir / "stderr.log"),
@@ -436,6 +498,7 @@ def validate_provenance_document(document: dict) -> None:
         "preparation",
         "descriptorInventory",
         "isolation",
+        "environment",
         "expectedArtifacts",
         "cases",
         "allSixRunsRequired",
@@ -445,6 +508,13 @@ def validate_provenance_document(document: dict) -> None:
     for field in ("path", "jarSha256", "java", "javaVersion", "mavenVersion"):
         if not document["executable"].get(field):
             raise PackagedReplayError(f"executable provenance missing {field}")
+    environment = document["environment"]
+    if environment.get("mode") != "pinned-minimal-child-environment":
+        raise PackagedReplayError("missing pinned child environment provenance")
+    if environment.get("pinnedVariables") != PINNED_ENV:
+        raise PackagedReplayError("pinned child environment does not match expected policy")
+    if not isinstance(environment.get("strippedAmbientVariables"), list):
+        raise PackagedReplayError("missing stripped ambient environment names")
     if set(document["cases"]) != set(CASES):
         raise PackagedReplayError(f"evidence cases mismatch: {sorted(document['cases'])}")
     for case_name, case in document["cases"].items():
@@ -502,7 +572,10 @@ def replay(
         )
     isolation_prefix = validate_isolation(isolator)
     output_dir.mkdir(parents=True, exist_ok=True)
-    java_version = command_output(run_command([java, "-version"], repo_root)).strip()
+    pinned_env = replay_environment()
+    java_version = command_output(
+        run_command([java, "-version"], repo_root, env=pinned_env)
+    ).strip()
     maven_version = preparation.get("mavenVersion", "")
     cases_evidence: dict[str, object] = {}
     for case_name in CASES:
@@ -535,6 +608,7 @@ def replay(
                 results,
                 isolation_prefix,
                 java,
+                pinned_env,
             )
             expected_run = "run-0002" if occupied else "run-0001"
             if evidence["allocatedRunDirectory"] != expected_run:
@@ -653,6 +727,7 @@ def replay(
             "commandPrefix": isolation_prefix,
             "verified": True,
         },
+        "environment": environment_provenance(),
         "expectedArtifacts": NINE_ARTIFACTS,
         "cases": cases_evidence,
         "allSixRunsRequired": True,

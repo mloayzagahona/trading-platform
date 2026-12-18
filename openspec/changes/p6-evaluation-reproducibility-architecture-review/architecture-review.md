@@ -47,6 +47,12 @@ Affected acceptance: POC-R10, POC-R13, POC-R17–R18, P6-R07.
 
 Affected acceptance: POC-R03–R04, P6-R07.
 
+## Reproducibility environment and parent-document drift
+
+Packaged replay, configuration-probe, and RSS commands run child JVMs with a pinned minimal environment (`HOME`/`PATH` plus `TZ=UTC`, `LANG=C.UTF-8`, `LC_ALL=C.UTF-8`) and record effective pinned variables plus stripped ambient names. Ambient `TRADING_*`, `SPRING_*`, `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`, `JDK_JAVA_OPTIONS`, `CLASSPATH`, and locale variables cannot alter packaged evaluation outcomes. The regression test `test_replay_environment_pins_and_scrubs_ambient_overrides` checks this policy.
+
+Parent §4.6 lists eight legacy reporting outputs and omits `fills.csv`; P4-R10 and the shipped serializer define the nine-artifact suite used by P6-R02. P6-R08 deliberately converts parent §10.2's proposed initial 90% branch gate for critical simulator/risk rules into a binding per-class target for `ExecutionSimulator`, `RiskManager`, `TradingLedger`, and `BacktestRun`; this approved scope extension is acknowledged in the coverage disposition and NO-GO record.
+
 ## Native-rule coverage review
 
 - **P3 TTFM map:** The archived P3 evidence maps native TTFM areas to implemented restricted rules and explicit exclusions (fixed H4/M15 pairing, M15 CISD/protected swing, daily bias/EQ, objectives, fixed 2R, no escalation/hourly-only/runner variants). `P3FixtureReplayTest`, `P3NegativeFixtureTest`, `TtfmDetectorProviderTest`, and `TtfmStrategyInstanceTest` provide current assertions; the map remains obligations-not-full-parity evidence. Affected acceptance: POC-R05, POC-R09–R13, P6-R04.
@@ -74,4 +80,4 @@ The full-suite JaCoCo XML at revision `6f914ea47ddf8a0b0cb754d7b6a4c48d2568428c`
 | `TradingLedger` | 35 / 42 | 83.33% | `EXCEPTION_REQUIRED` | Exposure/position null/different-contract combinations and ledger fill/trade guard branches |
 | `BacktestRun` | 40 / 50 | 80.00% | `EXCEPTION_REQUIRED` | Snapshot-single-minute guard, runtime failure/partial-publication guards, future protective request, unknown arbitration intent, and duplicate-feedback branches |
 
-No maintainer exception reference has been supplied for the three shortfalls; they remain `EXCEPTION_REQUIRED` and block `GO` under P6-R08/P6-R10. `RiskManager` is a passing measurement, not a substitute for the other dispositions. Focused tests added in P6 include `P6AmbiguitySensitivityTest`, `P6CostSensitivityTest`, `P6ArtifactLineageTest`, `P6PhaseOrderTest`, `P6ComposedFailureTest`, and `RiskAndLedgerTest.riskRejectsOffTickStopOrTargetAndAcceptsRiskBelowConfiguredCap`.
+No maintainer exception reference has been supplied for the three shortfalls; they remain `EXCEPTION_REQUIRED` and block `GO` under P6-R08/P6-R10. This is a binding escalation of the parent §10.2 *proposed initial* gate and extends it to `TradingLedger` and `BacktestRun` beyond the parent's "simulator/risk rules" wording; the P6 planning decision made this explicit, and it is one of the two recorded NO-GO contributors. `RiskManager` passes but does not offset the other dispositions. Focused tests added in P6 include `P6AmbiguitySensitivityTest`, `P6CostSensitivityTest`, `P6ArtifactLineageTest`, `P6PhaseOrderTest`, `P6ComposedFailureTest`, and `RiskAndLedgerTest.riskRejectsOffTickStopOrTargetAndAcceptsRiskBelowConfiguredCap`.

@@ -145,3 +145,10 @@ Group 1 ─┬─→ Group 2 ─┬─→ Group 3 ─┬─→ Group 5 ─┬─
 
 - Obtain the maintainer's explicit exit decision; do not manufacture approval to close a task.
 - Sync and archive only when requested after the project's review requirements are satisfied.
+
+## Group 9: External Assessment Follow-up
+
+- [x] 9.1 Update the standalone P6 EARS specification status/approval record, P6-R03 environment provenance, P6-R05 wording, P6-R02 parent artifact-list note, and P6-R08 parent-gate escalation note.
+- [x] 9.2 Update the OpenSpec change spec/design/evidence for the same recommendations and sync `openspec/specs/poc-evaluation/spec.md`.
+- [x] 9.3 Pin and record the child-JVM environment in the packaged replay, configuration-probe, and RSS scripts; add focused tests and update the evaluation guide.
+- [ ] 9.4 Rerun clean verification, packaged pairs, configuration probes, sensitivity checks, coverage extraction, and RSS measurement; refresh evidence, bundle, and milestone status; validate strict specs and whitespace.

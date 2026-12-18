@@ -83,6 +83,7 @@ def execute_probe(
     fixture = Path(preparation["fixtureDirectory"]).resolve()
     runner.verify_digest_file(fixture)
     isolation_prefix = runner.validate_isolation(isolator)
+    pinned_env = runner.replay_environment()
     source_revision = runner.run_command(["git", "rev-parse", "HEAD"], repo_root).stdout.strip()
     dirty = bool(runner.run_command(["git", "status", "--porcelain"], repo_root).stdout.strip())
     if output_dir.exists():
@@ -105,6 +106,7 @@ def execute_probe(
             isolation_prefix,
             java,
             namespace_dir / "valid",
+            pinned_env,
         )
         valid_passed = (
             valid["exitCode"] == 0
@@ -123,6 +125,7 @@ def execute_probe(
             isolation_prefix,
             java,
             namespace_dir / "negative",
+            pinned_env,
         )
         negative_log = (
             Path(negative["stdoutLog"]).read_text(encoding="utf-8")
@@ -178,6 +181,7 @@ def execute_probe(
             "commandPrefix": isolation_prefix,
             "verified": True,
         },
+        "environment": runner.environment_provenance(),
         "namespaces": namespace_results,
         "allNamespacesPassed": all_passed,
     }
@@ -202,9 +206,10 @@ def run_probe(
     isolation_prefix: list[str],
     java: str,
     log_dir: Path,
+    env: dict[str, str],
 ) -> dict:
     command = [*isolation_prefix, java, "-jar", str(jar), *args]
-    result = runner.run_command(command, Path.cwd(), timeout=300)
+    result = runner.run_command(command, Path.cwd(), timeout=300, env=env)
     log_dir.mkdir(parents=True, exist_ok=True)
     (log_dir / "stdout.log").write_text(result.stdout or "", encoding="utf-8")
     (log_dir / "stderr.log").write_text(result.stderr or "", encoding="utf-8")
@@ -228,6 +233,7 @@ def run_probe(
     statuses = {item["manifestStatus"] for item in completed_runs}
     return {
         "arguments": args,
+        "environment": runner.environment_provenance(),
         "exitCode": result.returncode,
         "stdoutHasSnapshot": "Snapshot watermark=" in (result.stdout or ""),
         "stdoutHasReplayCompleted": "ReplayCompleted" in (result.stdout or ""),

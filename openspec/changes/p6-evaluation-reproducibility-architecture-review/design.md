@@ -48,7 +48,9 @@ Alternative: make all evidence new end-to-end fixtures. Rejected because it dupl
 
 ### 3. Use an external packaged-replay runner
 
-Add a small evaluation command under `scripts/` that accepts the packaged JAR and prepared fixtures. Perform dependency resolution, build, and fixture export before entering the network-disabled replay phase. The default Linux path wraps each `java -jar` invocation in `unshare --user --map-current-user --net --`; documented Docker `--network none` is a fallback when user namespaces are unavailable. Missing isolation produces an explicit unverified result, never an online substitute.
+Add a small evaluation command under `scripts/` that accepts the packaged JAR and prepared fixtures. Perform dependency resolution, build, and fixture export before entering the network-disabled replay phase. The default Linux path wraps each `java -jar` invocation in `unshare --user --map-current-user --net --`; documented Docker `--network none` is a fallback when user namespaces are unavailable. Missing isolation fails closed with an explicit error and never falls back online.
+
+Run packaged replay, configuration probes, and RSS measurement with a pinned minimal child environment (`TZ=UTC`, `LANG`/`LC_ALL=C.UTF-8`, inherited `PATH`/`HOME` only) and record the effective pinned variables plus stripped ambient variable names. Remove ambient `TRADING_*`, `SPRING_*`, `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`, and `JDK_JAVA_OPTIONS` overrides so ambient state such as `TRADING_MODE=paper` cannot change results or fail startup while recorded arguments stay identical.
 
 Build once for an evaluated run set, record the JAR digest, and reuse it for all six JVMs. Use distinct absolute input paths inside each JVM's namespace, not merely different host mounts mapped to the same container path. Use separate output roots, pre-create an occupied run-directory slot in one root, and record the actual allocated numbers. Require all nine filenames and direct byte comparisons; parse their logical records and summary hashes for diagnostic assertions as well.
 
@@ -63,6 +65,8 @@ Use explicit decimal hand calculations in tests/evidence, not calls back into th
 For ambiguity, use a focused position whose target is already active before the exit bar. Keep metadata, entry, costs, and OHLC values other than the exit low identical. Assert the single-field input difference, both exit prices, event/marker presence or absence, costs, net P&L, and the 40.50 equity difference.
 
 Alternative: change STOP_FIRST to a different policy. Rejected because the accepted runtime supports the fixed policy and P6 changes only the fixture low.
+
+Parent §4.6 lists eight legacy reporting outputs and predates the P4 `fills.csv` addition; the shipped serializer and P4-R10 define the nine-artifact suite used by P6-R02. The evaluation record notes this parent-document drift instead of treating the eight-item list as current.
 
 ### 5. Exercise allocated-run failures through the real application
 
@@ -86,7 +90,7 @@ Commit a compact `implementation-evidence.md` beside this change's artifacts. Du
 
 Use a clean committed source revision for final exit evidence. A working-tree trial may aid development but cannot stand in for the identified final build. Record exact invocation/environment identities and descriptor versions from the evaluated providers. Keep effective semantic configuration digests distinct from fixture-file digests and preserve the runtime's existing hash algorithm.
 
-Run `./mvnw spotless:apply` and `./mvnw -B verify` with Java 25. Immediately preserve the full-suite aggregate XML before focused commands. Extract production class BRANCH counters for `ExecutionSimulator`, `RiskManager`, `TradingLedger`, and `BacktestRun`; compute each ratio separately, without package averages or rounding a shortfall up to 90%. Missing counters are NOT VERIFIED. Add meaningful causal/negative-path tests where appropriate; only the maintainer can approve a measured exception.
+Run `./mvnw spotless:apply` and `./mvnw -B verify` with Java 25. Immediately preserve the full-suite aggregate XML before focused commands. Extract production class BRANCH counters for `ExecutionSimulator`, `RiskManager`, `TradingLedger`, and `BacktestRun`; compute each ratio separately, without package averages or rounding a shortfall up to 90%. Missing counters are NOT VERIFIED. Add meaningful causal/negative-path tests where appropriate; only the maintainer can approve a measured exception. Record explicitly that P6-R08 converts the parent §10.2 *proposed initial* 90% branch gate for critical simulator/risk rules into a binding per-class gate for four classes, including `TradingLedger` and `BacktestRun`; the approval reference is the P6 planning decisions and this can be one reason for a `NO-GO` when exceptions are absent.
 
 Review ADRs 0001–0004, architecture test coverage, resolved dependencies/SBOM, observer/evaluation phase evidence, and both native-rule maps. Preserve `b28fa99..97b42f1` as the P5 extension proof, then review `97b42f1..<evaluated-revision>` by affected area with approval references and current checks. Record no-change areas explicitly.
 
