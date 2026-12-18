@@ -36,6 +36,7 @@ import org.springframework.context.annotation.Import;
 @Import({
   ReplayCoordinator.class,
   ReplayConfiguration.class,
+  DatabaseProfileConfiguration.class,
   ReplaySnapshotConfiguration.class,
   StrategyConfiguration.class,
   BacktestingConfiguration.class
@@ -54,7 +55,12 @@ public class TradingApplication {
     application.addInitializers(context -> {
       Binder binder = Binder.get(context.getEnvironment());
       rejectUnknownKeys(binder, TradingProperties.PREFIX, TradingProperties.KNOWN_KEYS);
-      binder.bindOrCreate(TradingProperties.PREFIX, TradingProperties.class);
+      TradingProperties trading =
+          binder.bindOrCreate(TradingProperties.PREFIX, TradingProperties.class);
+      if (TradingProperties.TIMESCALEDB.equals(trading.profile())) {
+        DatabaseProfileConfiguration.install(context, binder);
+        return;
+      }
       BacktestingProperties backtesting = bindBacktesting(binder);
       if (backtesting != null) {
         context.getBeanFactory().registerSingleton("backtestingProperties", backtesting);
@@ -114,7 +120,7 @@ public class TradingApplication {
    * configurations stay unaffected. Like the surrounding initializer, this runs before refresh, so
    * a rejected configuration never opens a market-data source.
    */
-  private static void rejectUnknownKeys(Binder binder, String prefix, List<String> knownKeys) {
+  static void rejectUnknownKeys(Binder binder, String prefix, List<String> knownKeys) {
     BindResult<Map<String, Object>> raw =
         binder.bind(prefix, Bindable.mapOf(String.class, Object.class));
     if (!raw.isBound()) {

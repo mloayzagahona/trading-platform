@@ -40,6 +40,40 @@ unshare --user --map-current-user --net -- ./mvnw -B -o -pl trading-app -am \
 
 The test starts the Spring Boot CLI twice in fresh JVMs, feeds it one closed `MNQ-SYNTHETIC` one-minute bar, and checks for one close followed by successful completion with zero orders on both runs. The in-memory source is test-only. No market-data download, broker, database, or sidecar is needed.
 
+## Local TimescaleDB readiness
+
+The `timescaledb` profile is a readiness command for the synthetic-only market-data POC. It verifies the local service, schema, and selected operational role before reporting `DatabaseReady profile=timescaledb`. It does not start replay or ingestion.
+
+Supply the four `MARKET_DATA_DB_{ADMIN,MIGRATOR,READER,WRITER}_PASSWORD` environment variables through your local secret mechanism. Keep them out of shell history and project configuration. Start the pinned service on loopback; the bootstrap SQL initializes roles on an empty local volume. Set `MARKET_DATA_DB_PORT` to override the host port.
+
+```sh
+docker compose -f compose.timescaledb.yaml up -d --wait
+```
+
+With Flyway CLI `12.11.0` and PostgreSQL support installed, apply the packaged migration separately as the migration role:
+
+```sh
+FLYWAY_URL="jdbc:postgresql://127.0.0.1:${MARKET_DATA_DB_PORT:-5432}/market_data" \
+FLYWAY_USER=market_data_migrator \
+FLYWAY_PASSWORD="$MARKET_DATA_DB_MIGRATOR_PASSWORD" \
+flyway -defaultSchema=market_data -createSchemas=false \
+  -locations=filesystem:trading-app/src/main/resources/db/marketdata migrate
+```
+
+After building with `./mvnw -B package`, run the readiness command as the reader. To check the writer, use `market_data_writer` and its corresponding password.
+
+```sh
+MARKET_DATA_DB_PASSWORD="$MARKET_DATA_DB_READER_PASSWORD" \
+java -Duser.timezone=UTC -jar trading-app/target/trading-app-0.1.0-SNAPSHOT.jar \
+  --trading.profile=timescaledb \
+  --trading.database.host=127.0.0.1 \
+  --trading.database.port="${MARKET_DATA_DB_PORT:-5432}" \
+  --trading.database.name=market_data \
+  --trading.database.role=market_data_reader
+```
+
+Leave the profile unset or choose `offline` for the existing fixtures. The database profile rejects CSV/backtesting settings and never falls back to offline replay.
+
 ## Packaged offline fixture replay
 
 The synthetic acceptance fixtures are committed under `data/synthetic/` (valid session, holiday closures, DST transition, truncated session, overnight trading). Licensed inputs belong in `data/licensed/`, which is excluded from version control.

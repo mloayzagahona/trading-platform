@@ -6,17 +6,23 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 @ConfigurationProperties(TradingProperties.PREFIX)
-record TradingProperties(@DefaultValue("BACKTEST") String mode) {
+record TradingProperties(
+    @DefaultValue("BACKTEST") String mode, @DefaultValue("offline") String profile) {
   static final String PREFIX = "trading";
+  static final String OFFLINE = "offline";
+  static final String TIMESCALEDB = "timescaledb";
 
-  /** Root keys: the mode itself plus the four configuration namespaces. */
   static final List<String> KNOWN_KEYS =
-      List.of("mode", "market-data", "backtesting", "strategies");
+      List.of("mode", "profile", "database", "market-data", "backtesting", "strategies");
 
   TradingProperties {
     if (!"BACKTEST".equals(mode)) {
       throw MarketDataInputException.forProperty(
           "trading.mode", "Unsupported trading mode: " + mode + "; expected BACKTEST");
+    }
+    if (!OFFLINE.equals(profile) && !TIMESCALEDB.equals(profile)) {
+      throw MarketDataInputException.forProperty(
+          "trading.profile", "expected offline or timescaledb");
     }
   }
 }

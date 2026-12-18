@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.function.Supplier;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -44,6 +45,10 @@ class ReplayConfiguration {
   }
 
   @Bean
+  @ConditionalOnProperty(
+      name = "trading.profile",
+      havingValue = TradingProperties.OFFLINE,
+      matchIfMissing = true)
   ApplicationRunner replay(
       ObjectProvider<BarSource> sources,
       ObjectProvider<BarAggregation> aggregations,

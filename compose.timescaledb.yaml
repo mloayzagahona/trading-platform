@@ -1,0 +1,23 @@
+services:
+  timescaledb:
+    image: docker.io/timescale/timescaledb:2.23.1-pg17@sha256:a6581100f2f1cd1e03a29a94a49c488a174de65e57301c04de255804645e5a31
+    command: ["postgres", "-c", "timezone=UTC"]
+    environment:
+      POSTGRES_DB: market_data
+      POSTGRES_PASSWORD: ${MARKET_DATA_DB_ADMIN_PASSWORD:?Set the local database administrator password}
+      MARKET_DATA_DB_MIGRATOR_PASSWORD: ${MARKET_DATA_DB_MIGRATOR_PASSWORD:?Set the migration password}
+      MARKET_DATA_DB_READER_PASSWORD: ${MARKET_DATA_DB_READER_PASSWORD:?Set the reader password}
+      MARKET_DATA_DB_WRITER_PASSWORD: ${MARKET_DATA_DB_WRITER_PASSWORD:?Set the writer password}
+    ports:
+      - "127.0.0.1:${MARKET_DATA_DB_PORT:-5432}:5432"
+    volumes:
+      - timescaledb-data:/var/lib/postgresql/data
+      - ./scripts/market-data/bootstrap.sql:/docker-entrypoint-initdb.d/100-market-data.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d market_data"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  timescaledb-data:
