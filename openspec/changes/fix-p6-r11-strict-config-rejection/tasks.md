@@ -16,8 +16,8 @@
 
 - [x] 3.1 Run `python3 -m unittest discover -s scripts/p6 -p 'test_*.py'` (18 tests OK).
 - [x] 3.2 Run `./mvnw spotless:apply` then `./mvnw -B verify` (Java 25) — BUILD SUCCESS, all gates green.
-- [ ] 3.3 Commit the correction on a clean revision and record the resulting 40-char SHA.
-- [ ] 3.4 Re-run `scripts/p6/run_configuration_probes.py` against the packaged CLI on the new revision; all five namespaces (valid control + negative) must report PASS.
+- [x] 3.3 Commit the correction on a clean revision and record the resulting 40-char SHA: `1ee02fe6159515b48fa2d7878497a0488abd8519`.
+- [x] 3.4 Re-run `scripts/p6/run_configuration_probes.py` against the packaged CLI on the new revision; all five namespaces (valid control + negative) must report PASS. Verified on rebuilt jar `sha256=091e8da26261d0ebee8f82bab066a33c38bf42ab09ce42268318bf669b4873f0` at `1ee02fe6159515b48fa2d7878497a0488abd8519`: `allNamespacesPassed=true`, 5/5 namespaces PASS (valid control + negative); each negative exits `1`, diagnostic identifies the field, no replay start, no success artifacts, zero completed runs. Probe report `configuration-probes.json` `sha256=da1bc5efe6555099571a508fa76302152c87aabc98b922545c57a192ac3da939`. (Development trial with `--allow-dirty`; the clean-revision evidence refresh is part of the P6 closeout below.)
 
 ## Out of scope (P6 closeout, after this change lands)
 
