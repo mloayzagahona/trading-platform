@@ -350,6 +350,41 @@ class TradingApplicationTest {
     assertStartupFailsWith(cli, "at least one timeframe");
   }
 
+  @Test
+  void rejectsUnknownRootFieldBeforeSourceInitialization() throws Exception {
+    CliProcess cli = CliProcess.run(logs, "--trading.unknown-root-field=1", PROBE_CONFIGURATION);
+
+    assertStartupFailsWith(cli, "property=trading.unknown-root-field");
+  }
+
+  @Test
+  void rejectsUnknownMarketDataFieldBeforeSourceInitialization() throws Exception {
+    CliProcess cli =
+        CliProcess.run(logs, PROBE_CONFIGURATION, marketDataArgument("timeframess", "1m"));
+
+    assertStartupFailsWith(cli, "property=trading.market-data.timeframess");
+  }
+
+  @Test
+  void rejectsUnknownStrategiesFieldBeforeSourceInitialization() throws Exception {
+    CliProcess cli =
+        CliProcess.run(
+            logs,
+            "--trading.strategies.enabled-profile-idss=JADECAP_POC_H1_M5",
+            PROBE_CONFIGURATION);
+
+    assertStartupFailsWith(cli, "property=trading.strategies.enabled-profile-idss");
+  }
+
+  @Test
+  void rejectsUnknownJadeCapFieldBeforeSourceInitialization() throws Exception {
+    CliProcess cli =
+        CliProcess.run(
+            logs, "--trading.strategies.jadecap.unknown-jadecap-property=1", PROBE_CONFIGURATION);
+
+    assertStartupFailsWith(cli, "property=trading.strategies.jadecap.unknown-jadecap-property");
+  }
+
   private static void assertStartupFailsWith(CliProcess cli, String diagnostic) {
     assertNotEquals(0, cli.exitCode(), cli.output());
     assertTrue(cli.output().contains(diagnostic), cli.output());

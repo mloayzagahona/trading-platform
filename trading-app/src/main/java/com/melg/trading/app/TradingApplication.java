@@ -18,6 +18,7 @@ import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.springframework.boot.Banner;
 import org.springframework.boot.SpringApplication;
@@ -52,16 +53,19 @@ public class TradingApplication {
     // Bind before context refresh so invalid settings cannot initialize a market-data source.
     application.addInitializers(context -> {
       Binder binder = Binder.get(context.getEnvironment());
+      rejectUnknownKeys(binder, TradingProperties.PREFIX, TradingProperties.KNOWN_KEYS);
       binder.bindOrCreate(TradingProperties.PREFIX, TradingProperties.class);
       BacktestingProperties backtesting = bindBacktesting(binder);
       if (backtesting != null) {
         context.getBeanFactory().registerSingleton("backtestingProperties", backtesting);
       }
+      rejectUnknownKeys(binder, StrategyProperties.PREFIX, StrategyProperties.KNOWN_KEYS);
       StrategyProperties strategyProperties =
           binder
               .bind(StrategyProperties.PREFIX, StrategyProperties.class)
               .orElseGet(StrategyProperties::empty);
       context.getBeanFactory().registerSingleton("strategyProperties", strategyProperties);
+      rejectUnknownKeys(binder, MarketDataProperties.PREFIX, MarketDataProperties.KNOWN_KEYS);
       MarketDataProperties marketData =
           binder.bind(MarketDataProperties.PREFIX, MarketDataProperties.class).orElse(null);
       if (backtesting != null && marketData == null) {
@@ -71,6 +75,7 @@ public class TradingApplication {
       if (marketData != null) {
         composeMarketData(context, marketData, backtesting);
       }
+      rejectUnknownKeys(binder, JadeCapInstallation.PREFIX, JadeCapInstallation.KNOWN_KEYS);
       if (JadeCapInstallation.enabled(strategyProperties)) {
         JadeCapInstallation.install(context, binder, marketData, backtesting);
       }
@@ -101,6 +106,31 @@ public class TradingApplication {
     } catch (RuntimeException e) {
       throw MarketDataInputException.forProperty(BacktestingProperties.PREFIX, e.getMessage());
     }
+  }
+
+  /**
+   * Rejects raw keys outside the namespace's documented contract before optional binding silently
+   * swallows them. Absent namespaces are skipped, so the P0 in-memory fixture path and partial
+   * configurations stay unaffected. Like the surrounding initializer, this runs before refresh, so
+   * a rejected configuration never opens a market-data source.
+   */
+  private static void rejectUnknownKeys(Binder binder, String prefix, List<String> knownKeys) {
+    BindResult<Map<String, Object>> raw =
+        binder.bind(prefix, Bindable.mapOf(String.class, Object.class));
+    if (!raw.isBound()) {
+      return;
+    }
+    String namespace = prefix.substring(prefix.lastIndexOf('.') + 1);
+    for (String key : raw.get().keySet()) {
+      if (!knownKeys.contains(kebabCase(key))) {
+        throw MarketDataInputException.forProperty(
+            prefix + "." + key, "unknown " + namespace + " property");
+      }
+    }
+  }
+
+  private static String kebabCase(String value) {
+    return value.replaceAll("([a-z0-9])([A-Z])", "$1-$2").toLowerCase(Locale.ROOT);
   }
 
   private static void composeMarketData(

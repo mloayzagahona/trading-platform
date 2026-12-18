@@ -9,6 +9,9 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 record StrategyProperties(@DefaultValue("") List<String> enabledProfileIds) {
   static final String PREFIX = "trading.strategies";
 
+  /** The enabled-profile list plus the nested jadecap namespace. */
+  static final List<String> KNOWN_KEYS = List.of("enabled-profile-ids", "jadecap");
+
   StrategyProperties {
     enabledProfileIds =
         enabledProfileIds == null

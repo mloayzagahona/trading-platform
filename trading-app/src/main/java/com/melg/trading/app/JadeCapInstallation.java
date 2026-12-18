@@ -15,7 +15,10 @@ import org.springframework.context.ConfigurableApplicationContext;
  * Installs the opt-in JadeCap factories with startup-bound settings shared by replay provenance.
  */
 final class JadeCapInstallation {
-  static final String LOOKBACK_PROPERTY = "trading.strategies.jadecap.location-lookback";
+  static final String PREFIX = "trading.strategies.jadecap";
+  static final String LOOKBACK_PROPERTY = PREFIX + ".location-lookback";
+
+  static final List<String> KNOWN_KEYS = List.of("location-lookback");
 
   private JadeCapInstallation() {}
 

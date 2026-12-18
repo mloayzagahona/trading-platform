@@ -26,6 +26,18 @@ record MarketDataProperties(
     String resultsDirectory) {
   static final String PREFIX = "trading.market-data";
 
+  static final List<String> KNOWN_KEYS =
+      List.of(
+          "start",
+          "end",
+          "csv-path",
+          "instrument-metadata-path",
+          "calendar-path",
+          "contract-id",
+          "timeframes",
+          "calendar-revision",
+          "results-directory");
+
   MarketDataProperties {
     Instant startInstant = requireMinuteAlignedOffset(start, "start");
     Instant endInstant = requireMinuteAlignedOffset(end, "end");
