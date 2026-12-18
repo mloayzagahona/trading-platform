@@ -28,7 +28,7 @@ The [draft design and UML use-case catalog](docs/superpowers/specs/2026-12-18-ti
 
 | Deliverable | Depends on | Acceptance evidence to produce | Status / plan |
 | --- | --- | --- | --- |
-| D1 — Local research environment | — | Pinned, migrated local DB; readiness and rights checks fail closed | [Draft for review](docs/superpowers/plans/2026-12-18-timescaledb-d1-local-readiness.md) |
+| D1 — Local research environment | — | Pinned, migrated local DB; readiness and rights checks fail closed | [UML + EARS spec ready for review](specifications/TradingPlatform-MarketData-D1-Local-Readiness-UML-EARS-Specification.md); [draft plan](docs/superpowers/plans/2026-12-18-timescaledb-d1-local-readiness.md) |
 | D2 — Exact, recoverable M1 staging | D1 | Exact CSV/DB digest parity, recovery after interrupted COPY, and no staged data visible to readers | [Draft for review](docs/superpowers/plans/2026-12-18-timescaledb-d2-m1-staging.md) |
 | D3 — Resumable four-product collection | D2 | NQ/ES/YM/GC window from a local stub, with paced requests, page checkpoints, and overlap correction detection | [Draft for review](docs/superpowers/plans/2026-12-18-timescaledb-d3-resumable-collection.md) |
 | D4 — Complete snapshot publication | D3 | Seven SQL aggregates match the Java reducer; causal roll map and atomic generation publication verified | [Draft for review](docs/superpowers/plans/2026-12-18-timescaledb-d4-snapshot-publication.md) |
