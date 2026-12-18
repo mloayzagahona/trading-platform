@@ -1,6 +1,6 @@
 # POC Progress
 
-**Current status:** POC complete. P0 through P6 are implemented, verified, synced, and archived. P6 evaluation concluded **GO** at clean revision `7ffbc74a1ce652e2445621a94977fb3e5b7ea124` after the separately approved strict-configuration correction and maintainer-approved coverage exceptions; the maintainer exit decision is recorded **GO** (exit decision only — next scope requires separate authorization).
+**Current status:** The original trading-platform POC (P0–P6) is complete and archived. P6 evaluation concluded **GO** at clean revision `7ffbc74a1ce652e2445621a94977fb3e5b7ea124` after the separately approved strict-configuration correction and maintainer-approved coverage exceptions. The follow-on [TimescaleDB market-data POC v0.2](#timescaledb-market-data-poc-v02) has six draft implementation plans for review; implementation has not started.
 
 ## Milestone tracker
 
@@ -18,10 +18,21 @@ P6 follow-up correction: the separately approved strict-configuration fix is tra
 
 ## Milestone workflow
 
-For every milestone in this tracker, draft and review a standalone EARS specification under `specifications/` before creating its OpenSpec change. Link the document in **Spec file ready**; the [POC roadmap](specifications/TradingPlatform-POC-Specification-v0.1.md#103-implementation-milestones) alone does not count. P0 and P1 are already archived and link to their accepted main specs.
+For the original P0–P6 tracker, draft and review a standalone EARS specification under `specifications/` before creating an OpenSpec change. Link the document in **Spec file ready**; the [POC roadmap](specifications/TradingPlatform-POC-Specification-v0.1.md#103-implementation-milestones) alone does not count. P0 and P1 are already archived and link to their accepted main specs.
 
 The maintainer creates OpenSpec objects after the standalone document is ready. Leave OpenSpec unchanged unless the maintainer explicitly requests an OpenSpec action. Update the tracker when a milestone advances, with links to its artifacts and acceptance evidence. Archive directory names use the UTC archive date; `.openspec.yaml` `created` is the local creation date, so an evening archive can carry the next UTC date (for example, P6 was created 2026-12-17 and archived 2026-12-18 UTC).
 
-## Next activity
+## TimescaleDB market-data POC v0.2
 
-The POC is closed at **GO**. The [P6 evaluation evidence](openspec/changes/archive/2026-12-18-p6-evaluation-reproducibility-architecture-review/implementation-evidence.md) records the final GO recommendation at revision `7ffbc74a1ce652e2445621a94977fb3e5b7ea124` — the strict-configuration correction (`fix-p6-r11-strict-config-rejection`) and the three maintainer-approved coverage exceptions (`coverage-exceptions.json`) resolved the former blockers, and all evidence was refreshed on that clean revision. The maintainer exit decision **GO** is recorded in the evidence; it authorizes no next scope. Any future work (including paper/live/broker or empirical/historical research) requires a separately approved scope with licensed data and an approved protocol; nothing in the current evidence authorizes connecting to brokers or external services.
+The [draft design and UML use-case catalog](docs/superpowers/specs/2026-12-18-timescaledb-market-data-poc-design.md) cover the full M0–M8 scope. Each deliverable has its own draft implementation plan. The maintainer will prepare the UML use-case specifications with their template, review the drafts, and start Superpowers subagent-driven development (SDD) after the plans are reconciled with those specs. This follow-on uses no OpenSpec workflow.
+
+| Deliverable | Depends on | Acceptance evidence to produce | Status / plan |
+| --- | --- | --- | --- |
+| D1 — Local research environment | — | Pinned, migrated local DB; readiness and rights checks fail closed | [Draft for review](docs/superpowers/plans/2026-12-18-timescaledb-d1-local-readiness.md) |
+| D2 — Exact, recoverable M1 staging | D1 | Exact CSV/DB digest parity, recovery after interrupted COPY, and no staged data visible to readers | [Draft for review](docs/superpowers/plans/2026-12-18-timescaledb-d2-m1-staging.md) |
+| D3 — Resumable four-product collection | D2 | NQ/ES/YM/GC window from a local stub, with paced requests, page checkpoints, and overlap correction detection | [Draft for review](docs/superpowers/plans/2026-12-18-timescaledb-d3-resumable-collection.md) |
+| D4 — Complete snapshot publication | D3 | Seven SQL aggregates match the Java reducer; causal roll map and atomic generation publication verified | [Draft for review](docs/superpowers/plans/2026-12-18-timescaledb-d4-snapshot-publication.md) |
+| D5 — Pinned CSV and TimescaleDB replay | D4 | Equal logical digests, ordered events, and TA4J outputs; existing offline replay passes | [Draft for review](docs/superpowers/plans/2026-12-18-timescaledb-d5-pinned-replay.md) |
+| D6 — Governance and cold acceptance | D5 | Synthetic revocation and purge drill; cold acceptance harness; separately authorized and measured licensed benchmark | [Draft for review](docs/superpowers/plans/2026-12-18-timescaledb-d6-governance-acceptance.md) |
+
+The follow-on is local and `BACKTEST`-only. Automated checks use synthetic fixtures. Real-data access and the licensed cold benchmark require separate written account-specific rights approval and verified retention controls. The [original P6 exit evidence](openspec/changes/archive/2026-12-18-p6-evaluation-reproducibility-architecture-review/implementation-evidence.md) applies to the archived POC.
