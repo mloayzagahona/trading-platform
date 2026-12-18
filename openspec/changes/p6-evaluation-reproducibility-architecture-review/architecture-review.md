@@ -1,6 +1,6 @@
 # P6 Architecture, Native-Rule, and Extension Review
 
-**Evaluated revision:** `6f914ea47ddf8a0b0cb754d7b6a4c48d2568428c`
+**Evaluated revision:** `65a07c9423526befbb85ff0ff05f0590c3bff3f7`
 
 **Executable identity:** `trading-app-0.1.0-SNAPSHOT.jar` SHA-256 `80b420157d780fdf115636f7734d3984712f94b7309db867a9bce1caef315a79`
 
@@ -49,7 +49,7 @@ Affected acceptance: POC-R03–R04, P6-R07.
 
 ## Reproducibility environment and parent-document drift
 
-Packaged replay, configuration-probe, and RSS commands run child JVMs with a pinned minimal environment (`HOME`/`PATH` plus `TZ=UTC`, `LANG=C.UTF-8`, `LC_ALL=C.UTF-8`) and record effective pinned variables plus stripped ambient names. Ambient `TRADING_*`, `SPRING_*`, `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`, `JDK_JAVA_OPTIONS`, `CLASSPATH`, and locale variables cannot alter packaged evaluation outcomes. The regression test `test_replay_environment_pins_and_scrubs_ambient_overrides` checks this policy.
+Packaged replay, configuration-probe, and RSS commands run child JVMs with a pinned minimal environment (`HOME`/`PATH` plus `TZ=UTC`, `LANG=C.UTF-8`, `LC_ALL=C.UTF-8`) and record effective pinned variables plus stripped ambient names. Ambient `TRADING_*`, `SPRING_*`, `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`, `JDK_JAVA_OPTIONS`, `CLASSPATH`, and locale variables cannot alter packaged evaluation outcomes. The final packaged replay, probe run, and RSS measurement were executed with ambient `TRADING_MODE=paper`, `SPRING_PROFILES_ACTIVE=json-logs`, and `JAVA_TOOL_OPTIONS=-Dambient=true`; all three passed/ran as expected and recorded those names as stripped. The regression test `test_replay_environment_pins_and_scrubs_ambient_overrides` checks this policy.
 
 Parent §4.6 lists eight legacy reporting outputs and omits `fills.csv`; P4-R10 and the shipped serializer define the nine-artifact suite used by P6-R02. P6-R08 deliberately converts parent §10.2's proposed initial 90% branch gate for critical simulator/risk rules into a binding per-class target for `ExecutionSimulator`, `RiskManager`, `TradingLedger`, and `BacktestRun`; this approved scope extension is acknowledged in the coverage disposition and NO-GO record.
 
@@ -63,15 +63,15 @@ Parent §4.6 lists eight legacy reporting outputs and omits `fills.csv`; P4-R10 
 
 - **P3 synthetic extension proof:** `SyntheticCrossStrategyProvider` is test-scope and implements the existing strategy SPI; `P3CompositionTest.secondProviderIsIsolatedToProviderAndFixturesWithoutKernelChange` scans production source for absence of the synthetic profile and verifies source/composition isolation. Approval reference: archived P3 change `openspec/changes/archive/2026-12-16-p3-restricted-ttfm-strategy/`. Impact: proves a second provider can be added through existing core contracts/test registration; current P3 tests pass.
 - **`b28fa99..97b42f1` (P5 JadeCap extension):** The P5 diff adds JadeCap analysis and strategy packages plus application installation/configuration/provenance wiring, tests, specifications, and evidence. It changes no files in `trading-core`, `trading-market-data`, `trading-backtesting`, analysis registry internals, existing TTFM implementations, or `SameWatermarkArbiter`, and preserves frozen P3/P4 inputs. Approval reference: archived P5 change `openspec/changes/archive/2026-12-17-p5-jadecap-combined-evaluation/`. Impact: proves the second production-style strategy extension required no kernel rewrite; current P5 tests and packaged combined replay verify it.
-- **`97b42f1..6f914ea47ddf8a0b0cb754d7b6a4c48d2568428c` (P6 follow-on):** `git diff --name-only 97b42f1 6f914ea -- ':(glob)trading-*/src/main/**'` is empty; the P6 interval changes test, evaluation-script, specification, and documentation assets only. No kernel, provider-installation, replay, registry, or simulator production behavior changed. Approval reference: this P6 change `p6-evaluation-reproducibility-architecture-review` (planning/implementation evidence); impact: evaluation harness and evidence only; current evidence: clean verify and packaged replay bundle. Any separately approved defect correction would require its own approval reference, clean rebuild, and full evidence refresh.
+- **`97b42f1..65a07c9423526befbb85ff0ff05f0590c3bff3f7` (P6 follow-on):** `git diff --name-only 97b42f1 65a07c9 -- ':(glob)trading-*/src/main/**'` is empty; the P6 interval modifies only test, evaluation-script, specification, and documentation assets. No kernel, provider-installation, replay, registry, or simulator production behavior changed. Approval reference: this P6 change `p6-evaluation-reproducibility-architecture-review` (planning/implementation evidence). Impact: evaluation harness and evidence only. Current evidence: clean verify and packaged replay bundle. Any separately approved defect correction would require its own approval reference, clean rebuild, and full evidence refresh.
 
 ## SBOM and dependency evidence
 
-`./mvnw -B clean verify` at `6f914ea47ddf8a0b0cb754d7b6a4c48d2568428c` generated `trading-app/target/bom.json` (CycloneDX 1.6, 31 components; retained in the evidence bundle as `bom.json`). The runtime SBOM reports Spring Boot 4.2.0/Spring Framework 7.1.0, Jackson 3.1.8, Logback 1.6.6, SnakeYAML, SLF4J, Micrometer, and the reactor modules; it contains no broker, database, AI, or TA4J production dependency. `./mvnw -B -o -pl trading-app -am dependency:tree -Dscope=runtime` agrees. This complements, rather than replaces, the source/dependency review above. The clean verify passed 346 tests and the 80% line gate with 93.10% aggregate line coverage (`5061/5436`).
+`./mvnw -B clean verify` at `65a07c9423526befbb85ff0ff05f0590c3bff3f7` generated `trading-app/target/bom.json` (CycloneDX 1.6, 31 components; retained in the evidence bundle as `bom.json`). The runtime SBOM reports Spring Boot 4.2.0/Spring Framework 7.1.0, Jackson 3.1.8, Logback 1.6.6, SnakeYAML, SLF4J, Micrometer, and the reactor modules; it contains no broker, database, AI, or TA4J production dependency. `./mvnw -B -o -pl trading-app -am dependency:tree -Dscope=runtime` agrees. This complements, rather than replaces, the source/dependency review above. The clean verify passed 346 tests and the 80% line gate with 93.05% aggregate line coverage (`5058/5436`).
 
 ## Coverage exception requests (not approved)
 
-The full-suite JaCoCo XML at revision `6f914ea47ddf8a0b0cb754d7b6a4c48d2568428c` measured:
+The full-suite JaCoCo XML at revision `65a07c9423526befbb85ff0ff05f0590c3bff3f7` measured:
 
 | Critical class | Covered / total branches | Ratio | Disposition | Untested behaviors requiring maintainer exception |
 | --- | ---: | ---: | --- | --- |
