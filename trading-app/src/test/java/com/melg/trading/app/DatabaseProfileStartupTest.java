@@ -3,18 +3,30 @@ package com.melg.trading.app;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.postgresql.ds.PGSimpleDataSource;
+import org.springframework.boot.SpringApplication;
+import org.springframework.context.support.GenericApplicationContext;
 
 class DatabaseProfileStartupTest {
   private static final String PROFILE = "--trading.profile=timescaledb";
@@ -50,7 +62,8 @@ class DatabaseProfileStartupTest {
 
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
-  void offlineStartupDoesNotCreateDatasource(boolean csv) {
+  @ResourceLock(Resources.SYSTEM_OUT)
+  void offlineReplayDoesNotCreateOrConnectToDatabase(boolean csv) {
     var fixture = Path.of("..", "data", "synthetic", "valid-session");
     String[] arguments =
         csv
@@ -67,8 +80,74 @@ class DatabaseProfileStartupTest {
               "--trading.market-data.results-directory=" + logs
             }
             : new String[] {FIXTURE};
-    try (var context = TradingApplication.application().run(arguments)) {
-      assertEquals(0, context.getBeanNamesForType(DataSource.class).length);
+    var probe = new DatabaseProbe();
+    var output = new ByteArrayOutputStream();
+    PrintStream original = System.out;
+    try (var captured = new PrintStream(output, true, StandardCharsets.UTF_8)) {
+      System.setOut(captured);
+      try (var ignored = applicationWith(probe).run(arguments)) {
+        // Spring Boot runs the fixture before returning the context.
+      } finally {
+        System.setOut(original);
+      }
+    }
+    String replay = output.toString(StandardCharsets.UTF_8);
+    assertEquals(1, replay.lines().filter(line -> line.startsWith("Snapshot watermark=")).count());
+    assertTrue(replay.lines().anyMatch("ReplayCompleted orders=0"::equals), replay);
+    assertEquals(csv, Files.isRegularFile(logs.resolve("manifest.json")));
+    assertEquals(0, probe.creations);
+    assertEquals(0, probe.connections);
+  }
+
+  @Test
+  void selectedDatabaseProfileCallsBothProbeBoundaries() {
+    var probe = new DatabaseProbe();
+    RuntimeException failure =
+        assertThrows(
+            RuntimeException.class,
+            () ->
+                applicationWith(probe)
+                    .run(
+                        PROFILE,
+                        "--trading.database.host=127.0.0.1",
+                        "--trading.database.port=5432",
+                        "--trading.database.name=market_data",
+                        "--trading.database.role=market_data_reader"));
+    assertEquals(1, probe.creations);
+    assertEquals(1, probe.connections);
+    assertTrue(failure.getMessage().contains("DB_UNREACHABLE"), failure::toString);
+  }
+
+  private static SpringApplication applicationWith(DatabaseProbe probe) {
+    var application = TradingApplication.application();
+    application.addInitializers((GenericApplicationContext context) ->
+        context.registerBean(
+            "databaseProbe",
+            DatabaseDataSourceFactory.class,
+            () -> probe,
+            definition -> definition.setPrimary(true)));
+    return application;
+  }
+
+  private static final class DatabaseProbe implements DatabaseDataSourceFactory {
+    private int creations;
+    private int connections;
+
+    @Override
+    public DataSource create(DatabaseProfileProperties properties) {
+      creations++;
+      return new PGSimpleDataSource() {
+        @Override
+        public Connection getConnection() throws SQLException {
+          return getConnection(null, null);
+        }
+
+        @Override
+        public Connection getConnection(String user, String password) throws SQLException {
+          connections++;
+          throw new SQLException("synthetic connection probe");
+        }
+      };
     }
   }
 

@@ -3,6 +3,7 @@ package com.melg.trading.app;
 import static com.melg.trading.app.DatabaseProfileProperties.failure;
 
 import com.melg.trading.marketdata.MarketDataInputException;
+import javax.sql.DataSource;
 import org.postgresql.ds.PGSimpleDataSource;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -45,7 +46,17 @@ class DatabaseProfileConfiguration {
   }
 
   @Bean
-  DatabaseReadiness databaseReadiness(DatabaseProfileProperties properties) {
+  DatabaseReadiness databaseReadiness(
+      DatabaseProfileProperties properties, DatabaseDataSourceFactory factory) {
+    return new DatabaseReadiness(factory.create(properties), properties.role());
+  }
+
+  @Bean
+  DatabaseDataSourceFactory databaseDataSourceFactory() {
+    return DatabaseProfileConfiguration::createDataSource;
+  }
+
+  private static DataSource createDataSource(DatabaseProfileProperties properties) {
     // Treat the external value as a literal credential, without property interpolation.
     String password = System.getenv("MARKET_DATA_DB_PASSWORD");
     if (password == null || password.isBlank()) {
@@ -60,7 +71,7 @@ class DatabaseProfileConfiguration {
     source.setPassword(password);
     source.setConnectTimeout(3);
     source.setSocketTimeout(5);
-    return new DatabaseReadiness(source, properties.role());
+    return source;
   }
 
   @Bean
