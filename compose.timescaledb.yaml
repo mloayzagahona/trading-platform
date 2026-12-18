@@ -14,7 +14,7 @@ services:
       - timescaledb-data:/var/lib/postgresql/data
       - ./scripts/market-data/bootstrap.sql:/docker-entrypoint-initdb.d/100-market-data.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d market_data"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U postgres -d market_data"]
       interval: 2s
       timeout: 3s
       retries: 30

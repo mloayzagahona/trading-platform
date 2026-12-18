@@ -8,6 +8,8 @@ P0 is a Java 25, backtest-only foundation. To build the six Maven modules and ru
 
 `verify` checks Java formatting with Spotless. Run `./mvnw spotless:apply` to apply Google Java Format. Error Prone runs during main and test compilation.
 
+Full verification requires a running Docker daemon for the pinned TimescaleDB Testcontainers tests. The targeted [offline synthetic replay](#offline-synthetic-replay) check needs no database container.
+
 `verify` also requires at least 80% overall Java line coverage. JaCoCo writes the [HTML report](trading-app/target/site/jacoco-aggregate/index.html) and XML report under `trading-app/target/site/jacoco-aggregate/`.
 
 ## Packaging and dependencies
