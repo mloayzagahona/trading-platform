@@ -1,31 +1,31 @@
 {
   "schemaVersion": "p6-evidence-bundle-manifest-v1",
   "bundlePath": "evidence-bundle.tar.gz",
-  "bundleSha256": "985a885971f27ce9e5feee06e0d1b9aa820802c5e1c91eab2031caaedacf6e5b",
-  "bundleSizeBytes": 5780166,
-  "sourceRevision": "65a07c9423526befbb85ff0ff05f0590c3bff3f7",
-  "executableSha256": "80b420157d780fdf115636f7734d3984712f94b7309db867a9bce1caef315a79",
-  "fileCount": 258,
+  "bundleSha256": "020cb690d4ae6695b14cc5f795d6efade3e850adcd5512a4546389634b16e2e6",
+  "bundleSizeBytes": 5919896,
+  "sourceRevision": "7ffbc74a1ce652e2445621a94977fb3e5b7ea124",
+  "executableSha256": "a9aefbb82d4666df9cd5e3c4d06ee7b28ba9b3adb86fa42480c0f6fd271903e7",
+  "fileCount": 227,
   "files": [
     {
       "path": "bom.json",
       "sizeBytes": 77082,
-      "sha256": "95084a7ade0a5f8b426ac473fb0cbf35e868fe1b452f80ec6c832ff9f0665e85"
+      "sha256": "e319661d8ca26a84ca54451f81a7b4cb8e31e81f3c5c626be66aafaa835e8a16"
     },
     {
       "path": "config-probes.log",
       "sizeBytes": 434,
-      "sha256": "df9e94ab5b14723c770d9f6516f31b37174b6045331a75ce7495f6ebebdb96f7"
+      "sha256": "c7d61a3b9c066052101099d1f675313413d4257153f143ac1eec6279e6113ed5"
     },
     {
       "path": "config-probes/configuration-probes.json",
-      "sizeBytes": 74866,
-      "sha256": "65bca5b2e6f6155caa1d414f5125a39c9156855cdd031c6e4049c2e62b9edec8"
+      "sizeBytes": 64325,
+      "sha256": "aaf5a6195f5896c5b7dff7163128c21583cf9ac0fa1607b09640218ca8faae76"
     },
     {
       "path": "config-probes/configuration-probes.json.sha256",
       "sizeBytes": 92,
-      "sha256": "65395eb869d66fc1765f13524adf10bbc10074f83f86a156b0d05412fe9bcf83"
+      "sha256": "38fc08c65d75b248b35f84f1471502c2fe0bfd4c269b413b18f9e7aa3e64c227"
     },
     {
       "path": "config-probes/trading.backtesting/inputs/bars.csv",
@@ -64,8 +64,8 @@
     },
     {
       "path": "config-probes/trading.backtesting/negative/stdout.log",
-      "sizeBytes": 1711,
-      "sha256": "b148538a781a6425c5c0765ccc7ab2ea9487033bc34bcac5c5edbaa7417e39dd"
+      "sizeBytes": 1709,
+      "sha256": "43b4510a045124e331db3efb95aa4e37a0a37a4024dd0fc7cd9bba2077cc44e9"
     },
     {
       "path": "config-probes/trading.backtesting/valid-results/run-0001/backtest-results.json",
@@ -153,59 +153,14 @@
       "sha256": "be4875526b82552e03e25f54d6c1fd6eebfe3c8a2d71a6de54d13f5de67f7491"
     },
     {
-      "path": "config-probes/trading.market-data/negative-results/run-0001/backtest-results.json",
-      "sizeBytes": 642,
-      "sha256": "c7548904755b1a1cdea6d709f6b76ce1b40a47a463233e2e8001d0eba101843a"
-    },
-    {
-      "path": "config-probes/trading.market-data/negative-results/run-0001/equity-curve.csv",
-      "sizeBytes": 66349,
-      "sha256": "5089bedaf61bbdd479ff2877e3b798bd29d913ec859147c83ad9747aa2fbb18c"
-    },
-    {
-      "path": "config-probes/trading.market-data/negative-results/run-0001/events.jsonl",
-      "sizeBytes": 160136,
-      "sha256": "beeecca954abae4d5c591af54b5df5b962ae30cab5cc70f0435bd8c846849491"
-    },
-    {
-      "path": "config-probes/trading.market-data/negative-results/run-0001/fills.csv",
-      "sizeBytes": 911,
-      "sha256": "7c0fd664b20eb311eb4c784497ad6291be8f0c705270206fef422f3a6a3c75f6"
-    },
-    {
-      "path": "config-probes/trading.market-data/negative-results/run-0001/orders.csv",
-      "sizeBytes": 2072,
-      "sha256": "f2629e3f894c33416e8b19ebb5af99bc4a8dddd3ccf62d048638a67f24d21cdf"
-    },
-    {
-      "path": "config-probes/trading.market-data/negative-results/run-0001/rejected-signals.csv",
-      "sizeBytes": 102,
-      "sha256": "5715e99886d9875746b3c479067388608c472c309d7cdeff92222f3b1d9d15ca"
-    },
-    {
-      "path": "config-probes/trading.market-data/negative-results/run-0001/run-manifest.json",
-      "sizeBytes": 2444,
-      "sha256": "6f4a732b1a9e60d3b4ba3727554987a014280a366dfdcef312cf7a58a890fff1"
-    },
-    {
-      "path": "config-probes/trading.market-data/negative-results/run-0001/signals.csv",
-      "sizeBytes": 741,
-      "sha256": "5845920fcc8f23e102f2ee4fb44fabd17af1b3ebc652c0045bb6575310e6a897"
-    },
-    {
-      "path": "config-probes/trading.market-data/negative-results/run-0001/trades.csv",
-      "sizeBytes": 677,
-      "sha256": "4a994b9e8877694d7fa0ba899ef503209793332ccb2a6e93e82c2476e33f6fe5"
-    },
-    {
       "path": "config-probes/trading.market-data/negative/stderr.log",
       "sizeBytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     {
       "path": "config-probes/trading.market-data/negative/stdout.log",
-      "sizeBytes": 43503,
-      "sha256": "65cfdc41370b10d3d32e0d3536428fc313391b216ae96eacf823af96161475cd"
+      "sizeBytes": 1590,
+      "sha256": "e6634954436c093078d05246aeb2c52d3157732f22bf4e32fac88f874a6c9782"
     },
     {
       "path": "config-probes/trading.market-data/valid-results/run-0001/backtest-results.json",
@@ -293,59 +248,14 @@
       "sha256": "be4875526b82552e03e25f54d6c1fd6eebfe3c8a2d71a6de54d13f5de67f7491"
     },
     {
-      "path": "config-probes/trading.strategies.jadecap/negative-results/run-0001/backtest-results.json",
-      "sizeBytes": 642,
-      "sha256": "c7548904755b1a1cdea6d709f6b76ce1b40a47a463233e2e8001d0eba101843a"
-    },
-    {
-      "path": "config-probes/trading.strategies.jadecap/negative-results/run-0001/equity-curve.csv",
-      "sizeBytes": 66349,
-      "sha256": "5089bedaf61bbdd479ff2877e3b798bd29d913ec859147c83ad9747aa2fbb18c"
-    },
-    {
-      "path": "config-probes/trading.strategies.jadecap/negative-results/run-0001/events.jsonl",
-      "sizeBytes": 160136,
-      "sha256": "beeecca954abae4d5c591af54b5df5b962ae30cab5cc70f0435bd8c846849491"
-    },
-    {
-      "path": "config-probes/trading.strategies.jadecap/negative-results/run-0001/fills.csv",
-      "sizeBytes": 911,
-      "sha256": "7c0fd664b20eb311eb4c784497ad6291be8f0c705270206fef422f3a6a3c75f6"
-    },
-    {
-      "path": "config-probes/trading.strategies.jadecap/negative-results/run-0001/orders.csv",
-      "sizeBytes": 2072,
-      "sha256": "f2629e3f894c33416e8b19ebb5af99bc4a8dddd3ccf62d048638a67f24d21cdf"
-    },
-    {
-      "path": "config-probes/trading.strategies.jadecap/negative-results/run-0001/rejected-signals.csv",
-      "sizeBytes": 102,
-      "sha256": "5715e99886d9875746b3c479067388608c472c309d7cdeff92222f3b1d9d15ca"
-    },
-    {
-      "path": "config-probes/trading.strategies.jadecap/negative-results/run-0001/run-manifest.json",
-      "sizeBytes": 2444,
-      "sha256": "6f4a732b1a9e60d3b4ba3727554987a014280a366dfdcef312cf7a58a890fff1"
-    },
-    {
-      "path": "config-probes/trading.strategies.jadecap/negative-results/run-0001/signals.csv",
-      "sizeBytes": 741,
-      "sha256": "5845920fcc8f23e102f2ee4fb44fabd17af1b3ebc652c0045bb6575310e6a897"
-    },
-    {
-      "path": "config-probes/trading.strategies.jadecap/negative-results/run-0001/trades.csv",
-      "sizeBytes": 677,
-      "sha256": "4a994b9e8877694d7fa0ba899ef503209793332ccb2a6e93e82c2476e33f6fe5"
-    },
-    {
       "path": "config-probes/trading.strategies.jadecap/negative/stderr.log",
       "sizeBytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     {
       "path": "config-probes/trading.strategies.jadecap/negative/stdout.log",
-      "sizeBytes": 43510,
-      "sha256": "9d7fe060a6e1a268cc5ffd0a1bf98fd6f48b91bbc8e1a95c9387dbd59182946d"
+      "sizeBytes": 1606,
+      "sha256": "e919c2d652a25280d6ed1c0f45ed2dcb53bf4d95683d48214b64876779e61e87"
     },
     {
       "path": "config-probes/trading.strategies.jadecap/valid-results/run-0001/backtest-results.json",
@@ -433,59 +343,14 @@
       "sha256": "be4875526b82552e03e25f54d6c1fd6eebfe3c8a2d71a6de54d13f5de67f7491"
     },
     {
-      "path": "config-probes/trading.strategies/negative-results/run-0001/backtest-results.json",
-      "sizeBytes": 642,
-      "sha256": "c7548904755b1a1cdea6d709f6b76ce1b40a47a463233e2e8001d0eba101843a"
-    },
-    {
-      "path": "config-probes/trading.strategies/negative-results/run-0001/equity-curve.csv",
-      "sizeBytes": 66349,
-      "sha256": "5089bedaf61bbdd479ff2877e3b798bd29d913ec859147c83ad9747aa2fbb18c"
-    },
-    {
-      "path": "config-probes/trading.strategies/negative-results/run-0001/events.jsonl",
-      "sizeBytes": 160136,
-      "sha256": "beeecca954abae4d5c591af54b5df5b962ae30cab5cc70f0435bd8c846849491"
-    },
-    {
-      "path": "config-probes/trading.strategies/negative-results/run-0001/fills.csv",
-      "sizeBytes": 911,
-      "sha256": "7c0fd664b20eb311eb4c784497ad6291be8f0c705270206fef422f3a6a3c75f6"
-    },
-    {
-      "path": "config-probes/trading.strategies/negative-results/run-0001/orders.csv",
-      "sizeBytes": 2072,
-      "sha256": "f2629e3f894c33416e8b19ebb5af99bc4a8dddd3ccf62d048638a67f24d21cdf"
-    },
-    {
-      "path": "config-probes/trading.strategies/negative-results/run-0001/rejected-signals.csv",
-      "sizeBytes": 102,
-      "sha256": "5715e99886d9875746b3c479067388608c472c309d7cdeff92222f3b1d9d15ca"
-    },
-    {
-      "path": "config-probes/trading.strategies/negative-results/run-0001/run-manifest.json",
-      "sizeBytes": 2444,
-      "sha256": "6f4a732b1a9e60d3b4ba3727554987a014280a366dfdcef312cf7a58a890fff1"
-    },
-    {
-      "path": "config-probes/trading.strategies/negative-results/run-0001/signals.csv",
-      "sizeBytes": 741,
-      "sha256": "5845920fcc8f23e102f2ee4fb44fabd17af1b3ebc652c0045bb6575310e6a897"
-    },
-    {
-      "path": "config-probes/trading.strategies/negative-results/run-0001/trades.csv",
-      "sizeBytes": 677,
-      "sha256": "4a994b9e8877694d7fa0ba899ef503209793332ccb2a6e93e82c2476e33f6fe5"
-    },
-    {
       "path": "config-probes/trading.strategies/negative/stderr.log",
       "sizeBytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     {
       "path": "config-probes/trading.strategies/negative/stdout.log",
-      "sizeBytes": 43502,
-      "sha256": "6f5fc9e83b88a0bc58914c329556e58a39b9b093c330b323c1c32f359cc6ed34"
+      "sizeBytes": 1597,
+      "sha256": "381de12a81004604a2dd3f7d13da41760a5271ff0d72b127063e0f7ee5f4b05b"
     },
     {
       "path": "config-probes/trading.strategies/valid-results/run-0001/backtest-results.json",
@@ -573,59 +438,14 @@
       "sha256": "be4875526b82552e03e25f54d6c1fd6eebfe3c8a2d71a6de54d13f5de67f7491"
     },
     {
-      "path": "config-probes/trading/negative-results/run-0001/backtest-results.json",
-      "sizeBytes": 642,
-      "sha256": "c7548904755b1a1cdea6d709f6b76ce1b40a47a463233e2e8001d0eba101843a"
-    },
-    {
-      "path": "config-probes/trading/negative-results/run-0001/equity-curve.csv",
-      "sizeBytes": 66349,
-      "sha256": "5089bedaf61bbdd479ff2877e3b798bd29d913ec859147c83ad9747aa2fbb18c"
-    },
-    {
-      "path": "config-probes/trading/negative-results/run-0001/events.jsonl",
-      "sizeBytes": 160136,
-      "sha256": "beeecca954abae4d5c591af54b5df5b962ae30cab5cc70f0435bd8c846849491"
-    },
-    {
-      "path": "config-probes/trading/negative-results/run-0001/fills.csv",
-      "sizeBytes": 911,
-      "sha256": "7c0fd664b20eb311eb4c784497ad6291be8f0c705270206fef422f3a6a3c75f6"
-    },
-    {
-      "path": "config-probes/trading/negative-results/run-0001/orders.csv",
-      "sizeBytes": 2072,
-      "sha256": "f2629e3f894c33416e8b19ebb5af99bc4a8dddd3ccf62d048638a67f24d21cdf"
-    },
-    {
-      "path": "config-probes/trading/negative-results/run-0001/rejected-signals.csv",
-      "sizeBytes": 102,
-      "sha256": "5715e99886d9875746b3c479067388608c472c309d7cdeff92222f3b1d9d15ca"
-    },
-    {
-      "path": "config-probes/trading/negative-results/run-0001/run-manifest.json",
-      "sizeBytes": 2444,
-      "sha256": "6f4a732b1a9e60d3b4ba3727554987a014280a366dfdcef312cf7a58a890fff1"
-    },
-    {
-      "path": "config-probes/trading/negative-results/run-0001/signals.csv",
-      "sizeBytes": 741,
-      "sha256": "5845920fcc8f23e102f2ee4fb44fabd17af1b3ebc652c0045bb6575310e6a897"
-    },
-    {
-      "path": "config-probes/trading/negative-results/run-0001/trades.csv",
-      "sizeBytes": 677,
-      "sha256": "4a994b9e8877694d7fa0ba899ef503209793332ccb2a6e93e82c2476e33f6fe5"
-    },
-    {
       "path": "config-probes/trading/negative/stderr.log",
       "sizeBytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     {
       "path": "config-probes/trading/negative/stdout.log",
-      "sizeBytes": 43491,
-      "sha256": "4f16c25a2b39b19c87803ea13adc25f0b57b8157f005b5c11a5562649dbc4ec4"
+      "sizeBytes": 1581,
+      "sha256": "d36d9ee119018e248ed588aa9f8548e865f7e9d3a00709f3fa19ee373750fbc0"
     },
     {
       "path": "config-probes/trading/valid-results/run-0001/backtest-results.json",
@@ -683,34 +503,59 @@
       "sha256": "1a2d4e16b578a01717e0965d6edbbc58284e1e7f6c69396c144642121e89949d"
     },
     {
+      "path": "coverage-exceptions.json",
+      "sizeBytes": 1840,
+      "sha256": "dab4c441652767a2619e9a58fe9ee18b7dfd3902238052986d4cb32a8e38fd68"
+    },
+    {
+      "path": "coverage-no-exceptions.log",
+      "sizeBytes": 251,
+      "sha256": "8e144337cfb3a1d48d5710126f2ce28944179f5a0c2cf8ca41c8173b7a87011e"
+    },
+    {
       "path": "coverage.json",
-      "sizeBytes": 1221,
-      "sha256": "90655615a68f0fe78013dc703639f9a23e601e79e18d5450547a1557765ac877"
+      "sizeBytes": 3008,
+      "sha256": "c5637538a661432be69a3879743fe01ddd8f7c8adc5650fd808fb6318083e9ad"
+    },
+    {
+      "path": "coverage.log",
+      "sizeBytes": 252,
+      "sha256": "c6f74165606a3d66525d8a4a6241b6049d6315bf54951264947c21c9917732d1"
     },
     {
       "path": "jacoco-full.xml",
-      "sizeBytes": 615533,
-      "sha256": "d1b5536abe3eafe22af9e0a4afab7a37ca01cb2e3a2a3077c59cf008cec3828d"
+      "sizeBytes": 619316,
+      "sha256": "78a331204bd051605dbf6892d3f35c06fd00c5fbc5dfd0856802b98c10ae2822"
     },
     {
       "path": "offline-sensitivity.log",
-      "sizeBytes": 5642171,
-      "sha256": "212c8f128ce65aa58e4df23d2429757a20310be1ac4322b5481e9dec27f6d9a6"
+      "sizeBytes": 5642172,
+      "sha256": "4926a9dd14c53ba694b88acde6bf316c890c576a00a22337862e71fc4b57896e"
     },
     {
       "path": "offline-smoke.log",
-      "sizeBytes": 15574488,
-      "sha256": "1d2b11b7e20bcfe7cdab8dbc29fc68207ee208fd5fb1c326fbe5f520e8921404"
+      "sizeBytes": 15574486,
+      "sha256": "6232d86fcf71e72b908e8196796eed4d40d6126b35079f5c9ce20281a4c0a5f8"
     },
     {
       "path": "prepare.log",
       "sizeBytes": 425,
-      "sha256": "95a88f320d7024fc6c657fa0144d2959c088bc35e67c0a0bc7db96a3183075e3"
+      "sha256": "a70b1cc2af6cced79764a67b21aefda4bb743df92448668bf510f4bc8fb0022c"
     },
     {
       "path": "prepared/descriptor-inventory.json",
       "sizeBytes": 1026,
       "sha256": "2fec69e6153fe780e20982b44d075c047f3f1e7dcccd755f9e17910bd7bf7088"
+    },
+    {
+      "path": "prepared/export.stderr.log",
+      "sizeBytes": 479,
+      "sha256": "0b86b0e2224f8e9217bcd558f71847b2f5dcd11f62a389fbb4330cf51ebcc558"
+    },
+    {
+      "path": "prepared/export.stdout.log",
+      "sizeBytes": 1936099,
+      "sha256": "9affadc536b957f075dd9bba7537caf8445b3cbcb9d0eccb406bcad7e56c4952"
     },
     {
       "path": "prepared/fixtures/jadecap-bullish/bars.csv",
@@ -734,13 +579,13 @@
     },
     {
       "path": "prepared/preparation.json",
-      "sizeBytes": 2561,
-      "sha256": "428490f376febc90c6a0a952e47ae7e122c3a1dbfc7a54d3adcf73a2f78077b9"
+      "sizeBytes": 3522,
+      "sha256": "d4fed9b25982a0c249a9b2ce04218fa7655756973752736c8f1711d8c0b51d15"
     },
     {
       "path": "replay.log",
       "sizeBytes": 512,
-      "sha256": "15242e52a0a9197c851b4dbe4d30eeeefd9d128711270945fb40996ce7c384c1"
+      "sha256": "36f0f3d7ba359767892e12590b692903f514fe692973dfce80c497e4b8d3f4a1"
     },
     {
       "path": "replay/combined-same-direction/pair-a/inputs/bars.csv",
@@ -759,8 +604,8 @@
     },
     {
       "path": "replay/combined-same-direction/pair-a/invocation.json",
-      "sizeBytes": 4568,
-      "sha256": "c83999c824a1b7bb98ad884e4bbb429d9caa7b55ff2e9a2dde2fef629354d894"
+      "sizeBytes": 4516,
+      "sha256": "5b4a2f4faedbda23b604252bf02fc3dbfdb9a58579ed7dc45e5323c293752781"
     },
     {
       "path": "replay/combined-same-direction/pair-a/results/run-0001/backtest-results.json",
@@ -819,8 +664,8 @@
     },
     {
       "path": "replay/combined-same-direction/pair-b/invocation.json",
-      "sizeBytes": 4628,
-      "sha256": "1066d0941f1a4dd58202c49a955e27bfc2edd5e2ce00f6e76b1003dbffc7d29b"
+      "sizeBytes": 4576,
+      "sha256": "441e5c03cd12becb2c0d64fbcb0b1e1536c4ea3080b308e7e3aa7af4eaee8114"
     },
     {
       "path": "replay/combined-same-direction/pair-b/relocated/inputs/bars.csv",
@@ -894,13 +739,13 @@
     },
     {
       "path": "replay/evidence.json",
-      "sizeBytes": 78396,
-      "sha256": "f6bfca0175e93457857f772b330af33186faba6cb4b25cd8c06173a06dcf23db"
+      "sizeBytes": 79048,
+      "sha256": "52088bbeaa68edfbbfca8f8f701ce26394e2c0933ad18ee29430abb80d2eeff5"
     },
     {
       "path": "replay/evidence.json.sha256",
       "sizeBytes": 80,
-      "sha256": "ff8fbc7a152f62b3f3e351dd8e3bc326514384602561672d83ed0bb4b2295759"
+      "sha256": "51e8dd53382cd83752d8564605efa4d9b49cb2f3e1a04d8aa5bdf27fd8a8ccfa"
     },
     {
       "path": "replay/jadecap-bullish/pair-a/inputs/bars.csv",
@@ -919,8 +764,8 @@
     },
     {
       "path": "replay/jadecap-bullish/pair-a/invocation.json",
-      "sizeBytes": 4444,
-      "sha256": "f120532c14d309facd95c4af87cf2a001748df6f51dd7c6e9cc4140f1f156771"
+      "sizeBytes": 4392,
+      "sha256": "2afb3b76ea4537ef0ff44b8ff86cbffcb4b90d14f5ee631a37f9934ad20523d1"
     },
     {
       "path": "replay/jadecap-bullish/pair-a/results/run-0001/backtest-results.json",
@@ -979,8 +824,8 @@
     },
     {
       "path": "replay/jadecap-bullish/pair-b/invocation.json",
-      "sizeBytes": 4504,
-      "sha256": "1d5cedaedda25d7d281d65dbccd380c911e0b0c0bbc21278f612217c5fe66202"
+      "sizeBytes": 4452,
+      "sha256": "1e9866788d577266c1ac95786b6df3e8319fa0b21f25c36ce45ce70c18b0405d"
     },
     {
       "path": "replay/jadecap-bullish/pair-b/relocated/inputs/bars.csv",
@@ -1069,8 +914,8 @@
     },
     {
       "path": "replay/ttfm-only/pair-a/invocation.json",
-      "sizeBytes": 4414,
-      "sha256": "1d159b53d9b9a6f1b2553e10bdae5dd507477d5154d185209db4e0b93bf25268"
+      "sizeBytes": 4362,
+      "sha256": "dff6be41ac6a67255a3bf5f265f1632f21f3d437a54d513b2e3a5bba346240e3"
     },
     {
       "path": "replay/ttfm-only/pair-a/results/run-0001/backtest-results.json",
@@ -1129,8 +974,8 @@
     },
     {
       "path": "replay/ttfm-only/pair-b/invocation.json",
-      "sizeBytes": 4474,
-      "sha256": "90f90e770fbb186506ab5afda96612e32ca4189cd6a232bc6ea05e703f815511"
+      "sizeBytes": 4422,
+      "sha256": "98d609d53f54170b07e9bcbb986977e2997629409f145de42d533872b986ea54"
     },
     {
       "path": "replay/ttfm-only/pair-b/relocated/inputs/bars.csv",
@@ -1205,7 +1050,7 @@
     {
       "path": "rss.log",
       "sizeBytes": 242,
-      "sha256": "c9f8a8b127976bd8c522e58d57297205d2f9362b3d5a4edad10cbee1278c5e89"
+      "sha256": "c358bd4f23aa5bf92b7813f4ece7b485582b614b7e71dfdaafe19adc31c9ba0a"
     },
     {
       "path": "rss/inputs/bars.csv",
@@ -1269,13 +1114,13 @@
     },
     {
       "path": "rss/rss-measurement.json",
-      "sizeBytes": 8377,
-      "sha256": "ac369e7c52049d3332eb5d3c3d993b89a3c6bcf5399263b7ccf0e6abc0cbece7"
+      "sizeBytes": 8452,
+      "sha256": "587f70f21f53e85268228c62f30d9eefc0e95d2f0081dbe7439fce9f43717fde"
     },
     {
       "path": "rss/rss-measurement.json.sha256",
       "sizeBytes": 87,
-      "sha256": "c3641497300b6c462705deaa878cf0c27deca3884d5b3759446d783c4c41b6fb"
+      "sha256": "9c0bc52f18c70a0b324199fdf91f41583bf998d0851960662743540b70d9b058"
     },
     {
       "path": "rss/stderr.log",
@@ -1289,13 +1134,13 @@
     },
     {
       "path": "rss/time.txt",
-      "sizeBytes": 2286,
-      "sha256": "386754b051506b8a68bddf973545e1006591065af566fee4cb0144b659bb0963"
+      "sizeBytes": 2285,
+      "sha256": "f555dfac3fbaed6b4f5493be1f558ae9d10df3e19200446f7c980005f95b51ea"
     },
     {
       "path": "verify.log",
-      "sizeBytes": 38518650,
-      "sha256": "aac6760d7779b613de3f94de0e645c8408f028e0ceaeb803c3c4f350354d3f83"
+      "sizeBytes": 40444773,
+      "sha256": "86544db01830fd4f3d6d3c13676f1be3296780395a9406f8dbf69e13b693b9a8"
     }
   ]
 }

@@ -1,0 +1,33 @@
+{
+  "schemaVersion": "p6-coverage-exceptions-v1",
+  "revision": "7ffbc74a1ce652e2445621a94977fb3e5b7ea124",
+  "approvedBy": "Manuel Loayza",
+  "exceptions": {
+    "com/melg/trading/backtesting/ExecutionSimulator": {
+      "reference": "P6-R08 escalation recorded in openspec/changes/archive/2026-12-18-p6-evaluation-reproducibility-architecture-review/architecture-review.md (coverage exception requests); maintainer approval 2026-12-18 recorded in implementation-evidence.md P6-R08 disposition",
+      "untestedBehaviors": [
+        "Short-side stop/gap branches",
+        "Exit-order availability and protective-cancellation edge branches",
+        "Entry expiry/availability edge branches",
+        "Target-rejection/validation/error guard branches"
+      ]
+    },
+    "com/melg/trading/backtesting/TradingLedger": {
+      "reference": "P6-R08 escalation recorded in openspec/changes/archive/2026-12-18-p6-evaluation-reproducibility-architecture-review/architecture-review.md (coverage exception requests); maintainer approval 2026-12-18 recorded in implementation-evidence.md P6-R08 disposition",
+      "untestedBehaviors": [
+        "Exposure/position null/different-contract combinations",
+        "Ledger fill/trade guard branches"
+      ]
+    },
+    "com/melg/trading/backtesting/BacktestRun": {
+      "reference": "P6-R08 escalation recorded in openspec/changes/archive/2026-12-18-p6-evaluation-reproducibility-architecture-review/architecture-review.md (coverage exception requests); maintainer approval 2026-12-18 recorded in implementation-evidence.md P6-R08 disposition",
+      "untestedBehaviors": [
+        "Snapshot-single-minute guard",
+        "Runtime failure/partial-publication guards",
+        "Future protective request",
+        "Unknown arbitration intent",
+        "Duplicate-feedback branches"
+      ]
+    }
+  }
+}
