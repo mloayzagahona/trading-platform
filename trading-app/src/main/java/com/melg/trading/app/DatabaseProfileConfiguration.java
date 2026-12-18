@@ -12,7 +12,6 @@ import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.env.Environment;
 
 /** Composes the database readiness-only entry point when explicitly selected. */
 @Configuration(proxyBeanMethods = false)
@@ -46,9 +45,9 @@ class DatabaseProfileConfiguration {
   }
 
   @Bean
-  DatabaseReadiness databaseReadiness(
-      DatabaseProfileProperties properties, Environment environment) {
-    String password = environment.getProperty("MARKET_DATA_DB_PASSWORD");
+  DatabaseReadiness databaseReadiness(DatabaseProfileProperties properties) {
+    // Treat the external value as a literal credential, without property interpolation.
+    String password = System.getenv("MARKET_DATA_DB_PASSWORD");
     if (password == null || password.isBlank()) {
       throw failure("DB_ROLE", "supply the selected role's password externally");
     }

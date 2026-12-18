@@ -97,20 +97,33 @@ class DatabaseProfileStartupTest {
 
   @Test
   void selectedDbProfileUnreachableFailsWithoutFallback() throws Exception {
+    unavailableEndpointRejectsWithoutEcho("secret-sentinel");
+  }
+
+  @Test
+  void placeholderShapedPasswordNeverReachesStartupOutput() throws Exception {
+    unavailableEndpointRejectsWithoutEcho("secret-sentinel-${unresolved.synthetic.d1.password}");
+  }
+
+  private void unavailableEndpointRejectsWithoutEcho(String password) throws Exception {
     int port;
     try (var listener = new ServerSocket(0)) {
       port = listener.getLocalPort();
     }
-    CliProcess cli = startDatabase("127.0.0.1", port);
+    CliProcess cli = startDatabase("127.0.0.1", port, password);
+    assertFalse(cli.output().contains("secret-sentinel"), "startup exposed credential content");
     assertRejected(cli, "DB_UNREACHABLE");
-    assertFalse(cli.output().contains("secret-sentinel"), cli.output());
     assertFalse(cli.output().contains("jdbc:postgresql"), cli.output());
   }
 
   private CliProcess startDatabase(String host, int port) throws Exception {
+    return startDatabase(host, port, "secret-sentinel");
+  }
+
+  private CliProcess startDatabase(String host, int port, String password) throws Exception {
     return CliProcess.run(
         logs,
-        Map.of("MARKET_DATA_DB_PASSWORD", "secret-sentinel"),
+        Map.of("MARKET_DATA_DB_PASSWORD", password),
         FIXTURE,
         PROFILE,
         "--trading.database.host=" + host,

@@ -6,7 +6,9 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.CoreMigrationType;
 import org.flywaydb.core.api.FlywayException;
+import org.flywaydb.core.api.MigrationState;
 import org.flywaydb.core.api.MigrationVersion;
 import org.flywaydb.core.api.logging.Log;
 import org.flywaydb.core.api.logging.LogCreator;
@@ -29,6 +31,9 @@ final class DatabaseReadiness {
              AND has_schema_privilege('market_data', 'USAGE')
              AND NOT has_schema_privilege('market_data', 'CREATE')
              AND NOT pg_has_role(nspowner, 'MEMBER')
+             AND NOT EXISTS (SELECT 1 FROM pg_class
+                             WHERE relnamespace = pg_namespace.oid
+                               AND pg_has_role(relowner, 'MEMBER'))
       FROM pg_roles
       CROSS JOIN pg_namespace
       WHERE rolname = current_user AND nspname = 'market_data'
@@ -116,6 +121,9 @@ final class DatabaseReadiness {
       var current = flyway.info().current();
       if (current != null
           && MigrationVersion.fromVersion("001").equals(current.getVersion())
+          && current.getType() == CoreMigrationType.SQL
+          && current.getState() == MigrationState.SUCCESS
+          && current.getChecksum() != null
           && flyway.validateWithResult().validationSuccessful) {
         return;
       }

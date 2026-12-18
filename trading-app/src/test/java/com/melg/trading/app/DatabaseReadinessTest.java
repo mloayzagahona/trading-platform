@@ -10,12 +10,14 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.Map;
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.configuration.FluentConfiguration;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
@@ -46,12 +48,14 @@ class DatabaseReadinessTest {
         CREATE SCHEMA market_data AUTHORIZATION market_data_migrator;
         GRANT USAGE ON SCHEMA market_data TO market_data_writer, market_data_reader;
         """);
-    Flyway.configure()
+    migration().load().migrate();
+  }
+
+  private static FluentConfiguration migration() {
+    return Flyway.configure()
         .dataSource(DATABASE_SERVICE.getJdbcUrl(), "market_data_migrator", PASSWORD)
         .defaultSchema("market_data")
-        .locations("classpath:db/marketdata")
-        .load()
-        .migrate();
+        .locations("classpath:db/marketdata");
   }
 
   @AfterAll
@@ -135,6 +139,50 @@ class DatabaseReadinessTest {
     assertRejected(
         start(READER, DATABASE, DATABASE_SERVICE.getMappedPort(5432), "America/New_York"),
         "DB_TIMEZONE");
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void protectedRelationOwnershipFailsEvenWithOrdinaryGrantsRevoked(boolean inherited)
+      throws Exception {
+    String owner = inherited ? "protected_relation_owner" : READER;
+    if (inherited) {
+      execute(
+          "CREATE ROLE protected_relation_owner NOLOGIN; GRANT protected_relation_owner TO market_data_reader");
+    }
+    execute("ALTER TABLE market_data.dataset_current OWNER TO " + owner);
+    execute("REVOKE ALL ON market_data.dataset_current FROM " + owner);
+    try {
+      assertRejected(start(READER, DATABASE), "DB_ROLE");
+    } finally {
+      execute("ALTER TABLE market_data.dataset_current OWNER TO market_data_migrator");
+      if (inherited) {
+        execute(
+            "REVOKE protected_relation_owner FROM market_data_reader; DROP ROLE protected_relation_owner");
+      }
+    }
+  }
+
+  @Test
+  void baselineMarkerCannotSubstituteForExecutedSqlMigration() throws Exception {
+    execute(
+        """
+        CREATE SCHEMA test_history_backup;
+        ALTER TABLE market_data.flyway_schema_history SET SCHEMA test_history_backup;
+        """);
+    try {
+      var migrated = migration().baselineVersion("001").load();
+      migrated.baseline();
+      execute("GRANT SELECT ON market_data.flyway_schema_history TO market_data_reader");
+      assertRejected(start(READER, DATABASE), "DB_SCHEMA");
+    } finally {
+      execute(
+          """
+          DROP TABLE IF EXISTS market_data.flyway_schema_history;
+          ALTER TABLE test_history_backup.flyway_schema_history SET SCHEMA market_data;
+          DROP SCHEMA test_history_backup;
+          """);
+    }
   }
 
   private CliProcess start(String role, String database) throws Exception {
