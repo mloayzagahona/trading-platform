@@ -8,8 +8,10 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaConstructorCall;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 
 class ArchitectureTest {
@@ -20,6 +22,20 @@ class ArchitectureTest {
       new ClassFileImporter()
           .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
           .importPackages("com.melg.trading");
+
+  @Test
+  void dataSourceConstructionStaysBehindTheProfileFactory() {
+    var bypasses =
+        PRODUCTION.stream()
+            .flatMap(type -> type.getConstructorCallsFromSelf().stream())
+            .filter(call -> call.getTargetOwner().isAssignableTo(DataSource.class))
+            .filter(call ->
+                !call.getOriginOwner().isEquivalentTo(DatabaseProfileConfiguration.class)
+                    || !call.getOrigin().getName().equals("createDataSource"))
+            .map(JavaConstructorCall::getDescription)
+            .toList();
+    assertTrue(bypasses.isEmpty(), () -> "Data source factory bypasses: " + bypasses);
+  }
 
   @Test
   void coreUsesOnlyJdkAndCoreTypes() {
