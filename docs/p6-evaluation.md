@@ -150,7 +150,7 @@ The probe report covers `trading`, `trading.market-data`, `trading.backtesting`,
 
 ## Final evidence record
 
-The final clean evaluation revision is `65a07c9423526befbb85ff0ff05f0590c3bff3f7`; the freshly built executable SHA-256 is `80b420157d780fdf115636f7734d3984712f94b7309db867a9bce1caef315a79`. The compact record is [`implementation-evidence.md`](../openspec/changes/p6-evaluation-reproducibility-architecture-review/implementation-evidence.md) and the detailed findings are in [`architecture-review.md`](../openspec/changes/p6-evaluation-reproducibility-architecture-review/architecture-review.md). The retained full bundle is keyed by that revision and executable digest at:
+The final clean evaluation revision is `65a07c9423526befbb85ff0ff05f0590c3bff3f7`; the freshly built executable SHA-256 is `80b420157d780fdf115636f7734d3984712f94b7309db867a9bce1caef315a79`. The compact record is [`implementation-evidence.md`](../openspec/changes/archive/2026-12-18-p6-evaluation-reproducibility-architecture-review/implementation-evidence.md) and the detailed findings are in [`architecture-review.md`](../openspec/changes/archive/2026-12-18-p6-evaluation-reproducibility-architecture-review/architecture-review.md). The retained full bundle is keyed by that revision and executable digest at:
 
 ```text
 ~/.local/share/melg-trading-platform/p6-evidence/65a07c9423526befbb85ff0ff05f0590c3bff3f7/80b420157d780fdf115636f7734d3984712f94b7309db867a9bce1caef315a79/

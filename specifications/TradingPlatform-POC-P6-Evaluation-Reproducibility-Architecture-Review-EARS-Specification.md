@@ -1,6 +1,6 @@
 # MELG Trading Platform — P6 Evaluation, Reproducibility, and Architecture Review EARS Specification
 
-**Status:** Approved; implemented and evaluated by the [P6 OpenSpec change](../openspec/changes/p6-evaluation-reproducibility-architecture-review/implementation-evidence.md) (NO-GO recommendation pending separate maintainer exit decision).
+**Status:** Approved; implemented and evaluated by the [P6 OpenSpec change](../openspec/changes/archive/2026-12-18-p6-evaluation-reproducibility-architecture-review/implementation-evidence.md) (NO-GO recommendation pending separate maintainer exit decision).
 
 **Parent:** [Trading Platform POC Specification v0.1, §§10–12](TradingPlatform-POC-Specification-v0.1.md#10-formal-requirements-validation-and-milestones)
 
@@ -84,4 +84,4 @@ These rows specify what the P6 report must verify; they are not recorded P6 resu
 
 Commit a compact P6 evidence record with the verdict matrix, reproduction commands and exact arguments, digests, sensitivity and accounting results, coverage, peak RSS, architecture findings, known limits, and exit recommendation. Keep the full generated reports and verification outputs as referenced build artifacts keyed by source revision and executable digest. Link to tests, fixtures, source comparisons, and artifact locations so another maintainer can retrieve or reproduce the evidence.
 
-The maintainer approved this standalone specification before implementation by the OpenSpec change `p6-evaluation-reproducibility-architecture-review`. The evaluated revision, evidence bundle, NO-GO recommendation, and the separate maintainer exit decision (still pending) are recorded in the change [implementation evidence](../openspec/changes/p6-evaluation-reproducibility-architecture-review/implementation-evidence.md).
+The maintainer approved this standalone specification before implementation by the OpenSpec change `p6-evaluation-reproducibility-architecture-review`. The evaluated revision, evidence bundle, NO-GO recommendation, and the separate maintainer exit decision (still pending) are recorded in the change [implementation evidence](../openspec/changes/archive/2026-12-18-p6-evaluation-reproducibility-architecture-review/implementation-evidence.md).

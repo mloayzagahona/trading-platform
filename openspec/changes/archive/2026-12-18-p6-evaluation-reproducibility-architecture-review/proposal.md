@@ -4,7 +4,7 @@
 
 P0–P5 provide the synthetic backtesting implementation, but their archived evidence does not establish a current, reproducible POC exit decision. P6 consolidates affirmative acceptance evidence, independent packaged replay, accounting sensitivity, and architecture findings against one evaluated revision.
 
-Authority: [P6 standalone EARS specification](../../../specifications/TradingPlatform-POC-P6-Evaluation-Reproducibility-Architecture-Review-EARS-Specification.md).
+Authority: [P6 standalone EARS specification](../../../../specifications/TradingPlatform-POC-P6-Evaluation-Reproducibility-Architecture-Review-EARS-Specification.md).
 
 ## What Changes
 
