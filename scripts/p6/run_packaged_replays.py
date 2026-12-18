@@ -140,7 +140,10 @@ def verify_digest_file(directory: Path) -> dict[str, str]:
     for line in digest_file.read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
-        expected, name = line.split(None, 1)
+        parts = line.split(None, 1)
+        if len(parts) != 2:
+            raise PackagedReplayError(f"malformed fixture digest line: {line}")
+        expected, name = parts
         name = name.strip()
         target = directory / name
         if not target.is_file():
@@ -191,9 +194,14 @@ def run_command(
     timeout: int = 600,
     env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        command, cwd=cwd, text=True, capture_output=True, timeout=timeout, env=env
-    )
+    try:
+        return subprocess.run(
+            command, cwd=cwd, text=True, capture_output=True, timeout=timeout, env=env
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise PackagedReplayError(
+            f"command failed to execute: {command[0]}: {error}"
+        ) from error
 
 
 def command_output(result: subprocess.CompletedProcess[str]) -> str:
@@ -408,7 +416,7 @@ def validate_isolation(isolator: str) -> list[str]:
     prefix = [isolator, "--user", "--map-current-user", "--net", "--"]
     try:
         result = run_command([*prefix, "true"], Path.cwd(), timeout=30)
-    except (OSError, subprocess.TimeoutExpired) as error:
+    except (OSError, subprocess.TimeoutExpired, PackagedReplayError) as error:
         raise IsolationError(
             f"network isolation unavailable via {isolator}: {error}; refusing online replay"
         ) from error

@@ -1,0 +1,1301 @@
+{
+  "schemaVersion": "p6-evidence-bundle-manifest-v1",
+  "bundlePath": "evidence-bundle.tar.gz",
+  "bundleSha256": "985a885971f27ce9e5feee06e0d1b9aa820802c5e1c91eab2031caaedacf6e5b",
+  "bundleSizeBytes": 5780166,
+  "sourceRevision": "65a07c9423526befbb85ff0ff05f0590c3bff3f7",
+  "executableSha256": "80b420157d780fdf115636f7734d3984712f94b7309db867a9bce1caef315a79",
+  "fileCount": 258,
+  "files": [
+    {
+      "path": "bom.json",
+      "sizeBytes": 77082,
+      "sha256": "95084a7ade0a5f8b426ac473fb0cbf35e868fe1b452f80ec6c832ff9f0665e85"
+    },
+    {
+      "path": "config-probes.log",
+      "sizeBytes": 434,
+      "sha256": "df9e94ab5b14723c770d9f6516f31b37174b6045331a75ce7495f6ebebdb96f7"
+    },
+    {
+      "path": "config-probes/configuration-probes.json",
+      "sizeBytes": 74866,
+      "sha256": "65bca5b2e6f6155caa1d414f5125a39c9156855cdd031c6e4049c2e62b9edec8"
+    },
+    {
+      "path": "config-probes/configuration-probes.json.sha256",
+      "sizeBytes": 92,
+      "sha256": "65395eb869d66fc1765f13524adf10bbc10074f83f86a156b0d05412fe9bcf83"
+    },
+    {
+      "path": "config-probes/trading.backtesting/inputs/bars.csv",
+      "sizeBytes": 30774,
+      "sha256": "0c1cdba4db2f9353399c35c5085b4c5ac82d97c4099d82628ffe3fd762733544"
+    },
+    {
+      "path": "config-probes/trading.backtesting/inputs/calendar.yaml",
+      "sizeBytes": 211,
+      "sha256": "9fc50e27c328182168f570a5692368c19c80bb494d1e9e0e7b9bb2c26ebeb56c"
+    },
+    {
+      "path": "config-probes/trading.backtesting/inputs/instruments.yaml",
+      "sizeBytes": 149,
+      "sha256": "be4875526b82552e03e25f54d6c1fd6eebfe3c8a2d71a6de54d13f5de67f7491"
+    },
+    {
+      "path": "config-probes/trading.backtesting/negative-inputs/bars.csv",
+      "sizeBytes": 30774,
+      "sha256": "0c1cdba4db2f9353399c35c5085b4c5ac82d97c4099d82628ffe3fd762733544"
+    },
+    {
+      "path": "config-probes/trading.backtesting/negative-inputs/calendar.yaml",
+      "sizeBytes": 211,
+      "sha256": "9fc50e27c328182168f570a5692368c19c80bb494d1e9e0e7b9bb2c26ebeb56c"
+    },
+    {
+      "path": "config-probes/trading.backtesting/negative-inputs/instruments.yaml",
+      "sizeBytes": 149,
+      "sha256": "be4875526b82552e03e25f54d6c1fd6eebfe3c8a2d71a6de54d13f5de67f7491"
+    },
+    {
+      "path": "config-probes/trading.backtesting/negative/stderr.log",
+      "sizeBytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "config-probes/trading.backtesting/negative/stdout.log",
+      "sizeBytes": 1711,
+      "sha256": "b148538a781a6425c5c0765ccc7ab2ea9487033bc34bcac5c5edbaa7417e39dd"
+    },
+    {
+      "path": "config-probes/trading.backtesting/valid-results/run-0001/backtest-results.json",
+      "sizeBytes": 642,
+      "sha256": "c7548904755b1a1cdea6d709f6b76ce1b40a47a463233e2e8001d0eba101843a"
+    },
+    {
+      "path": "config-probes/trading.backtesting/valid-results/run-0001/equity-curve.csv",
+      "sizeBytes": 66349,
+      "sha256": "5089bedaf61bbdd479ff2877e3b798bd29d913ec859147c83ad9747aa2fbb18c"
+    },
+    {
+      "path": "config-probes/trading.backtesting/valid-results/run-0001/events.jsonl",
+      "sizeBytes": 160136,
+      "sha256": "beeecca954abae4d5c591af54b5df5b962ae30cab5cc70f0435bd8c846849491"
+    },
+    {
+      "path": "config-probes/trading.backtesting/valid-results/run-0001/fills.csv",
+      "sizeBytes": 911,
+      "sha256": "7c0fd664b20eb311eb4c784497ad6291be8f0c705270206fef422f3a6a3c75f6"
+    },
+    {
+      "path": "config-probes/trading.backtesting/valid-results/run-0001/orders.csv",
+      "sizeBytes": 2072,
+      "sha256": "f2629e3f894c33416e8b19ebb5af99bc4a8dddd3ccf62d048638a67f24d21cdf"
+    },
+    {
+      "path": "config-probes/trading.backtesting/valid-results/run-0001/rejected-signals.csv",
+      "sizeBytes": 102,
+      "sha256": "5715e99886d9875746b3c479067388608c472c309d7cdeff92222f3b1d9d15ca"
+    },
+    {
+      "path": "config-probes/trading.backtesting/valid-results/run-0001/run-manifest.json",
+      "sizeBytes": 2444,
+      "sha256": "6f4a732b1a9e60d3b4ba3727554987a014280a366dfdcef312cf7a58a890fff1"
+    },
+    {
+      "path": "config-probes/trading.backtesting/valid-results/run-0001/signals.csv",
+      "sizeBytes": 741,
+      "sha256": "5845920fcc8f23e102f2ee4fb44fabd17af1b3ebc652c0045bb6575310e6a897"
+    },
+    {
+      "path": "config-probes/trading.backtesting/valid-results/run-0001/trades.csv",
+      "sizeBytes": 677,
+      "sha256": "4a994b9e8877694d7fa0ba899ef503209793332ccb2a6e93e82c2476e33f6fe5"
+    },
+    {
+      "path": "config-probes/trading.backtesting/valid/stderr.log",
+      "sizeBytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "config-probes/trading.backtesting/valid/stdout.log",
+      "sizeBytes": 43500,
+      "sha256": "9c332e7f9ad67625d56bb7ef142aff0ce72d1279fc7cbd448f8e438fe352cd9e"
+    },
+    {
+      "path": "config-probes/trading.market-data/inputs/bars.csv",
+      "sizeBytes": 30774,
+      "sha256": "0c1cdba4db2f9353399c35c5085b4c5ac82d97c4099d82628ffe3fd762733544"
+    },
+    {
+      "path": "config-probes/trading.market-data/inputs/calendar.yaml",
+      "sizeBytes": 211,
+      "sha256": "9fc50e27c328182168f570a5692368c19c80bb494d1e9e0e7b9bb2c26ebeb56c"
+    },
+    {
+      "path": "config-probes/trading.market-data/inputs/instruments.yaml",
+      "sizeBytes": 149,
+      "sha256": "be4875526b82552e03e25f54d6c1fd6eebfe3c8a2d71a6de54d13f5de67f7491"
+    },
+    {
+      "path": "config-probes/trading.market-data/negative-inputs/bars.csv",
+      "sizeBytes": 30774,
+      "sha256": "0c1cdba4db2f9353399c35c5085b4c5ac82d97c4099d82628ffe3fd762733544"
+    },
+    {
+      "path": "config-probes/trading.market-data/negative-inputs/calendar.yaml",
+      "sizeBytes": 211,
+      "sha256": "9fc50e27c328182168f570a5692368c19c80bb494d1e9e0e7b9bb2c26ebeb56c"
+    },
+    {
+      "path": "config-probes/trading.market-data/negative-inputs/instruments.yaml",
+      "sizeBytes": 149,
+      "sha256": "be4875526b82552e03e25f54d6c1fd6eebfe3c8a2d71a6de54d13f5de67f7491"
+    },
+    {
+      "path": "config-probes/trading.market-data/negative-results/run-0001/backtest-results.json",
+      "sizeBytes": 642,
+      "sha256": "c7548904755b1a1cdea6d709f6b76ce1b40a47a463233e2e8001d0eba101843a"
+    },
+    {
+      "path": "config-probes/trading.market-data/negative-results/run-0001/equity-curve.csv",
+      "sizeBytes": 66349,
+      "sha256": "5089bedaf61bbdd479ff2877e3b798bd29d913ec859147c83ad9747aa2fbb18c"
+    },
+    {
+      "path": "config-probes/trading.market-data/negative-results/run-0001/events.jsonl",
+      "sizeBytes": 160136,
+      "sha256": "beeecca954abae4d5c591af54b5df5b962ae30cab5cc70f0435bd8c846849491"
+    },
+    {
+      "path": "config-probes/trading.market-data/negative-results/run-0001/fills.csv",
+      "sizeBytes": 911,
+      "sha256": "7c0fd664b20eb311eb4c784497ad6291be8f0c705270206fef422f3a6a3c75f6"
+    },
+    {
+      "path": "config-probes/trading.market-data/negative-results/run-0001/orders.csv",
+      "sizeBytes": 2072,
+      "sha256": "f2629e3f894c33416e8b19ebb5af99bc4a8dddd3ccf62d048638a67f24d21cdf"
+    },
+    {
+      "path": "config-probes/trading.market-data/negative-results/run-0001/rejected-signals.csv",
+      "sizeBytes": 102,
+      "sha256": "5715e99886d9875746b3c479067388608c472c309d7cdeff92222f3b1d9d15ca"
+    },
+    {
+      "path": "config-probes/trading.market-data/negative-results/run-0001/run-manifest.json",
+      "sizeBytes": 2444,
+      "sha256": "6f4a732b1a9e60d3b4ba3727554987a014280a366dfdcef312cf7a58a890fff1"
+    },
+    {
+      "path": "config-probes/trading.market-data/negative-results/run-0001/signals.csv",
+      "sizeBytes": 741,
+      "sha256": "5845920fcc8f23e102f2ee4fb44fabd17af1b3ebc652c0045bb6575310e6a897"
+    },
+    {
+      "path": "config-probes/trading.market-data/negative-results/run-0001/trades.csv",
+      "sizeBytes": 677,
+      "sha256": "4a994b9e8877694d7fa0ba899ef503209793332ccb2a6e93e82c2476e33f6fe5"
+    },
+    {
+      "path": "config-probes/trading.market-data/negative/stderr.log",
+      "sizeBytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "config-probes/trading.market-data/negative/stdout.log",
+      "sizeBytes": 43503,
+      "sha256": "65cfdc41370b10d3d32e0d3536428fc313391b216ae96eacf823af96161475cd"
+    },
+    {
+      "path": "config-probes/trading.market-data/valid-results/run-0001/backtest-results.json",
+      "sizeBytes": 642,
+      "sha256": "c7548904755b1a1cdea6d709f6b76ce1b40a47a463233e2e8001d0eba101843a"
+    },
+    {
+      "path": "config-probes/trading.market-data/valid-results/run-0001/equity-curve.csv",
+      "sizeBytes": 66349,
+      "sha256": "5089bedaf61bbdd479ff2877e3b798bd29d913ec859147c83ad9747aa2fbb18c"
+    },
+    {
+      "path": "config-probes/trading.market-data/valid-results/run-0001/events.jsonl",
+      "sizeBytes": 160136,
+      "sha256": "beeecca954abae4d5c591af54b5df5b962ae30cab5cc70f0435bd8c846849491"
+    },
+    {
+      "path": "config-probes/trading.market-data/valid-results/run-0001/fills.csv",
+      "sizeBytes": 911,
+      "sha256": "7c0fd664b20eb311eb4c784497ad6291be8f0c705270206fef422f3a6a3c75f6"
+    },
+    {
+      "path": "config-probes/trading.market-data/valid-results/run-0001/orders.csv",
+      "sizeBytes": 2072,
+      "sha256": "f2629e3f894c33416e8b19ebb5af99bc4a8dddd3ccf62d048638a67f24d21cdf"
+    },
+    {
+      "path": "config-probes/trading.market-data/valid-results/run-0001/rejected-signals.csv",
+      "sizeBytes": 102,
+      "sha256": "5715e99886d9875746b3c479067388608c472c309d7cdeff92222f3b1d9d15ca"
+    },
+    {
+      "path": "config-probes/trading.market-data/valid-results/run-0001/run-manifest.json",
+      "sizeBytes": 2444,
+      "sha256": "6f4a732b1a9e60d3b4ba3727554987a014280a366dfdcef312cf7a58a890fff1"
+    },
+    {
+      "path": "config-probes/trading.market-data/valid-results/run-0001/signals.csv",
+      "sizeBytes": 741,
+      "sha256": "5845920fcc8f23e102f2ee4fb44fabd17af1b3ebc652c0045bb6575310e6a897"
+    },
+    {
+      "path": "config-probes/trading.market-data/valid-results/run-0001/trades.csv",
+      "sizeBytes": 677,
+      "sha256": "4a994b9e8877694d7fa0ba899ef503209793332ccb2a6e93e82c2476e33f6fe5"
+    },
+    {
+      "path": "config-probes/trading.market-data/valid/stderr.log",
+      "sizeBytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "config-probes/trading.market-data/valid/stdout.log",
+      "sizeBytes": 43500,
+      "sha256": "15141a2c0596b9ae8edf709eec2b2e92173fced3b398f8851dd20322ac9d0358"
+    },
+    {
+      "path": "config-probes/trading.strategies.jadecap/inputs/bars.csv",
+      "sizeBytes": 30774,
+      "sha256": "0c1cdba4db2f9353399c35c5085b4c5ac82d97c4099d82628ffe3fd762733544"
+    },
+    {
+      "path": "config-probes/trading.strategies.jadecap/inputs/calendar.yaml",
+      "sizeBytes": 211,
+      "sha256": "9fc50e27c328182168f570a5692368c19c80bb494d1e9e0e7b9bb2c26ebeb56c"
+    },
+    {
+      "path": "config-probes/trading.strategies.jadecap/inputs/instruments.yaml",
+      "sizeBytes": 149,
+      "sha256": "be4875526b82552e03e25f54d6c1fd6eebfe3c8a2d71a6de54d13f5de67f7491"
+    },
+    {
+      "path": "config-probes/trading.strategies.jadecap/negative-inputs/bars.csv",
+      "sizeBytes": 30774,
+      "sha256": "0c1cdba4db2f9353399c35c5085b4c5ac82d97c4099d82628ffe3fd762733544"
+    },
+    {
+      "path": "config-probes/trading.strategies.jadecap/negative-inputs/calendar.yaml",
+      "sizeBytes": 211,
+      "sha256": "9fc50e27c328182168f570a5692368c19c80bb494d1e9e0e7b9bb2c26ebeb56c"
+    },
+    {
+      "path": "config-probes/trading.strategies.jadecap/negative-inputs/instruments.yaml",
+      "sizeBytes": 149,
+      "sha256": "be4875526b82552e03e25f54d6c1fd6eebfe3c8a2d71a6de54d13f5de67f7491"
+    },
+    {
+      "path": "config-probes/trading.strategies.jadecap/negative-results/run-0001/backtest-results.json",
+      "sizeBytes": 642,
+      "sha256": "c7548904755b1a1cdea6d709f6b76ce1b40a47a463233e2e8001d0eba101843a"
+    },
+    {
+      "path": "config-probes/trading.strategies.jadecap/negative-results/run-0001/equity-curve.csv",
+      "sizeBytes": 66349,
+      "sha256": "5089bedaf61bbdd479ff2877e3b798bd29d913ec859147c83ad9747aa2fbb18c"
+    },
+    {
+      "path": "config-probes/trading.strategies.jadecap/negative-results/run-0001/events.jsonl",
+      "sizeBytes": 160136,
+      "sha256": "beeecca954abae4d5c591af54b5df5b962ae30cab5cc70f0435bd8c846849491"
+    },
+    {
+      "path": "config-probes/trading.strategies.jadecap/negative-results/run-0001/fills.csv",
+      "sizeBytes": 911,
+      "sha256": "7c0fd664b20eb311eb4c784497ad6291be8f0c705270206fef422f3a6a3c75f6"
+    },
+    {
+      "path": "config-probes/trading.strategies.jadecap/negative-results/run-0001/orders.csv",
+      "sizeBytes": 2072,
+      "sha256": "f2629e3f894c33416e8b19ebb5af99bc4a8dddd3ccf62d048638a67f24d21cdf"
+    },
+    {
+      "path": "config-probes/trading.strategies.jadecap/negative-results/run-0001/rejected-signals.csv",
+      "sizeBytes": 102,
+      "sha256": "5715e99886d9875746b3c479067388608c472c309d7cdeff92222f3b1d9d15ca"
+    },
+    {
+      "path": "config-probes/trading.strategies.jadecap/negative-results/run-0001/run-manifest.json",
+      "sizeBytes": 2444,
+      "sha256": "6f4a732b1a9e60d3b4ba3727554987a014280a366dfdcef312cf7a58a890fff1"
+    },
+    {
+      "path": "config-probes/trading.strategies.jadecap/negative-results/run-0001/signals.csv",
+      "sizeBytes": 741,
+      "sha256": "5845920fcc8f23e102f2ee4fb44fabd17af1b3ebc652c0045bb6575310e6a897"
+    },
+    {
+      "path": "config-probes/trading.strategies.jadecap/negative-results/run-0001/trades.csv",
+      "sizeBytes": 677,
+      "sha256": "4a994b9e8877694d7fa0ba899ef503209793332ccb2a6e93e82c2476e33f6fe5"
+    },
+    {
+      "path": "config-probes/trading.strategies.jadecap/negative/stderr.log",
+      "sizeBytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "config-probes/trading.strategies.jadecap/negative/stdout.log",
+      "sizeBytes": 43510,
+      "sha256": "9d7fe060a6e1a268cc5ffd0a1bf98fd6f48b91bbc8e1a95c9387dbd59182946d"
+    },
+    {
+      "path": "config-probes/trading.strategies.jadecap/valid-results/run-0001/backtest-results.json",
+      "sizeBytes": 642,
+      "sha256": "c7548904755b1a1cdea6d709f6b76ce1b40a47a463233e2e8001d0eba101843a"
+    },
+    {
+      "path": "config-probes/trading.strategies.jadecap/valid-results/run-0001/equity-curve.csv",
+      "sizeBytes": 66349,
+      "sha256": "5089bedaf61bbdd479ff2877e3b798bd29d913ec859147c83ad9747aa2fbb18c"
+    },
+    {
+      "path": "config-probes/trading.strategies.jadecap/valid-results/run-0001/events.jsonl",
+      "sizeBytes": 160136,
+      "sha256": "beeecca954abae4d5c591af54b5df5b962ae30cab5cc70f0435bd8c846849491"
+    },
+    {
+      "path": "config-probes/trading.strategies.jadecap/valid-results/run-0001/fills.csv",
+      "sizeBytes": 911,
+      "sha256": "7c0fd664b20eb311eb4c784497ad6291be8f0c705270206fef422f3a6a3c75f6"
+    },
+    {
+      "path": "config-probes/trading.strategies.jadecap/valid-results/run-0001/orders.csv",
+      "sizeBytes": 2072,
+      "sha256": "f2629e3f894c33416e8b19ebb5af99bc4a8dddd3ccf62d048638a67f24d21cdf"
+    },
+    {
+      "path": "config-probes/trading.strategies.jadecap/valid-results/run-0001/rejected-signals.csv",
+      "sizeBytes": 102,
+      "sha256": "5715e99886d9875746b3c479067388608c472c309d7cdeff92222f3b1d9d15ca"
+    },
+    {
+      "path": "config-probes/trading.strategies.jadecap/valid-results/run-0001/run-manifest.json",
+      "sizeBytes": 2444,
+      "sha256": "6f4a732b1a9e60d3b4ba3727554987a014280a366dfdcef312cf7a58a890fff1"
+    },
+    {
+      "path": "config-probes/trading.strategies.jadecap/valid-results/run-0001/signals.csv",
+      "sizeBytes": 741,
+      "sha256": "5845920fcc8f23e102f2ee4fb44fabd17af1b3ebc652c0045bb6575310e6a897"
+    },
+    {
+      "path": "config-probes/trading.strategies.jadecap/valid-results/run-0001/trades.csv",
+      "sizeBytes": 677,
+      "sha256": "4a994b9e8877694d7fa0ba899ef503209793332ccb2a6e93e82c2476e33f6fe5"
+    },
+    {
+      "path": "config-probes/trading.strategies.jadecap/valid/stderr.log",
+      "sizeBytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "config-probes/trading.strategies.jadecap/valid/stdout.log",
+      "sizeBytes": 43507,
+      "sha256": "5081fbec54b85f55399c4ecdd7997768bb2a5c6eb0b40774b3c5d59b8037d7fe"
+    },
+    {
+      "path": "config-probes/trading.strategies/inputs/bars.csv",
+      "sizeBytes": 30774,
+      "sha256": "0c1cdba4db2f9353399c35c5085b4c5ac82d97c4099d82628ffe3fd762733544"
+    },
+    {
+      "path": "config-probes/trading.strategies/inputs/calendar.yaml",
+      "sizeBytes": 211,
+      "sha256": "9fc50e27c328182168f570a5692368c19c80bb494d1e9e0e7b9bb2c26ebeb56c"
+    },
+    {
+      "path": "config-probes/trading.strategies/inputs/instruments.yaml",
+      "sizeBytes": 149,
+      "sha256": "be4875526b82552e03e25f54d6c1fd6eebfe3c8a2d71a6de54d13f5de67f7491"
+    },
+    {
+      "path": "config-probes/trading.strategies/negative-inputs/bars.csv",
+      "sizeBytes": 30774,
+      "sha256": "0c1cdba4db2f9353399c35c5085b4c5ac82d97c4099d82628ffe3fd762733544"
+    },
+    {
+      "path": "config-probes/trading.strategies/negative-inputs/calendar.yaml",
+      "sizeBytes": 211,
+      "sha256": "9fc50e27c328182168f570a5692368c19c80bb494d1e9e0e7b9bb2c26ebeb56c"
+    },
+    {
+      "path": "config-probes/trading.strategies/negative-inputs/instruments.yaml",
+      "sizeBytes": 149,
+      "sha256": "be4875526b82552e03e25f54d6c1fd6eebfe3c8a2d71a6de54d13f5de67f7491"
+    },
+    {
+      "path": "config-probes/trading.strategies/negative-results/run-0001/backtest-results.json",
+      "sizeBytes": 642,
+      "sha256": "c7548904755b1a1cdea6d709f6b76ce1b40a47a463233e2e8001d0eba101843a"
+    },
+    {
+      "path": "config-probes/trading.strategies/negative-results/run-0001/equity-curve.csv",
+      "sizeBytes": 66349,
+      "sha256": "5089bedaf61bbdd479ff2877e3b798bd29d913ec859147c83ad9747aa2fbb18c"
+    },
+    {
+      "path": "config-probes/trading.strategies/negative-results/run-0001/events.jsonl",
+      "sizeBytes": 160136,
+      "sha256": "beeecca954abae4d5c591af54b5df5b962ae30cab5cc70f0435bd8c846849491"
+    },
+    {
+      "path": "config-probes/trading.strategies/negative-results/run-0001/fills.csv",
+      "sizeBytes": 911,
+      "sha256": "7c0fd664b20eb311eb4c784497ad6291be8f0c705270206fef422f3a6a3c75f6"
+    },
+    {
+      "path": "config-probes/trading.strategies/negative-results/run-0001/orders.csv",
+      "sizeBytes": 2072,
+      "sha256": "f2629e3f894c33416e8b19ebb5af99bc4a8dddd3ccf62d048638a67f24d21cdf"
+    },
+    {
+      "path": "config-probes/trading.strategies/negative-results/run-0001/rejected-signals.csv",
+      "sizeBytes": 102,
+      "sha256": "5715e99886d9875746b3c479067388608c472c309d7cdeff92222f3b1d9d15ca"
+    },
+    {
+      "path": "config-probes/trading.strategies/negative-results/run-0001/run-manifest.json",
+      "sizeBytes": 2444,
+      "sha256": "6f4a732b1a9e60d3b4ba3727554987a014280a366dfdcef312cf7a58a890fff1"
+    },
+    {
+      "path": "config-probes/trading.strategies/negative-results/run-0001/signals.csv",
+      "sizeBytes": 741,
+      "sha256": "5845920fcc8f23e102f2ee4fb44fabd17af1b3ebc652c0045bb6575310e6a897"
+    },
+    {
+      "path": "config-probes/trading.strategies/negative-results/run-0001/trades.csv",
+      "sizeBytes": 677,
+      "sha256": "4a994b9e8877694d7fa0ba899ef503209793332ccb2a6e93e82c2476e33f6fe5"
+    },
+    {
+      "path": "config-probes/trading.strategies/negative/stderr.log",
+      "sizeBytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "config-probes/trading.strategies/negative/stdout.log",
+      "sizeBytes": 43502,
+      "sha256": "6f5fc9e83b88a0bc58914c329556e58a39b9b093c330b323c1c32f359cc6ed34"
+    },
+    {
+      "path": "config-probes/trading.strategies/valid-results/run-0001/backtest-results.json",
+      "sizeBytes": 642,
+      "sha256": "c7548904755b1a1cdea6d709f6b76ce1b40a47a463233e2e8001d0eba101843a"
+    },
+    {
+      "path": "config-probes/trading.strategies/valid-results/run-0001/equity-curve.csv",
+      "sizeBytes": 66349,
+      "sha256": "5089bedaf61bbdd479ff2877e3b798bd29d913ec859147c83ad9747aa2fbb18c"
+    },
+    {
+      "path": "config-probes/trading.strategies/valid-results/run-0001/events.jsonl",
+      "sizeBytes": 160136,
+      "sha256": "beeecca954abae4d5c591af54b5df5b962ae30cab5cc70f0435bd8c846849491"
+    },
+    {
+      "path": "config-probes/trading.strategies/valid-results/run-0001/fills.csv",
+      "sizeBytes": 911,
+      "sha256": "7c0fd664b20eb311eb4c784497ad6291be8f0c705270206fef422f3a6a3c75f6"
+    },
+    {
+      "path": "config-probes/trading.strategies/valid-results/run-0001/orders.csv",
+      "sizeBytes": 2072,
+      "sha256": "f2629e3f894c33416e8b19ebb5af99bc4a8dddd3ccf62d048638a67f24d21cdf"
+    },
+    {
+      "path": "config-probes/trading.strategies/valid-results/run-0001/rejected-signals.csv",
+      "sizeBytes": 102,
+      "sha256": "5715e99886d9875746b3c479067388608c472c309d7cdeff92222f3b1d9d15ca"
+    },
+    {
+      "path": "config-probes/trading.strategies/valid-results/run-0001/run-manifest.json",
+      "sizeBytes": 2444,
+      "sha256": "6f4a732b1a9e60d3b4ba3727554987a014280a366dfdcef312cf7a58a890fff1"
+    },
+    {
+      "path": "config-probes/trading.strategies/valid-results/run-0001/signals.csv",
+      "sizeBytes": 741,
+      "sha256": "5845920fcc8f23e102f2ee4fb44fabd17af1b3ebc652c0045bb6575310e6a897"
+    },
+    {
+      "path": "config-probes/trading.strategies/valid-results/run-0001/trades.csv",
+      "sizeBytes": 677,
+      "sha256": "4a994b9e8877694d7fa0ba899ef503209793332ccb2a6e93e82c2476e33f6fe5"
+    },
+    {
+      "path": "config-probes/trading.strategies/valid/stderr.log",
+      "sizeBytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "config-probes/trading.strategies/valid/stdout.log",
+      "sizeBytes": 43499,
+      "sha256": "cfbbb902260ce97d39b9683a7e0716fa739c1bed0520fbddc02dec139879c45d"
+    },
+    {
+      "path": "config-probes/trading/inputs/bars.csv",
+      "sizeBytes": 30774,
+      "sha256": "0c1cdba4db2f9353399c35c5085b4c5ac82d97c4099d82628ffe3fd762733544"
+    },
+    {
+      "path": "config-probes/trading/inputs/calendar.yaml",
+      "sizeBytes": 211,
+      "sha256": "9fc50e27c328182168f570a5692368c19c80bb494d1e9e0e7b9bb2c26ebeb56c"
+    },
+    {
+      "path": "config-probes/trading/inputs/instruments.yaml",
+      "sizeBytes": 149,
+      "sha256": "be4875526b82552e03e25f54d6c1fd6eebfe3c8a2d71a6de54d13f5de67f7491"
+    },
+    {
+      "path": "config-probes/trading/negative-inputs/bars.csv",
+      "sizeBytes": 30774,
+      "sha256": "0c1cdba4db2f9353399c35c5085b4c5ac82d97c4099d82628ffe3fd762733544"
+    },
+    {
+      "path": "config-probes/trading/negative-inputs/calendar.yaml",
+      "sizeBytes": 211,
+      "sha256": "9fc50e27c328182168f570a5692368c19c80bb494d1e9e0e7b9bb2c26ebeb56c"
+    },
+    {
+      "path": "config-probes/trading/negative-inputs/instruments.yaml",
+      "sizeBytes": 149,
+      "sha256": "be4875526b82552e03e25f54d6c1fd6eebfe3c8a2d71a6de54d13f5de67f7491"
+    },
+    {
+      "path": "config-probes/trading/negative-results/run-0001/backtest-results.json",
+      "sizeBytes": 642,
+      "sha256": "c7548904755b1a1cdea6d709f6b76ce1b40a47a463233e2e8001d0eba101843a"
+    },
+    {
+      "path": "config-probes/trading/negative-results/run-0001/equity-curve.csv",
+      "sizeBytes": 66349,
+      "sha256": "5089bedaf61bbdd479ff2877e3b798bd29d913ec859147c83ad9747aa2fbb18c"
+    },
+    {
+      "path": "config-probes/trading/negative-results/run-0001/events.jsonl",
+      "sizeBytes": 160136,
+      "sha256": "beeecca954abae4d5c591af54b5df5b962ae30cab5cc70f0435bd8c846849491"
+    },
+    {
+      "path": "config-probes/trading/negative-results/run-0001/fills.csv",
+      "sizeBytes": 911,
+      "sha256": "7c0fd664b20eb311eb4c784497ad6291be8f0c705270206fef422f3a6a3c75f6"
+    },
+    {
+      "path": "config-probes/trading/negative-results/run-0001/orders.csv",
+      "sizeBytes": 2072,
+      "sha256": "f2629e3f894c33416e8b19ebb5af99bc4a8dddd3ccf62d048638a67f24d21cdf"
+    },
+    {
+      "path": "config-probes/trading/negative-results/run-0001/rejected-signals.csv",
+      "sizeBytes": 102,
+      "sha256": "5715e99886d9875746b3c479067388608c472c309d7cdeff92222f3b1d9d15ca"
+    },
+    {
+      "path": "config-probes/trading/negative-results/run-0001/run-manifest.json",
+      "sizeBytes": 2444,
+      "sha256": "6f4a732b1a9e60d3b4ba3727554987a014280a366dfdcef312cf7a58a890fff1"
+    },
+    {
+      "path": "config-probes/trading/negative-results/run-0001/signals.csv",
+      "sizeBytes": 741,
+      "sha256": "5845920fcc8f23e102f2ee4fb44fabd17af1b3ebc652c0045bb6575310e6a897"
+    },
+    {
+      "path": "config-probes/trading/negative-results/run-0001/trades.csv",
+      "sizeBytes": 677,
+      "sha256": "4a994b9e8877694d7fa0ba899ef503209793332ccb2a6e93e82c2476e33f6fe5"
+    },
+    {
+      "path": "config-probes/trading/negative/stderr.log",
+      "sizeBytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "config-probes/trading/negative/stdout.log",
+      "sizeBytes": 43491,
+      "sha256": "4f16c25a2b39b19c87803ea13adc25f0b57b8157f005b5c11a5562649dbc4ec4"
+    },
+    {
+      "path": "config-probes/trading/valid-results/run-0001/backtest-results.json",
+      "sizeBytes": 642,
+      "sha256": "c7548904755b1a1cdea6d709f6b76ce1b40a47a463233e2e8001d0eba101843a"
+    },
+    {
+      "path": "config-probes/trading/valid-results/run-0001/equity-curve.csv",
+      "sizeBytes": 66349,
+      "sha256": "5089bedaf61bbdd479ff2877e3b798bd29d913ec859147c83ad9747aa2fbb18c"
+    },
+    {
+      "path": "config-probes/trading/valid-results/run-0001/events.jsonl",
+      "sizeBytes": 160136,
+      "sha256": "beeecca954abae4d5c591af54b5df5b962ae30cab5cc70f0435bd8c846849491"
+    },
+    {
+      "path": "config-probes/trading/valid-results/run-0001/fills.csv",
+      "sizeBytes": 911,
+      "sha256": "7c0fd664b20eb311eb4c784497ad6291be8f0c705270206fef422f3a6a3c75f6"
+    },
+    {
+      "path": "config-probes/trading/valid-results/run-0001/orders.csv",
+      "sizeBytes": 2072,
+      "sha256": "f2629e3f894c33416e8b19ebb5af99bc4a8dddd3ccf62d048638a67f24d21cdf"
+    },
+    {
+      "path": "config-probes/trading/valid-results/run-0001/rejected-signals.csv",
+      "sizeBytes": 102,
+      "sha256": "5715e99886d9875746b3c479067388608c472c309d7cdeff92222f3b1d9d15ca"
+    },
+    {
+      "path": "config-probes/trading/valid-results/run-0001/run-manifest.json",
+      "sizeBytes": 2444,
+      "sha256": "6f4a732b1a9e60d3b4ba3727554987a014280a366dfdcef312cf7a58a890fff1"
+    },
+    {
+      "path": "config-probes/trading/valid-results/run-0001/signals.csv",
+      "sizeBytes": 741,
+      "sha256": "5845920fcc8f23e102f2ee4fb44fabd17af1b3ebc652c0045bb6575310e6a897"
+    },
+    {
+      "path": "config-probes/trading/valid-results/run-0001/trades.csv",
+      "sizeBytes": 677,
+      "sha256": "4a994b9e8877694d7fa0ba899ef503209793332ccb2a6e93e82c2476e33f6fe5"
+    },
+    {
+      "path": "config-probes/trading/valid/stderr.log",
+      "sizeBytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "config-probes/trading/valid/stdout.log",
+      "sizeBytes": 43488,
+      "sha256": "1a2d4e16b578a01717e0965d6edbbc58284e1e7f6c69396c144642121e89949d"
+    },
+    {
+      "path": "coverage.json",
+      "sizeBytes": 1221,
+      "sha256": "90655615a68f0fe78013dc703639f9a23e601e79e18d5450547a1557765ac877"
+    },
+    {
+      "path": "jacoco-full.xml",
+      "sizeBytes": 615533,
+      "sha256": "d1b5536abe3eafe22af9e0a4afab7a37ca01cb2e3a2a3077c59cf008cec3828d"
+    },
+    {
+      "path": "offline-sensitivity.log",
+      "sizeBytes": 5642171,
+      "sha256": "212c8f128ce65aa58e4df23d2429757a20310be1ac4322b5481e9dec27f6d9a6"
+    },
+    {
+      "path": "offline-smoke.log",
+      "sizeBytes": 15574488,
+      "sha256": "1d2b11b7e20bcfe7cdab8dbc29fc68207ee208fd5fb1c326fbe5f520e8921404"
+    },
+    {
+      "path": "prepare.log",
+      "sizeBytes": 425,
+      "sha256": "95a88f320d7024fc6c657fa0144d2959c088bc35e67c0a0bc7db96a3183075e3"
+    },
+    {
+      "path": "prepared/descriptor-inventory.json",
+      "sizeBytes": 1026,
+      "sha256": "2fec69e6153fe780e20982b44d075c047f3f1e7dcccd755f9e17910bd7bf7088"
+    },
+    {
+      "path": "prepared/fixtures/jadecap-bullish/bars.csv",
+      "sizeBytes": 30774,
+      "sha256": "0c1cdba4db2f9353399c35c5085b4c5ac82d97c4099d82628ffe3fd762733544"
+    },
+    {
+      "path": "prepared/fixtures/jadecap-bullish/calendar.yaml",
+      "sizeBytes": 211,
+      "sha256": "9fc50e27c328182168f570a5692368c19c80bb494d1e9e0e7b9bb2c26ebeb56c"
+    },
+    {
+      "path": "prepared/fixtures/jadecap-bullish/digests.sha256",
+      "sizeBytes": 238,
+      "sha256": "b9ff9adb7622042665f57faef83caf002ea81fd14933f9407cdddc5cd7449b65"
+    },
+    {
+      "path": "prepared/fixtures/jadecap-bullish/instruments.yaml",
+      "sizeBytes": 149,
+      "sha256": "be4875526b82552e03e25f54d6c1fd6eebfe3c8a2d71a6de54d13f5de67f7491"
+    },
+    {
+      "path": "prepared/preparation.json",
+      "sizeBytes": 2561,
+      "sha256": "428490f376febc90c6a0a952e47ae7e122c3a1dbfc7a54d3adcf73a2f78077b9"
+    },
+    {
+      "path": "replay.log",
+      "sizeBytes": 512,
+      "sha256": "15242e52a0a9197c851b4dbe4d30eeeefd9d128711270945fb40996ce7c384c1"
+    },
+    {
+      "path": "replay/combined-same-direction/pair-a/inputs/bars.csv",
+      "sizeBytes": 2102797,
+      "sha256": "8b07b74223e3d9ba0bd41b948f2f753f2d10516db0458528eebf829eedbd13ac"
+    },
+    {
+      "path": "replay/combined-same-direction/pair-a/inputs/calendar.yaml",
+      "sizeBytes": 3324,
+      "sha256": "49d4fe5c953a6b6b1e0643a691f710df6576b49c2aaafc06700c349fd25cbeb2"
+    },
+    {
+      "path": "replay/combined-same-direction/pair-a/inputs/instruments.yaml",
+      "sizeBytes": 149,
+      "sha256": "be4875526b82552e03e25f54d6c1fd6eebfe3c8a2d71a6de54d13f5de67f7491"
+    },
+    {
+      "path": "replay/combined-same-direction/pair-a/invocation.json",
+      "sizeBytes": 4568,
+      "sha256": "c83999c824a1b7bb98ad884e4bbb429d9caa7b55ff2e9a2dde2fef629354d894"
+    },
+    {
+      "path": "replay/combined-same-direction/pair-a/results/run-0001/backtest-results.json",
+      "sizeBytes": 642,
+      "sha256": "7118c7040fa17e8c38c6d6064ca62871d978986c87e771305e2ef27856135774"
+    },
+    {
+      "path": "replay/combined-same-direction/pair-a/results/run-0001/equity-curve.csv",
+      "sizeBytes": 2863052,
+      "sha256": "0cf875201ca6d2e8b7088fbac690bfa0c85864465054b75748b80fbb70e4dab7"
+    },
+    {
+      "path": "replay/combined-same-direction/pair-a/results/run-0001/events.jsonl",
+      "sizeBytes": 6749148,
+      "sha256": "220c6e2154055aa34778490bccb7fed99bdbd510c2cfde39b2fe7f3c7504fe9b"
+    },
+    {
+      "path": "replay/combined-same-direction/pair-a/results/run-0001/fills.csv",
+      "sizeBytes": 1570,
+      "sha256": "4b0d24de6cd801264b4fe08f1d275e95c9d8320a74197babde660546e1a0f1d2"
+    },
+    {
+      "path": "replay/combined-same-direction/pair-a/results/run-0001/orders.csv",
+      "sizeBytes": 3069,
+      "sha256": "07f4249567eac220bcced41a7f89ad21581d343016125b3bd5b836d4066c6dab"
+    },
+    {
+      "path": "replay/combined-same-direction/pair-a/results/run-0001/rejected-signals.csv",
+      "sizeBytes": 445,
+      "sha256": "4780ed2d35a285b2876ebd58482b6981146d5f8ccfbb946ef3d78549124b2793"
+    },
+    {
+      "path": "replay/combined-same-direction/pair-a/results/run-0001/run-manifest.json",
+      "sizeBytes": 2889,
+      "sha256": "5d86b3401bb42c8215aa5b147247e5c3fe543378cf171704642a577950d03907"
+    },
+    {
+      "path": "replay/combined-same-direction/pair-a/results/run-0001/signals.csv",
+      "sizeBytes": 1725,
+      "sha256": "a346a2d3def9274cccb1a8c4957c8ebc5af92bb70f054d524fed080ba5d979b2"
+    },
+    {
+      "path": "replay/combined-same-direction/pair-a/results/run-0001/trades.csv",
+      "sizeBytes": 1111,
+      "sha256": "5065e233296efe466252b32634a3bd39e26875be143dd4c5e103bb73b633fee2"
+    },
+    {
+      "path": "replay/combined-same-direction/pair-a/stderr.log",
+      "sizeBytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "replay/combined-same-direction/pair-a/stdout.log",
+      "sizeBytes": 1874668,
+      "sha256": "c92e044ae3ca4423a37b03a5453ff5ec6968d0a2cef3edfe34c92c505e1b6457"
+    },
+    {
+      "path": "replay/combined-same-direction/pair-b/invocation.json",
+      "sizeBytes": 4628,
+      "sha256": "1066d0941f1a4dd58202c49a955e27bfc2edd5e2ce00f6e76b1003dbffc7d29b"
+    },
+    {
+      "path": "replay/combined-same-direction/pair-b/relocated/inputs/bars.csv",
+      "sizeBytes": 2102797,
+      "sha256": "8b07b74223e3d9ba0bd41b948f2f753f2d10516db0458528eebf829eedbd13ac"
+    },
+    {
+      "path": "replay/combined-same-direction/pair-b/relocated/inputs/calendar.yaml",
+      "sizeBytes": 3324,
+      "sha256": "49d4fe5c953a6b6b1e0643a691f710df6576b49c2aaafc06700c349fd25cbeb2"
+    },
+    {
+      "path": "replay/combined-same-direction/pair-b/relocated/inputs/instruments.yaml",
+      "sizeBytes": 149,
+      "sha256": "be4875526b82552e03e25f54d6c1fd6eebfe3c8a2d71a6de54d13f5de67f7491"
+    },
+    {
+      "path": "replay/combined-same-direction/pair-b/results/run-0002/backtest-results.json",
+      "sizeBytes": 642,
+      "sha256": "7118c7040fa17e8c38c6d6064ca62871d978986c87e771305e2ef27856135774"
+    },
+    {
+      "path": "replay/combined-same-direction/pair-b/results/run-0002/equity-curve.csv",
+      "sizeBytes": 2863052,
+      "sha256": "0cf875201ca6d2e8b7088fbac690bfa0c85864465054b75748b80fbb70e4dab7"
+    },
+    {
+      "path": "replay/combined-same-direction/pair-b/results/run-0002/events.jsonl",
+      "sizeBytes": 6749148,
+      "sha256": "220c6e2154055aa34778490bccb7fed99bdbd510c2cfde39b2fe7f3c7504fe9b"
+    },
+    {
+      "path": "replay/combined-same-direction/pair-b/results/run-0002/fills.csv",
+      "sizeBytes": 1570,
+      "sha256": "4b0d24de6cd801264b4fe08f1d275e95c9d8320a74197babde660546e1a0f1d2"
+    },
+    {
+      "path": "replay/combined-same-direction/pair-b/results/run-0002/orders.csv",
+      "sizeBytes": 3069,
+      "sha256": "07f4249567eac220bcced41a7f89ad21581d343016125b3bd5b836d4066c6dab"
+    },
+    {
+      "path": "replay/combined-same-direction/pair-b/results/run-0002/rejected-signals.csv",
+      "sizeBytes": 445,
+      "sha256": "4780ed2d35a285b2876ebd58482b6981146d5f8ccfbb946ef3d78549124b2793"
+    },
+    {
+      "path": "replay/combined-same-direction/pair-b/results/run-0002/run-manifest.json",
+      "sizeBytes": 2889,
+      "sha256": "5d86b3401bb42c8215aa5b147247e5c3fe543378cf171704642a577950d03907"
+    },
+    {
+      "path": "replay/combined-same-direction/pair-b/results/run-0002/signals.csv",
+      "sizeBytes": 1725,
+      "sha256": "a346a2d3def9274cccb1a8c4957c8ebc5af92bb70f054d524fed080ba5d979b2"
+    },
+    {
+      "path": "replay/combined-same-direction/pair-b/results/run-0002/trades.csv",
+      "sizeBytes": 1111,
+      "sha256": "5065e233296efe466252b32634a3bd39e26875be143dd4c5e103bb73b633fee2"
+    },
+    {
+      "path": "replay/combined-same-direction/pair-b/stderr.log",
+      "sizeBytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "replay/combined-same-direction/pair-b/stdout.log",
+      "sizeBytes": 1874668,
+      "sha256": "6aec3b2c3dc1ea1efa1fcb5cccbc055cd19b459a7579d25fbb18475a2f9bf069"
+    },
+    {
+      "path": "replay/evidence.json",
+      "sizeBytes": 78396,
+      "sha256": "f6bfca0175e93457857f772b330af33186faba6cb4b25cd8c06173a06dcf23db"
+    },
+    {
+      "path": "replay/evidence.json.sha256",
+      "sizeBytes": 80,
+      "sha256": "ff8fbc7a152f62b3f3e351dd8e3bc326514384602561672d83ed0bb4b2295759"
+    },
+    {
+      "path": "replay/jadecap-bullish/pair-a/inputs/bars.csv",
+      "sizeBytes": 30774,
+      "sha256": "0c1cdba4db2f9353399c35c5085b4c5ac82d97c4099d82628ffe3fd762733544"
+    },
+    {
+      "path": "replay/jadecap-bullish/pair-a/inputs/calendar.yaml",
+      "sizeBytes": 211,
+      "sha256": "9fc50e27c328182168f570a5692368c19c80bb494d1e9e0e7b9bb2c26ebeb56c"
+    },
+    {
+      "path": "replay/jadecap-bullish/pair-a/inputs/instruments.yaml",
+      "sizeBytes": 149,
+      "sha256": "be4875526b82552e03e25f54d6c1fd6eebfe3c8a2d71a6de54d13f5de67f7491"
+    },
+    {
+      "path": "replay/jadecap-bullish/pair-a/invocation.json",
+      "sizeBytes": 4444,
+      "sha256": "f120532c14d309facd95c4af87cf2a001748df6f51dd7c6e9cc4140f1f156771"
+    },
+    {
+      "path": "replay/jadecap-bullish/pair-a/results/run-0001/backtest-results.json",
+      "sizeBytes": 642,
+      "sha256": "c7548904755b1a1cdea6d709f6b76ce1b40a47a463233e2e8001d0eba101843a"
+    },
+    {
+      "path": "replay/jadecap-bullish/pair-a/results/run-0001/equity-curve.csv",
+      "sizeBytes": 66349,
+      "sha256": "5089bedaf61bbdd479ff2877e3b798bd29d913ec859147c83ad9747aa2fbb18c"
+    },
+    {
+      "path": "replay/jadecap-bullish/pair-a/results/run-0001/events.jsonl",
+      "sizeBytes": 160136,
+      "sha256": "beeecca954abae4d5c591af54b5df5b962ae30cab5cc70f0435bd8c846849491"
+    },
+    {
+      "path": "replay/jadecap-bullish/pair-a/results/run-0001/fills.csv",
+      "sizeBytes": 911,
+      "sha256": "7c0fd664b20eb311eb4c784497ad6291be8f0c705270206fef422f3a6a3c75f6"
+    },
+    {
+      "path": "replay/jadecap-bullish/pair-a/results/run-0001/orders.csv",
+      "sizeBytes": 2072,
+      "sha256": "f2629e3f894c33416e8b19ebb5af99bc4a8dddd3ccf62d048638a67f24d21cdf"
+    },
+    {
+      "path": "replay/jadecap-bullish/pair-a/results/run-0001/rejected-signals.csv",
+      "sizeBytes": 102,
+      "sha256": "5715e99886d9875746b3c479067388608c472c309d7cdeff92222f3b1d9d15ca"
+    },
+    {
+      "path": "replay/jadecap-bullish/pair-a/results/run-0001/run-manifest.json",
+      "sizeBytes": 2444,
+      "sha256": "6f4a732b1a9e60d3b4ba3727554987a014280a366dfdcef312cf7a58a890fff1"
+    },
+    {
+      "path": "replay/jadecap-bullish/pair-a/results/run-0001/signals.csv",
+      "sizeBytes": 741,
+      "sha256": "5845920fcc8f23e102f2ee4fb44fabd17af1b3ebc652c0045bb6575310e6a897"
+    },
+    {
+      "path": "replay/jadecap-bullish/pair-a/results/run-0001/trades.csv",
+      "sizeBytes": 677,
+      "sha256": "4a994b9e8877694d7fa0ba899ef503209793332ccb2a6e93e82c2476e33f6fe5"
+    },
+    {
+      "path": "replay/jadecap-bullish/pair-a/stderr.log",
+      "sizeBytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "replay/jadecap-bullish/pair-a/stdout.log",
+      "sizeBytes": 43490,
+      "sha256": "556bf807f5b1f7329607cc824a77f53de993fe5ddd59aee850108ae5743c5bec"
+    },
+    {
+      "path": "replay/jadecap-bullish/pair-b/invocation.json",
+      "sizeBytes": 4504,
+      "sha256": "1d5cedaedda25d7d281d65dbccd380c911e0b0c0bbc21278f612217c5fe66202"
+    },
+    {
+      "path": "replay/jadecap-bullish/pair-b/relocated/inputs/bars.csv",
+      "sizeBytes": 30774,
+      "sha256": "0c1cdba4db2f9353399c35c5085b4c5ac82d97c4099d82628ffe3fd762733544"
+    },
+    {
+      "path": "replay/jadecap-bullish/pair-b/relocated/inputs/calendar.yaml",
+      "sizeBytes": 211,
+      "sha256": "9fc50e27c328182168f570a5692368c19c80bb494d1e9e0e7b9bb2c26ebeb56c"
+    },
+    {
+      "path": "replay/jadecap-bullish/pair-b/relocated/inputs/instruments.yaml",
+      "sizeBytes": 149,
+      "sha256": "be4875526b82552e03e25f54d6c1fd6eebfe3c8a2d71a6de54d13f5de67f7491"
+    },
+    {
+      "path": "replay/jadecap-bullish/pair-b/results/run-0002/backtest-results.json",
+      "sizeBytes": 642,
+      "sha256": "c7548904755b1a1cdea6d709f6b76ce1b40a47a463233e2e8001d0eba101843a"
+    },
+    {
+      "path": "replay/jadecap-bullish/pair-b/results/run-0002/equity-curve.csv",
+      "sizeBytes": 66349,
+      "sha256": "5089bedaf61bbdd479ff2877e3b798bd29d913ec859147c83ad9747aa2fbb18c"
+    },
+    {
+      "path": "replay/jadecap-bullish/pair-b/results/run-0002/events.jsonl",
+      "sizeBytes": 160136,
+      "sha256": "beeecca954abae4d5c591af54b5df5b962ae30cab5cc70f0435bd8c846849491"
+    },
+    {
+      "path": "replay/jadecap-bullish/pair-b/results/run-0002/fills.csv",
+      "sizeBytes": 911,
+      "sha256": "7c0fd664b20eb311eb4c784497ad6291be8f0c705270206fef422f3a6a3c75f6"
+    },
+    {
+      "path": "replay/jadecap-bullish/pair-b/results/run-0002/orders.csv",
+      "sizeBytes": 2072,
+      "sha256": "f2629e3f894c33416e8b19ebb5af99bc4a8dddd3ccf62d048638a67f24d21cdf"
+    },
+    {
+      "path": "replay/jadecap-bullish/pair-b/results/run-0002/rejected-signals.csv",
+      "sizeBytes": 102,
+      "sha256": "5715e99886d9875746b3c479067388608c472c309d7cdeff92222f3b1d9d15ca"
+    },
+    {
+      "path": "replay/jadecap-bullish/pair-b/results/run-0002/run-manifest.json",
+      "sizeBytes": 2444,
+      "sha256": "6f4a732b1a9e60d3b4ba3727554987a014280a366dfdcef312cf7a58a890fff1"
+    },
+    {
+      "path": "replay/jadecap-bullish/pair-b/results/run-0002/signals.csv",
+      "sizeBytes": 741,
+      "sha256": "5845920fcc8f23e102f2ee4fb44fabd17af1b3ebc652c0045bb6575310e6a897"
+    },
+    {
+      "path": "replay/jadecap-bullish/pair-b/results/run-0002/trades.csv",
+      "sizeBytes": 677,
+      "sha256": "4a994b9e8877694d7fa0ba899ef503209793332ccb2a6e93e82c2476e33f6fe5"
+    },
+    {
+      "path": "replay/jadecap-bullish/pair-b/stderr.log",
+      "sizeBytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "replay/jadecap-bullish/pair-b/stdout.log",
+      "sizeBytes": 43490,
+      "sha256": "85bfe3633fd14b2fe4b0abc959918eb3c970a5081cf0dd7211bfe00d22c04510"
+    },
+    {
+      "path": "replay/ttfm-only/pair-a/inputs/bars.csv",
+      "sizeBytes": 2102797,
+      "sha256": "8b07b74223e3d9ba0bd41b948f2f753f2d10516db0458528eebf829eedbd13ac"
+    },
+    {
+      "path": "replay/ttfm-only/pair-a/inputs/calendar.yaml",
+      "sizeBytes": 3324,
+      "sha256": "49d4fe5c953a6b6b1e0643a691f710df6576b49c2aaafc06700c349fd25cbeb2"
+    },
+    {
+      "path": "replay/ttfm-only/pair-a/inputs/instruments.yaml",
+      "sizeBytes": 149,
+      "sha256": "be4875526b82552e03e25f54d6c1fd6eebfe3c8a2d71a6de54d13f5de67f7491"
+    },
+    {
+      "path": "replay/ttfm-only/pair-a/invocation.json",
+      "sizeBytes": 4414,
+      "sha256": "1d159b53d9b9a6f1b2553e10bdae5dd507477d5154d185209db4e0b93bf25268"
+    },
+    {
+      "path": "replay/ttfm-only/pair-a/results/run-0001/backtest-results.json",
+      "sizeBytes": 642,
+      "sha256": "124ceb9d141550ba1268d1c1c866b2d128f756dab844f656a6d6f20fda548497"
+    },
+    {
+      "path": "replay/ttfm-only/pair-a/results/run-0001/equity-curve.csv",
+      "sizeBytes": 2863052,
+      "sha256": "0cf875201ca6d2e8b7088fbac690bfa0c85864465054b75748b80fbb70e4dab7"
+    },
+    {
+      "path": "replay/ttfm-only/pair-a/results/run-0001/events.jsonl",
+      "sizeBytes": 6610354,
+      "sha256": "57c52c1a81fb30aa3dedf7d2b4e37cfa293ce17f1fb9ba2faf11e577ff6a8719"
+    },
+    {
+      "path": "replay/ttfm-only/pair-a/results/run-0001/fills.csv",
+      "sizeBytes": 1570,
+      "sha256": "4b0d24de6cd801264b4fe08f1d275e95c9d8320a74197babde660546e1a0f1d2"
+    },
+    {
+      "path": "replay/ttfm-only/pair-a/results/run-0001/orders.csv",
+      "sizeBytes": 3069,
+      "sha256": "07f4249567eac220bcced41a7f89ad21581d343016125b3bd5b836d4066c6dab"
+    },
+    {
+      "path": "replay/ttfm-only/pair-a/results/run-0001/rejected-signals.csv",
+      "sizeBytes": 102,
+      "sha256": "5715e99886d9875746b3c479067388608c472c309d7cdeff92222f3b1d9d15ca"
+    },
+    {
+      "path": "replay/ttfm-only/pair-a/results/run-0001/run-manifest.json",
+      "sizeBytes": 2627,
+      "sha256": "81050ecc8e4300592fee7c5795f5d63ddbb5bb2c5674918d9f025099e9ab0abe"
+    },
+    {
+      "path": "replay/ttfm-only/pair-a/results/run-0001/signals.csv",
+      "sizeBytes": 1099,
+      "sha256": "44552619693db6693991184717ae46d94113dd936a3bd1242ed5b8157a6ff131"
+    },
+    {
+      "path": "replay/ttfm-only/pair-a/results/run-0001/trades.csv",
+      "sizeBytes": 1111,
+      "sha256": "5065e233296efe466252b32634a3bd39e26875be143dd4c5e103bb73b633fee2"
+    },
+    {
+      "path": "replay/ttfm-only/pair-a/stderr.log",
+      "sizeBytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "replay/ttfm-only/pair-a/stdout.log",
+      "sizeBytes": 1874654,
+      "sha256": "1951253891741f5b07e58d9df88c5c23d8415b5a14e78bbab7f0a0233fd59499"
+    },
+    {
+      "path": "replay/ttfm-only/pair-b/invocation.json",
+      "sizeBytes": 4474,
+      "sha256": "90f90e770fbb186506ab5afda96612e32ca4189cd6a232bc6ea05e703f815511"
+    },
+    {
+      "path": "replay/ttfm-only/pair-b/relocated/inputs/bars.csv",
+      "sizeBytes": 2102797,
+      "sha256": "8b07b74223e3d9ba0bd41b948f2f753f2d10516db0458528eebf829eedbd13ac"
+    },
+    {
+      "path": "replay/ttfm-only/pair-b/relocated/inputs/calendar.yaml",
+      "sizeBytes": 3324,
+      "sha256": "49d4fe5c953a6b6b1e0643a691f710df6576b49c2aaafc06700c349fd25cbeb2"
+    },
+    {
+      "path": "replay/ttfm-only/pair-b/relocated/inputs/instruments.yaml",
+      "sizeBytes": 149,
+      "sha256": "be4875526b82552e03e25f54d6c1fd6eebfe3c8a2d71a6de54d13f5de67f7491"
+    },
+    {
+      "path": "replay/ttfm-only/pair-b/results/run-0002/backtest-results.json",
+      "sizeBytes": 642,
+      "sha256": "124ceb9d141550ba1268d1c1c866b2d128f756dab844f656a6d6f20fda548497"
+    },
+    {
+      "path": "replay/ttfm-only/pair-b/results/run-0002/equity-curve.csv",
+      "sizeBytes": 2863052,
+      "sha256": "0cf875201ca6d2e8b7088fbac690bfa0c85864465054b75748b80fbb70e4dab7"
+    },
+    {
+      "path": "replay/ttfm-only/pair-b/results/run-0002/events.jsonl",
+      "sizeBytes": 6610354,
+      "sha256": "57c52c1a81fb30aa3dedf7d2b4e37cfa293ce17f1fb9ba2faf11e577ff6a8719"
+    },
+    {
+      "path": "replay/ttfm-only/pair-b/results/run-0002/fills.csv",
+      "sizeBytes": 1570,
+      "sha256": "4b0d24de6cd801264b4fe08f1d275e95c9d8320a74197babde660546e1a0f1d2"
+    },
+    {
+      "path": "replay/ttfm-only/pair-b/results/run-0002/orders.csv",
+      "sizeBytes": 3069,
+      "sha256": "07f4249567eac220bcced41a7f89ad21581d343016125b3bd5b836d4066c6dab"
+    },
+    {
+      "path": "replay/ttfm-only/pair-b/results/run-0002/rejected-signals.csv",
+      "sizeBytes": 102,
+      "sha256": "5715e99886d9875746b3c479067388608c472c309d7cdeff92222f3b1d9d15ca"
+    },
+    {
+      "path": "replay/ttfm-only/pair-b/results/run-0002/run-manifest.json",
+      "sizeBytes": 2627,
+      "sha256": "81050ecc8e4300592fee7c5795f5d63ddbb5bb2c5674918d9f025099e9ab0abe"
+    },
+    {
+      "path": "replay/ttfm-only/pair-b/results/run-0002/signals.csv",
+      "sizeBytes": 1099,
+      "sha256": "44552619693db6693991184717ae46d94113dd936a3bd1242ed5b8157a6ff131"
+    },
+    {
+      "path": "replay/ttfm-only/pair-b/results/run-0002/trades.csv",
+      "sizeBytes": 1111,
+      "sha256": "5065e233296efe466252b32634a3bd39e26875be143dd4c5e103bb73b633fee2"
+    },
+    {
+      "path": "replay/ttfm-only/pair-b/stderr.log",
+      "sizeBytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "replay/ttfm-only/pair-b/stdout.log",
+      "sizeBytes": 1874654,
+      "sha256": "b26086d152f1e186195be97c1163f8d6898f601926a7798e6a8d4dbf503dc30a"
+    },
+    {
+      "path": "rss.log",
+      "sizeBytes": 242,
+      "sha256": "c9f8a8b127976bd8c522e58d57297205d2f9362b3d5a4edad10cbee1278c5e89"
+    },
+    {
+      "path": "rss/inputs/bars.csv",
+      "sizeBytes": 2102797,
+      "sha256": "8b07b74223e3d9ba0bd41b948f2f753f2d10516db0458528eebf829eedbd13ac"
+    },
+    {
+      "path": "rss/inputs/calendar.yaml",
+      "sizeBytes": 3324,
+      "sha256": "49d4fe5c953a6b6b1e0643a691f710df6576b49c2aaafc06700c349fd25cbeb2"
+    },
+    {
+      "path": "rss/inputs/instruments.yaml",
+      "sizeBytes": 149,
+      "sha256": "be4875526b82552e03e25f54d6c1fd6eebfe3c8a2d71a6de54d13f5de67f7491"
+    },
+    {
+      "path": "rss/results/run-0001/backtest-results.json",
+      "sizeBytes": 642,
+      "sha256": "124ceb9d141550ba1268d1c1c866b2d128f756dab844f656a6d6f20fda548497"
+    },
+    {
+      "path": "rss/results/run-0001/equity-curve.csv",
+      "sizeBytes": 2863052,
+      "sha256": "0cf875201ca6d2e8b7088fbac690bfa0c85864465054b75748b80fbb70e4dab7"
+    },
+    {
+      "path": "rss/results/run-0001/events.jsonl",
+      "sizeBytes": 6610354,
+      "sha256": "57c52c1a81fb30aa3dedf7d2b4e37cfa293ce17f1fb9ba2faf11e577ff6a8719"
+    },
+    {
+      "path": "rss/results/run-0001/fills.csv",
+      "sizeBytes": 1570,
+      "sha256": "4b0d24de6cd801264b4fe08f1d275e95c9d8320a74197babde660546e1a0f1d2"
+    },
+    {
+      "path": "rss/results/run-0001/orders.csv",
+      "sizeBytes": 3069,
+      "sha256": "07f4249567eac220bcced41a7f89ad21581d343016125b3bd5b836d4066c6dab"
+    },
+    {
+      "path": "rss/results/run-0001/rejected-signals.csv",
+      "sizeBytes": 102,
+      "sha256": "5715e99886d9875746b3c479067388608c472c309d7cdeff92222f3b1d9d15ca"
+    },
+    {
+      "path": "rss/results/run-0001/run-manifest.json",
+      "sizeBytes": 2627,
+      "sha256": "81050ecc8e4300592fee7c5795f5d63ddbb5bb2c5674918d9f025099e9ab0abe"
+    },
+    {
+      "path": "rss/results/run-0001/signals.csv",
+      "sizeBytes": 1099,
+      "sha256": "44552619693db6693991184717ae46d94113dd936a3bd1242ed5b8157a6ff131"
+    },
+    {
+      "path": "rss/results/run-0001/trades.csv",
+      "sizeBytes": 1111,
+      "sha256": "5065e233296efe466252b32634a3bd39e26875be143dd4c5e103bb73b633fee2"
+    },
+    {
+      "path": "rss/rss-measurement.json",
+      "sizeBytes": 8377,
+      "sha256": "ac369e7c52049d3332eb5d3c3d993b89a3c6bcf5399263b7ccf0e6abc0cbece7"
+    },
+    {
+      "path": "rss/rss-measurement.json.sha256",
+      "sizeBytes": 87,
+      "sha256": "c3641497300b6c462705deaa878cf0c27deca3884d5b3759446d783c4c41b6fb"
+    },
+    {
+      "path": "rss/stderr.log",
+      "sizeBytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "rss/stdout.log",
+      "sizeBytes": 1874634,
+      "sha256": "814de04f38c5d3345080f71deb2d3d7f4c55689e7aa06cd6ec8cf1c1328a366e"
+    },
+    {
+      "path": "rss/time.txt",
+      "sizeBytes": 2286,
+      "sha256": "386754b051506b8a68bddf973545e1006591065af566fee4cb0144b659bb0963"
+    },
+    {
+      "path": "verify.log",
+      "sizeBytes": 38518650,
+      "sha256": "aac6760d7779b613de3f94de0e645c8408f028e0ceaeb803c3c4f350354d3f83"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+$ openspec validate --archived --strict
+✓ change/2026-12-14-p0-foundation
+✓ change/2026-12-15-p1-market-data
+✓ change/2026-12-16-p2-analysis-providers
+✓ change/2026-12-16-p3-restricted-ttfm-strategy
+✓ change/2026-12-17-p4-replay-risk-simulator-reporting
+✓ change/2026-12-17-p5-jadecap-combined-evaluation
+✓ change/2026-12-18-p6-evaluation-reproducibility-architecture-review
+Totals: 7 passed, 0 failed (7 items)
+exit status: 0

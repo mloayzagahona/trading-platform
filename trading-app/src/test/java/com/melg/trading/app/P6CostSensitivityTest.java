@@ -69,7 +69,10 @@ class P6CostSensitivityTest {
             .anyMatch(event ->
                 "TARGET_MODIFIED".equals(event.get("type").asString())
                     && "21504.00".equals(event.get("detail").asString())));
-    assertEquals(1, Files.readAllLines(zero.resolve("run-0001/trades.csv")).size());
+    var zeroTradeLines = Files.readAllLines(zero.resolve("run-0001/trades.csv"));
+    assertEquals(1, zeroTradeLines.size());
+    assertTrue(zeroTradeLines.getFirst().startsWith("schema_version,trade_id,intent_id"));
+    assertTrue(P6Csv.read(zero.resolve("run-0001/trades.csv")).isEmpty());
 
     assertClosedCase(
         baseline,

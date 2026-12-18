@@ -9,9 +9,9 @@ Runtime behavior corrections require separate approval and are not implementatio
 **Modules:** `trading-app` (test scope), `scripts/`
 **Dependencies:** None — this group is foundational and feeds all others.
 
-- [x] 1.1 Create the P6 `implementation-evidence.md` matrix with POC-R01–R20 and P6-R01–R11/subchecks. Map each to existing assertions or the additions below; verify all rows have expectation, test/fixture, observed outcome, and evidence-location fields, initially NOT VERIFIED.
+- [x] 1.1 Create the P6 `implementation-evidence.md` matrix with POC-R01–R20 and P6-R01–R11/subchecks. Map each to existing assertions or the additions below; verify all rows have expectation, test/fixture, observed outcome, and evidence-location fields; initially mark them NOT VERIFIED.
 - [x] 1.2 Add a deterministic test-side export command for the existing bullish `P5ReplayFixture` fill case, including metadata/calendar copies and digests. Verify two exports have identical bytes and the exported fixture reproduces the existing JadeCap known-answer assertions.
-- [x] 1.3 Document fixture preparation and identity-capture commands beside the evaluation instructions. Verify P3/P4 `digests.sha256` checks still pass and no frozen files or accepted trace expectations changed.
+- [x] 1.3 Document fixture preparation and identity-capture commands beside the evaluation instructions. Verify P3/P4 `digests.sha256` checks still pass and that no frozen files or accepted trace expectations have changed.
 
 **Group acceptance:** The evidence matrix exists in committed Markdown, the fixture export produces deterministic bytes, and frozen digest checks pass unchanged.
 
@@ -83,7 +83,7 @@ Runtime behavior corrections require separate approval and are not implementatio
 
 - [x] 6.1 Inventory all actual supported root/nested configuration namespaces and add valid controls plus one-unknown-field packaged probes for each, including the two observed typo spellings. Verify the inventory covers backtesting and JadeCap configuration and any additional supported namespace.
 - [x] 6.2 Add field-diagnostic, nonzero-exit, no-success-artifact, and no-replay-start assertions, corroborating startup ordering through a counting source/listener seam as needed. Verify each probe reports the actual pass/fail result and documents its no-start observation.
-- [x] 6.3 Record the defect and separately approved correction dependency without editing production behavior. Verify the evidence either links the correction and passing current probes or explicitly retains FAIL/NOT VERIFIED and a NO-GO blocker. Document that corrected runtime code requires rebuilding the final evaluated executable and refreshing evidence.
+- [x] 6.3 Record the defect and separately approved correction dependency without editing production behavior. Verify the evidence either links the correction with passing probes or explicitly retains FAIL/NOT VERIFIED and a NO-GO blocker. Document that corrected runtime code requires rebuilding the final evaluated executable and refreshing evidence.
 - [x] 6.4 Update the matrix with namespace inventory, probe results, and blocker disposition for P6-R11.
 
 **Group acceptance:** Every supported namespace has a valid control and a failing typo probe, the observed typo cases are recorded as FAIL/NOT VERIFIED, and the NO-GO blocker is documented with a separately approved correction reference.
@@ -99,7 +99,7 @@ Runtime behavior corrections require separate approval and are not implementatio
 - [x] 7.2 Add or identify phase-order assertions and document the actual core-port/strategy-engine arbitration path. Verify ordinary observers precede interval execution and analysis/strategy follow execution and feedback, explicitly reconciling parent §6.1 without changing order.
 - [x] 7.3 Review both native-rule maps against tests and document JadeCap net-versus-gross reward/risk and rounding direction dispositions. Verify every finding/limitation identifies its affected acceptance requirement.
 - [x] 7.4 Capture the P3 synthetic extension proof, `b28fa99..97b42f1` source comparison, and `97b42f1..<evaluated-revision>` follow-on comparison. Verify each affected area has approval reference, impact, and current evidence, with explicit no-relevant-change statements where applicable.
-- [x] 7.5 Add a full-suite JaCoCo XML extraction command for `ExecutionSimulator`, `RiskManager`, `TradingLedger`, and `BacktestRun`. Verify covered/missed branch counts and per-class ratios match XML, missing measurements block GO, and below-90% values require explicit maintainer exception references naming untested behaviors.
+- [x] 7.5 Add a full-suite JaCoCo XML extraction command for `ExecutionSimulator`, `RiskManager`, `TradingLedger`, and `BacktestRun`. Verify covered/missed branch counts and per-class ratios match the XML, missing measurements block GO, and below-90% values require explicit maintainer exception references naming untested behaviors.
 - [x] 7.6 Address meaningful causal/negative-path coverage gaps with focused tests where possible. Verify those tests pass and document remaining measured exception requests without granting approval on the maintainer's behalf.
 - [x] 7.7 Add the packaged P4 peak-RSS measurement command and retention notes. Verify the measured process is the replay JVM and the record includes fixture rows/bytes, runtime, command, and CSV/journal/report memory limitations with no scalability threshold.
 - [x] 7.8 Update the matrix with architecture findings, per-class branch counts, coverage dispositions, and memory baseline for P6-R07–R09.
@@ -118,7 +118,7 @@ Runtime behavior corrections require separate approval and are not implementatio
 - [x] 8.3 Publish the full evidence bundle keyed by source revision and executable digest and finalize the compact evidence record. Verify retrieval location/checksum and clean-checkout reproduction instructions cover every matrix row and generated report.
 - [x] 8.4 Apply the P6-R10 exit rules to recommend GO or NO-GO, label synthetic architectural proof only, and identify remaining limits/blockers. Verify every mandatory gap forces NO-GO and coverage exceptions have explicit maintainer references.
 - [x] 8.5 Present the evidence for a separate maintainer exit decision and record its actual disposition or pending state, keeping next-scope authorization separate. Verify no evaluation outcome is represented as permission for empirical research or broker/paper/live trading.
-- [x] 8.6 Validate the change with `openspec validate p6-evaluation-reproducibility-architecture-review --strict`, check whitespace, and update milestone evidence links. Verify planning/implementation status reflects actual completed work and any unresolved blockers.
+- [x] 8.6 Validate archived changes with `openspec validate --archived --strict`, check whitespace, and update milestone evidence links. Verify planning/implementation status reflects actual completed work and any unresolved blockers.
 
 **Group acceptance:** The evidence bundle is published and retrievable, the matrix is complete with PASS/FAIL/NOT VERIFIED for every row, the GO/NO-GO recommendation is supported by the evidence, and the maintainer's separate exit decision is recorded.
 
@@ -133,13 +133,6 @@ Group 1 ─┬─→ Group 2 ─┬─→ Group 3 ─┬─→ Group 5 ─┬─
          │            │            │            │            │
          └─→ Group 4 ─┘            └─→ Group 6 ─┘            └──→ Group 8
 ```
-
-- **Groups 1, 2, 4** can start immediately (Group 4 needs Group 1's fixture export).
-- **Group 3** follows Group 2.
-- **Group 5** (packaged runs) needs Groups 1, 3, and 4.
-- **Group 6** (strict-config probes) uses the same runner as Group 5.
-- **Group 7** needs all prior evidence.
-- **Group 8** is the final gate and requires a clean identified revision.
 
 ## Workflow follow-up
 

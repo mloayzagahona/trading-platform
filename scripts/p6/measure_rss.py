@@ -28,6 +28,13 @@ def parse_time_log(text: str) -> dict:
     }
 
 
+def count_fixture_rows(bars: Path) -> int:
+    rows = len(bars.read_text(encoding="utf-8").splitlines()) - 1
+    if rows < 1:
+        raise runner.PackagedReplayError(f"fixture bars.csv is empty: {bars}")
+    return rows
+
+
 def measure(
     prepared_dir: Path,
     output_dir: Path,
@@ -83,7 +90,7 @@ def measure(
     time_text = time_log.read_text(encoding="utf-8")
     timing = parse_time_log(time_text)
     bars = p4_fixture / "bars.csv"
-    rows = len(bars.read_text(encoding="utf-8").splitlines()) - 1
+    rows = count_fixture_rows(bars)
     document = {
         "schemaVersion": "p6-rss-v1",
         "sourceRevision": source_revision,

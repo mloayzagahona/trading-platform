@@ -48,7 +48,7 @@ Alternative: make all evidence new end-to-end fixtures. Rejected because it dupl
 
 ### 3. Use an external packaged-replay runner
 
-Add a small evaluation command under `scripts/` that accepts the packaged JAR and prepared fixtures. Perform dependency resolution, build, and fixture export before entering the network-disabled replay phase. The default Linux path wraps each `java -jar` invocation in `unshare --user --map-current-user --net --`; documented Docker `--network none` is a fallback when user namespaces are unavailable. Missing isolation fails closed with an explicit error and never falls back online.
+Add a small evaluation command under `scripts/` that accepts the packaged JAR and prepared fixtures. Perform dependency resolution, build, and fixture export before entering the network-disabled replay phase. The runner wraps each `java -jar` invocation in `unshare --user --map-current-user --net --` and requires that isolation. Missing isolation fails closed with an explicit error and never falls back online or to a container path.
 
 Run packaged replay, configuration probes, and RSS measurement with a pinned minimal child environment (`TZ=UTC`, `LANG`/`LC_ALL=C.UTF-8`, inherited `PATH`/`HOME` only) and record the effective pinned variables plus stripped ambient variable names. Remove ambient `TRADING_*`, `SPRING_*`, `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`, and `JDK_JAVA_OPTIONS` overrides so ambient state such as `TRADING_MODE=paper` cannot change results or fail startup while recorded arguments stay identical.
 
@@ -86,11 +86,11 @@ Alternative: implement broad strict binding in P6. Rejected by the standalone sc
 
 ### 7. Bind evidence, coverage, and architecture conclusions to the revision
 
-Commit a compact `implementation-evidence.md` beside this change's artifacts. During execution, collect full logs, fixture exports, six run directories, sensitivity outputs, dependency/SBOM evidence, and coverage XML under `target/p6-evaluation/<revision>/<executable-digest>/`. Publish the bundle to a retained build-artifact location and record its locator and checksum; a disposable local `target` path alone is not the final retention record.
+Commit a compact `implementation-evidence.md` beside this change's artifacts. During execution, collect full logs, fixture exports, six run directories, sensitivity outputs, dependency/SBOM evidence, and coverage XML under `target/p6-evaluation/<revision>/<executable-digest>/`. Publish the bundle to a retained build-artifact location (a shared/CI artifact store or committed archive) with a manifest of relative paths, sizes, and hashes, and record its locator and checksum; a disposable local `target` path alone is not the final retention record.
 
 Use a clean committed source revision for final exit evidence. A working-tree trial may aid development but cannot stand in for the identified final build. Record exact invocation/environment identities and descriptor versions from the evaluated providers. Keep effective semantic configuration digests distinct from fixture-file digests and preserve the runtime's existing hash algorithm.
 
-Run `./mvnw spotless:apply` and `./mvnw -B verify` with Java 25. Immediately preserve the full-suite aggregate XML before focused commands. Extract production class BRANCH counters for `ExecutionSimulator`, `RiskManager`, `TradingLedger`, and `BacktestRun`; compute each ratio separately, without package averages or rounding a shortfall up to 90%. Missing counters are NOT VERIFIED. Add meaningful causal/negative-path tests where appropriate; only the maintainer can approve a measured exception. Record explicitly that P6-R08 converts the parent §10.2 *proposed initial* 90% branch gate for critical simulator/risk rules into a binding per-class gate for four classes, including `TradingLedger` and `BacktestRun`; the approval reference is the P6 planning decisions and this can be one reason for a `NO-GO` when exceptions are absent.
+Run `./mvnw spotless:apply` and `./mvnw -B verify` with Java 25. Immediately preserve the full-suite aggregate XML before focused commands. Extract production class BRANCH counters for `ExecutionSimulator`, `RiskManager`, `TradingLedger`, and `BacktestRun`; compute each ratio separately, without package averages or rounding a shortfall up to 90%. Missing counters are NOT VERIFIED. Add meaningful causal/negative-path tests where appropriate; only the maintainer can approve a measured exception. Record explicitly that P6-R08 converts the parent §10.2 *proposed initial* 90% branch gate for critical simulator/risk rules into a binding 90% branch gate for each of these four classes, including `TradingLedger` and `BacktestRun`; the approval reference is the P6 planning decisions and this can be one reason for a `NO-GO` when exceptions are absent.
 
 Review ADRs 0001–0004, architecture test coverage, resolved dependencies/SBOM, observer/evaluation phase evidence, and both native-rule maps. Preserve `b28fa99..97b42f1` as the P5 extension proof, then review `97b42f1..<evaluated-revision>` by affected area with approval references and current checks. Record no-change areas explicitly.
 
@@ -110,10 +110,10 @@ An evaluation can finish with NO-GO when the evidence identifies blockers. Maint
 - **Generated P5 inputs are temporary today** → Provide a deterministic export command and digest checks before packaged replay.
 - **False confidence from reversed lists that never reach composition** → Assert the list at the actual input seam and retain observed order.
 - **Coverage overwritten by focused tests** → Copy full-suite XML immediately after verify and tie it to the evaluated revision.
-- **Unavailable network namespace or artifact retention facility** → Record missing evidence explicitly; use the documented isolated-container alternative where available.
+- **Unavailable network namespace or artifact retention facility** → Record missing evidence explicitly and do not execute the packaged replay; the runner requires `unshare` and has no container fallback.
 - **Post-P5 source drift** → Review the second source interval and rebuild evidence after runtime corrections.
 - **Scope creep from uncovered defects** → Record a finding and a separate approval dependency; do not alter production semantics in this change.
 
 ## Migration Plan
 
-There is no runtime deployment or data migration. Land evaluation tests, helpers, commands, and documentation; run them on a clean identified revision; publish the evidence bundle; obtain a separate maintainer exit decision. Rollback removes the additive evaluation assets and documentation without changing runtime behavior or frozen fixtures.
+There is no runtime deployment or data migration. Add evaluation tests, helpers, commands, and documentation; run them on a clean identified revision; publish the evidence bundle; obtain a separate maintainer exit decision. Rollback removes the additive evaluation assets and documentation without changing runtime behavior or frozen fixtures.

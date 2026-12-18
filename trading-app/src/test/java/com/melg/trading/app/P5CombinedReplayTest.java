@@ -222,6 +222,17 @@ class P5CombinedReplayTest {
   }
 
   private static void assertReversedCompositionInputOrder(Combined forward, Combined reversed) {
+    // Forward relies on production auto-install: only JadeCap is explicitly registered and
+    // InstalledProviders appends TTFM. Reversed explicitly registers TTFM so the captured
+    // registered input order is reversed; the effective orders are exact reverses.
+    assertEquals(
+        java.util.List.of(com.melg.trading.analysis.jadecap.JadeCapAnalysisProvider.PROVIDER_ID),
+        forward.registeredAnalysisOrder());
+    assertEquals(
+        java.util.List.of(
+            com.melg.trading.analysis.ttfm.TtfmDetectorProvider.PROVIDER_ID,
+            com.melg.trading.analysis.jadecap.JadeCapAnalysisProvider.PROVIDER_ID),
+        reversed.registeredAnalysisOrder());
     assertEquals(
         java.util.List.of(
             com.melg.trading.analysis.jadecap.JadeCapAnalysisProvider.PROVIDER_ID,

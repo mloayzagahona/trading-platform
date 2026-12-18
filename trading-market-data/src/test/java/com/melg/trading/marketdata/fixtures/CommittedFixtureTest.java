@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.melg.trading.core.CandleBar;
 import com.melg.trading.core.ReplayRange;
 import com.melg.trading.core.Timeframe;
 import com.melg.trading.marketdata.aggregation.SessionBarAggregator;
@@ -18,6 +19,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -65,24 +67,46 @@ class CommittedFixtureTest {
 
   @Test
   void holidaySpanningFixtureReplaysWithoutMissingMinuteOrGapErrors() {
+    // Committed synthetic fixture (data/synthetic/holiday-closures, introduced with P1):
+    // two 390-minute sessions separated by the 2026-01-19 closed date.
     Path fixture = fixturesRoot().resolve("holiday-closures");
     YamlExchangeCalendar calendar = CalendarLoader.load(fixture.resolve("calendar.yaml"));
+    Instant rangeStart = Instant.parse("2026-01-16T14:30:00Z");
+    Instant rangeEnd = Instant.parse("2026-01-20T21:00:00Z");
     SessionBarAggregator aggregation =
         new SessionBarAggregator(
-            calendar,
-            List.of(Timeframe.MINUTE_1),
-            new ReplayRange(
-                Instant.parse("2026-01-16T14:30:00Z"), Instant.parse("2026-01-20T21:00:00Z")));
-    int closedBars = 0;
+            calendar, List.of(Timeframe.MINUTE_1), new ReplayRange(rangeStart, rangeEnd));
+    var published = new ArrayList<CandleBar>();
     try (var bars =
         new CsvBarSource(fixture.resolve("bars.csv"), "MNQ-SYNTHETIC", TICK_SIZE).open()) {
       for (var bar : bars.toList()) {
-        closedBars += aggregation.accept(bar).size();
+        published.addAll(aggregation.accept(bar));
       }
     }
     aggregation.finish();
 
-    assertEquals(780, closedBars);
+    assertEquals(780, published.size());
+    assertTrue(published.stream().noneMatch(CandleBar::truncated), "unexpected truncated bar");
+    Instant firstSessionCutoff = Instant.parse("2026-01-17T00:00:00Z");
+    var firstSession =
+        published.stream().filter(bar -> bar.start().isBefore(firstSessionCutoff)).toList();
+    var secondSession =
+        published.stream().filter(bar -> !bar.start().isBefore(firstSessionCutoff)).toList();
+    assertEquals(390, firstSession.size());
+    assertEquals(390, secondSession.size());
+    assertEquals(Instant.parse("2026-01-16T14:30:00Z"), firstSession.getFirst().start());
+    assertEquals(Instant.parse("2026-01-16T21:00:00Z"), firstSession.getLast().end());
+    assertEquals(Instant.parse("2026-01-20T14:30:00Z"), secondSession.getFirst().start());
+    assertEquals(Instant.parse("2026-01-20T21:00:00Z"), secondSession.getLast().end());
+    for (var session : List.of(firstSession, secondSession)) {
+      for (int index = 0; index < session.size(); index++) {
+        CandleBar bar = session.get(index);
+        assertEquals(60, bar.end().getEpochSecond() - bar.start().getEpochSecond());
+        if (index > 0) {
+          assertEquals(session.get(index - 1).end(), bar.start(), "unexpected gap marker");
+        }
+      }
+    }
   }
 
   @Test

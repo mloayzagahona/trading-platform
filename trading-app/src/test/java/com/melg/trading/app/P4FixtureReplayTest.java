@@ -108,7 +108,10 @@ class P4FixtureReplayTest {
     assertDecimal(open.get("unrealizedGrossPnl"), "-2.00");
     assertEquals(1, resultsJson.get("fillCount").asInt());
     assertEquals(4, resultsJson.get("orderCount").asInt());
-    assertEquals(1, Files.readString(runDir.resolve("trades.csv")).lines().count());
+    var tradeLines = Files.readAllLines(runDir.resolve("trades.csv"));
+    assertEquals(1, tradeLines.size());
+    assertTrue(tradeLines.getFirst().startsWith("schema_version,trade_id,intent_id"));
+    assertTrue(P6Csv.read(runDir.resolve("trades.csv")).isEmpty());
     Path fills = runDir.resolve("fills.csv");
     assertEquals(2, Files.readAllLines(fills).size());
     assertEquals("ENTRY", csvValue(fills, 0, "role"));

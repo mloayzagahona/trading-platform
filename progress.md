@@ -1,6 +1,6 @@
 # POC Progress
 
-**Current status:** P0 through P5 are implemented, verified, synced, and archived. P6 evaluation is complete for clean revision `65a07c9`; its recommendation is **NO-GO** pending a separate maintainer exit decision, with archive pending.
+**Current status:** P0 through P5 are implemented, verified, synced, and archived. P6 evaluation is complete for clean revision `65a07c9`; its recommendation is **NO-GO**, the P6 change is archived, and the separate maintainer exit decision remains pending.
 
 ## Milestone tracker
 
@@ -18,8 +18,8 @@
 
 For every milestone in this tracker, draft and review a standalone EARS specification under `specifications/` before creating its OpenSpec change. Link the document in **Spec file ready**; the [POC roadmap](specifications/TradingPlatform-POC-Specification-v0.1.md#103-implementation-milestones) alone does not count. P0 and P1 are already archived and link to their accepted main specs.
 
-The maintainer creates OpenSpec objects after the standalone document is ready. Leave OpenSpec unchanged unless the maintainer explicitly requests an OpenSpec action. Update the tracker when a milestone advances, with links to its artifacts and acceptance evidence.
+The maintainer creates OpenSpec objects after the standalone document is ready. Leave OpenSpec unchanged unless the maintainer explicitly requests an OpenSpec action. Update the tracker when a milestone advances, with links to its artifacts and acceptance evidence. Archive directory names use the UTC archive date; `.openspec.yaml` `created` is the local creation date, so an evening archive can carry the next UTC date (for example, P6 was created 2026-12-17 and archived 2026-12-18 UTC).
 
 ## Next activity
 
-Review the [P6 evaluation evidence](openspec/changes/archive/2026-12-18-p6-evaluation-reproducibility-architecture-review/implementation-evidence.md) and [architecture review](openspec/changes/archive/2026-12-18-p6-evaluation-reproducibility-architecture-review/architecture-review.md), then record the separate maintainer exit decision. A future GO requires a separately approved strict-configuration correction and explicit maintainer disposition of the three below-90% branch-coverage exception requests; rebuild and refresh evidence on a new clean revision afterward. The P6 change is archived; its NO-GO recommendation remains pending the maintainer decision.
+Review the [P6 evaluation evidence](openspec/changes/archive/2026-12-18-p6-evaluation-reproducibility-architecture-review/implementation-evidence.md) and [architecture review](openspec/changes/archive/2026-12-18-p6-evaluation-reproducibility-architecture-review/architecture-review.md), then record the separate maintainer exit decision. A future GO requires a separately approved strict-configuration correction and explicit maintainer disposition of the three exception requests for classes below the 90% branch-coverage target; rebuild and refresh evidence on a new clean revision afterward. The P6 change is archived; its NO-GO recommendation remains pending the maintainer decision.

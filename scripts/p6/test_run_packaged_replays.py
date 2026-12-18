@@ -20,7 +20,7 @@ import run_packaged_replays as runner
 
 class PackagedReplayRunnerTest(unittest.TestCase):
     def test_comparison_detects_altered_copied_output(self) -> None:
-        with tempfile.TemporaryDirectory(dir="/tmp/opencode") as temporary:
+        with tempfile.TemporaryDirectory() as temporary:
             first = Path(temporary) / "first"
             second = Path(temporary) / "second"
             for directory in (first, second):
@@ -40,7 +40,7 @@ class PackagedReplayRunnerTest(unittest.TestCase):
             self.assertIn("signals.csv", str(context.exception))
 
     def test_missing_copied_artifact_is_not_normalized_away(self) -> None:
-        with tempfile.TemporaryDirectory(dir="/tmp/opencode") as temporary:
+        with tempfile.TemporaryDirectory() as temporary:
             first = Path(temporary) / "first"
             second = Path(temporary) / "second"
             for directory in (first, second):
@@ -119,6 +119,13 @@ class PackagedReplayRunnerTest(unittest.TestCase):
                 f"{digest}  bars.csv\n", encoding="utf-8"
             )
             self.assertEqual({"bars.csv": digest}, runner.verify_digest_file(directory))
+            (directory / "digests.sha256").write_text("malformed\n", encoding="utf-8")
+            with self.assertRaises(runner.PackagedReplayError) as malformed:
+                runner.verify_digest_file(directory)
+            self.assertIn("malformed fixture digest line", str(malformed.exception))
+            (directory / "digests.sha256").write_text(
+                f"{digest}  bars.csv\n", encoding="utf-8"
+            )
             (directory / "bars.csv").write_bytes(b"changed")
             with self.assertRaises(runner.PackagedReplayError):
                 runner.verify_digest_file(directory)
@@ -127,6 +134,19 @@ class PackagedReplayRunnerTest(unittest.TestCase):
         self.assertEqual(
             ["/bin/true", "--user", "--map-current-user", "--net", "--"], prefix
         )
+
+    def test_run_command_wraps_timeout_and_execution_errors(self) -> None:
+        with mock.patch.object(
+            subprocess, "run", side_effect=subprocess.TimeoutExpired(["missing"], 1)
+        ):
+            with self.assertRaises(runner.PackagedReplayError) as timeout:
+                runner.run_command(["missing"], Path("."), timeout=1)
+            self.assertIn("command failed to execute", str(timeout.exception))
+            self.assertIn("missing", str(timeout.exception))
+        with mock.patch.object(subprocess, "run", side_effect=OSError("not found")):
+            with self.assertRaises(runner.PackagedReplayError) as missing:
+                runner.run_command(["missing"], Path("."))
+            self.assertIn("missing", str(missing.exception))
 
     def test_descriptor_inventory_and_known_answer_validation(self) -> None:
         descriptor = {

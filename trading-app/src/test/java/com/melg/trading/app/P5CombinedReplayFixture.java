@@ -93,6 +93,10 @@ record P5CombinedReplayFixture(Path temporary) {
               .map(factory -> factory.descriptor().profileId())
               .toList();
       if (profiles.equals(BOTH)) {
+        // Forward composition uses production auto-install: JadeCapInstallation registers JadeCap
+        // and InstalledProviders appends TTFM, so only JadeCap is explicitly registered. Reversed
+        // composition registers TTFM through the test initializer (sorted first) before
+        // auto-installed JadeCap, forcing the reverse order through the same composition seam.
         assertEquals(
             reversed
                 ? List.of(TtfmDetectorProvider.PROVIDER_ID, JadeCapAnalysisProvider.PROVIDER_ID)
