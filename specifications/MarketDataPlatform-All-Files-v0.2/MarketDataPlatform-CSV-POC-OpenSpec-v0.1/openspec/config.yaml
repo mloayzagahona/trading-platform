@@ -1,0 +1,14 @@
+schema: spec-driven
+context: |
+  Trading POC, local-first BACKTEST_ONLY. Java 25, Spring Boot 4.x, Maven,
+  com.melg.trading, Apache Commons CSV, Java NIO, Bucket4j, Spring RestClient, TA4J.
+  CSV snapshots, no database. Synthetic fixtures until actual data rights confirmed.
+  Existing strategy and platform specifications remain unchanged.
+rules:
+  specs:
+    - Use EARS SHALL statements and stable MD requirement IDs.
+    - Provide positive and negative WHEN/THEN scenarios for every requirement.
+  design:
+    - Record explicit calendar, rollover, precision, traceability and data rights.
+  tasks:
+    - Map every task to RTM requirements and acceptance evidence before completion.
