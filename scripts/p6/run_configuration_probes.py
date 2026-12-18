@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import shutil
 import sys
 from pathlib import Path
 
@@ -77,18 +76,22 @@ def execute_probe(
     repo_root: Path,
     isolator: str,
     java: str,
+    force: bool = False,
+    allow_dirty: bool = False,
 ) -> dict:
     preparation = json.loads((prepared_dir / "preparation.json").read_text(encoding="utf-8"))
-    jar = Path(preparation["jarPath"]).resolve()
-    fixture = Path(preparation["fixtureDirectory"]).resolve()
-    runner.verify_digest_file(fixture)
+    prepared = runner.verify_prepared_inputs(
+        preparation, repo_root, allow_dirty=allow_dirty
+    )
+    jar = prepared["jar"]
+    fixture = prepared["fixture"]
     isolation_prefix = runner.validate_isolation(isolator)
     pinned_env = runner.replay_environment()
-    source_revision = runner.run_command(["git", "rev-parse", "HEAD"], repo_root).stdout.strip()
-    dirty = bool(runner.run_command(["git", "status", "--porcelain"], repo_root).stdout.strip())
-    if output_dir.exists():
-        shutil.rmtree(output_dir)
-    output_dir.mkdir(parents=True)
+    source_revision = prepared["sourceRevision"]
+    dirty = prepared["dirty"]
+    runner.prepare_output_directory(
+        output_dir, repo_root, force=force, label="output directory"
+    )
     namespace_results = []
     all_passed = True
     for definition in probe_definitions():
@@ -174,8 +177,10 @@ def execute_probe(
         "schemaVersion": "p6-configuration-probes-v1",
         "sourceRevision": source_revision,
         "workingTreeClean": not dirty,
+        "developmentTrial": allow_dirty,
         "jarPath": str(jar),
-        "jarSha256": preparation["jarSha256"],
+        "jarSha256": prepared["jarSha256"],
+        "descriptorInventorySha256": prepared["descriptorInventorySha256"],
         "isolation": {
             "mode": "unshare-network-namespace",
             "commandPrefix": isolation_prefix,
@@ -239,7 +244,9 @@ def run_probe(
         "stdoutHasReplayCompleted": "ReplayCompleted" in (result.stdout or ""),
         "resultEntries": entries,
         "completedRunDirectories": len(completed_runs),
-        "manifestStatus": "COMPLETED" if statuses == {"COMPLETED"} else ",".join(sorted(statuses)),
+        "manifestStatus": "COMPLETED"
+        if statuses == {"COMPLETED"}
+        else ",".join(sorted(status or "MISSING" for status in statuses)),
         "output": output[-4000:],
         "stdoutLog": str(log_dir / "stdout.log"),
         "stderrLog": str(log_dir / "stderr.log"),
@@ -253,6 +260,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo-root", type=Path, default=runner.repo_root_from_script())
     parser.add_argument("--network-isolator", default="unshare")
     parser.add_argument("--java", default="java")
+    parser.add_argument("--force", action="store_true")
+    parser.add_argument("--allow-dirty", action="store_true")
     args = parser.parse_args(argv)
     try:
         document = execute_probe(
@@ -261,6 +270,8 @@ def main(argv: list[str] | None = None) -> int:
             args.repo_root.resolve(),
             args.network_isolator,
             args.java,
+            force=args.force,
+            allow_dirty=args.allow_dirty,
         )
     except runner.PackagedReplayError as error:
         print(f"ERROR: {error}", file=sys.stderr)

@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import copy
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -62,6 +64,7 @@ class PackagedReplayRunnerTest(unittest.TestCase):
         ambient = {
             "PATH": "/usr/bin:/bin",
             "HOME": "/tmp/home",
+            "JAVA_HOME": "/opt/java",
             "TRADING_MODE": "paper",
             "TRADING_MARKET_DATA_TIMEFRAMES": "1m",
             "SPRING_PROFILES_ACTIVE": "json-logs",
@@ -78,6 +81,7 @@ class PackagedReplayRunnerTest(unittest.TestCase):
             self.assertEqual("C.UTF-8", env["LC_ALL"])
             self.assertEqual("/usr/bin:/bin", env["PATH"])
             self.assertEqual("/tmp/home", env["HOME"])
+            self.assertEqual("/opt/java", env["JAVA_HOME"])
             for removed in (
                 "TRADING_MODE",
                 "TRADING_MARKET_DATA_TIMEFRAMES",
@@ -103,6 +107,156 @@ class PackagedReplayRunnerTest(unittest.TestCase):
                 },
                 set(provenance["strippedAmbientVariables"]),
             )
+
+    def test_git_provenance_checks_return_codes_and_dirty_tree(self) -> None:
+        clean = [
+            subprocess.CompletedProcess(["git"], 0, "abc123\n", ""),
+            subprocess.CompletedProcess(["git"], 0, "", ""),
+        ]
+        with mock.patch.object(runner, "run_command", side_effect=clean):
+            revision, dirty, lines = runner.git_provenance(Path("."))
+        self.assertEqual("abc123", revision)
+        self.assertFalse(dirty)
+        self.assertEqual([], lines)
+
+        failed = [
+            subprocess.CompletedProcess(["git"], 1, "", "bad revision"),
+        ]
+        with mock.patch.object(runner, "run_command", side_effect=failed):
+            with self.assertRaises(runner.PackagedReplayError):
+                runner.git_provenance(Path("."))
+
+        dirty_results = [
+            subprocess.CompletedProcess(["git"], 0, "abc123\n", ""),
+            subprocess.CompletedProcess(["git"], 0, "?? stray.txt\n", ""),
+        ]
+        with mock.patch.object(runner, "run_command", side_effect=dirty_results):
+            with self.assertRaises(runner.PackagedReplayError):
+                runner.git_provenance(Path("."))
+
+    def test_output_directory_rejects_unsafe_roots_and_requires_force(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            repo = root / "repo"
+            repo.mkdir()
+            output = root / "out"
+            self.assertEqual(output.resolve(), runner.prepare_output_directory(output, repo))
+            (output / "stale.txt").write_text("stale", encoding="utf-8")
+            with self.assertRaises(runner.PackagedReplayError):
+                runner.prepare_output_directory(output, repo)
+            runner.prepare_output_directory(output, repo, force=True)
+            self.assertFalse((output / "stale.txt").exists())
+            with self.assertRaises(runner.PackagedReplayError):
+                runner.prepare_output_directory(repo, repo)
+
+    def test_provenance_validator_mutations_are_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            document = self._valid_evidence(Path(temporary))
+            runner.validate_provenance_document(document)
+
+            dirty = copy.deepcopy(document)
+            dirty["workingTreeClean"] = False
+            with self.assertRaises(runner.PackagedReplayError):
+                runner.validate_provenance_document(dirty)
+
+            invalid_pair = copy.deepcopy(document)
+            invalid_pair["cases"]["ttfm-only"]["pairComparison"][
+                "allNineArtifactsEqual"
+            ] = False
+            with self.assertRaises(runner.PackagedReplayError):
+                runner.validate_provenance_document(invalid_pair)
+
+            invalid_digest = copy.deepcopy(document)
+            invalid_digest["cases"]["ttfm-only"]["runs"]["a"]["inputDigests"][
+                "bars.csv"
+            ] = "mismatch"
+            with self.assertRaises(runner.PackagedReplayError):
+                runner.validate_provenance_document(invalid_digest)
+
+            mutated_jar = Path(document["executable"]["path"])
+            mutated_jar.write_bytes(b"changed")
+            with self.assertRaises(runner.PackagedReplayError):
+                runner.validate_provenance_document(document)
+
+    def _valid_evidence(self, directory: Path) -> dict:
+        jar = directory / "app.jar"
+        jar.write_bytes(b"jar")
+        jar_sha = runner.sha256_file(jar)
+        descriptor_sha = "d" * 64
+        digest_map = {
+            "bars.csv": "bars",
+            "instruments.yaml": "instruments",
+            "calendar.yaml": "calendar",
+        }
+        manifest = {
+            "configurationSha256": "a" * 64,
+            "semanticConfiguration": "config",
+            "capabilityBindings": {"ttfm.bias.v1": "ttfm-detectors"},
+            "enabledProfileIds": ["TTFM_2027_POC_FIXED_H4_M15"],
+            "strategyApiVersions": ["2"],
+            "providerApiVersions": ["1"],
+            "conflictPolicy": "REJECT_OPPOSING",
+            "ambiguousExitPolicy": "STOP_FIRST",
+            "limitFillPolicy": "STRICT_TRADE_THROUGH",
+            "endOfDataPolicy": "MARK_OPEN_AND_FLAG",
+        }
+        run = {
+            "invocation": {"arguments": ["--trading.mode=BACKTEST"]},
+            "inputDigests": dict(digest_map),
+            "fixtureId": "MNQ-P4-SYNTHETIC-v1",
+            "fixtureSource": "data/synthetic/p4-replay",
+            "manifest": manifest,
+            "result": {},
+            "artifacts": {name: "hash" for name in runner.NINE_ARTIFACTS},
+            "allocatedRunDirectory": "run-0001",
+        }
+        run_b = copy.deepcopy(run)
+        run_b["allocatedRunDirectory"] = "run-0002"
+        case = {
+            "fixtureFiles": dict(digest_map),
+            "runs": {"a": run, "b": run_b},
+            "pairComparison": {
+                "allNineArtifactsEqual": True,
+                "logicalRecordsEqual": True,
+                "canonicalHashEqual": True,
+                "configurationSha256Equal": True,
+                "allocatedRunNumbers": ["run-0001", "run-0002"],
+            },
+        }
+        return {
+            "sourceRevision": "a" * 40,
+            "workingTreeClean": True,
+            "developmentTrial": False,
+            "executable": {
+                "path": str(jar),
+                "jarSha256": jar_sha,
+                "java": "java",
+                "javaVersion": "25",
+                "mavenVersion": "3.9.11",
+            },
+            "preparation": {
+                "jarSha256": jar_sha,
+                "descriptorInventorySha256": descriptor_sha,
+            },
+            "descriptorInventorySha256": descriptor_sha,
+            "descriptorInventory": {
+                "analysisProviders": [{"providerId": "jadecap-detectors"}],
+                "strategyProfiles": [{"profileId": "JADECAP_POC_H1_M5"}],
+            },
+            "isolation": {
+                "mode": "unshare-network-namespace",
+                "commandPrefix": ["unshare", "--net"],
+                "verified": True,
+            },
+            "environment": runner.environment_provenance(),
+            "expectedArtifacts": list(runner.NINE_ARTIFACTS),
+            "cases": {
+                "ttfm-only": case,
+                "combined-same-direction": copy.deepcopy(case),
+                "jadecap-bullish": copy.deepcopy(case),
+            },
+            "allSixRunsRequired": True,
+        }
 
 
 if __name__ == "__main__":

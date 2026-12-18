@@ -6,7 +6,6 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import shutil
 import sys
 from pathlib import Path
 
@@ -35,22 +34,25 @@ def measure(
     repo_root: Path,
     isolator: str,
     java: str,
+    force: bool = False,
+    allow_dirty: bool = False,
 ) -> dict:
     if not Path(TIME_BINARY).is_file():
         raise runner.PackagedReplayError(f"GNU time binary missing: {TIME_BINARY}")
     preparation = json.loads((prepared_dir / "preparation.json").read_text(encoding="utf-8"))
-    jar = Path(preparation["jarPath"]).resolve()
-    if runner.sha256_file(jar) != preparation["jarSha256"]:
-        raise runner.PackagedReplayError("prepared JAR digest changed; rerun preparation")
+    prepared = runner.verify_prepared_inputs(
+        preparation, repo_root, allow_dirty=allow_dirty
+    )
+    jar = prepared["jar"]
     p4_fixture = repo_root / "data/synthetic/p4-replay"
     p4_digests = runner.verify_digest_file(p4_fixture)
     isolation_prefix = runner.validate_isolation(isolator)
     pinned_env = runner.replay_environment()
-    source_revision = runner.run_command(["git", "rev-parse", "HEAD"], repo_root).stdout.strip()
-    dirty = bool(runner.run_command(["git", "status", "--porcelain"], repo_root).stdout.strip())
-    if output_dir.exists():
-        shutil.rmtree(output_dir)
-    output_dir.mkdir(parents=True)
+    source_revision = prepared["sourceRevision"]
+    dirty = prepared["dirty"]
+    runner.prepare_output_directory(
+        output_dir, repo_root, force=force, label="output directory"
+    )
     inputs = output_dir / "inputs"
     runner.copy_inputs(p4_fixture, inputs)
     results = output_dir / "results"
@@ -86,8 +88,10 @@ def measure(
         "schemaVersion": "p6-rss-v1",
         "sourceRevision": source_revision,
         "workingTreeClean": not dirty,
+        "developmentTrial": allow_dirty,
         "jarPath": str(jar),
-        "jarSha256": preparation["jarSha256"],
+        "jarSha256": prepared["jarSha256"],
+        "descriptorInventorySha256": prepared["descriptorInventorySha256"],
         "java": java,
         "javaVersion": runner.command_output(
             runner.run_command([java, "-version"], repo_root, env=pinned_env)
@@ -136,6 +140,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo-root", type=Path, default=runner.repo_root_from_script())
     parser.add_argument("--network-isolator", default="unshare")
     parser.add_argument("--java", default="java")
+    parser.add_argument("--force", action="store_true")
+    parser.add_argument("--allow-dirty", action="store_true")
     args = parser.parse_args(argv)
     try:
         measure(
@@ -144,6 +150,8 @@ def main(argv: list[str] | None = None) -> int:
             args.repo_root.resolve(),
             args.network_isolator,
             args.java,
+            force=args.force,
+            allow_dirty=args.allow_dirty,
         )
     except runner.PackagedReplayError as error:
         print(f"ERROR: {error}", file=sys.stderr)
