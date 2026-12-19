@@ -7,6 +7,8 @@ import com.melg.trading.core.marketdata.AcquisitionException;
 import com.melg.trading.core.marketdata.AcquisitionException.Category;
 import com.melg.trading.marketdata.acquisition.AcquisitionCheckpoint.Checkpoint;
 import com.melg.trading.marketdata.acquisition.AcquisitionCheckpoint.Checkpoint.RangeProgress;
+import com.melg.trading.marketdata.acquisition.AcquisitionCheckpoint.RangeStatus;
+import com.melg.trading.marketdata.acquisition.AcquisitionCheckpoint.RetryState;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -48,10 +50,12 @@ class AcquisitionCheckpointTest {
   void missingRequiredFieldIsCheckpointCorruption() throws IOException {
     var checkpoints = new AcquisitionCheckpoint(root);
     checkpoints.save(checkpoint(3));
-    var mapper = tools.jackson.databind.json.JsonMapper.builder().build();
-    var fields = (tools.jackson.databind.node.ObjectNode) mapper.readTree(Files.readString(path()));
+    var fields =
+        (tools.jackson.databind.node.ObjectNode)
+            AcquisitionFiles.JSON.readTree(Files.readString(path()));
     fields.remove("ranges");
-    Files.writeString(path(), mapper.writeValueAsString(fields));
+    fields.put("digest", AcquisitionFiles.digest(AcquisitionFiles.JSON.writeValueAsBytes(fields)));
+    Files.writeString(path(), AcquisitionFiles.JSON.writeValueAsString(fields));
     assertEquals(
         Category.MD_CHECKPOINT_INVALID,
         assertThrows(AcquisitionException.class, () -> checkpoints.load("plan-1")).category());
@@ -88,9 +92,10 @@ class AcquisitionCheckpointTest {
                 2,
                 "a".repeat(64),
                 ID + "@" + START,
-                "FETCHING")),
+                RangeStatus.FETCHING,
+                0)),
         attempts,
         START.plusSeconds(900),
-        "NONE");
+        RetryState.NONE);
   }
 }

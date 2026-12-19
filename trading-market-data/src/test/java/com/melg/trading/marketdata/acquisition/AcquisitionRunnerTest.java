@@ -67,7 +67,7 @@ class AcquisitionRunnerTest {
     assertEquals("MD_COVERAGE_UNRESOLVED", result.category());
     assertEquals(0, fixture.stages);
     assertEquals(
-        "FETCHING",
+        AcquisitionCheckpoint.RangeStatus.FETCHING,
         fixture
             .checkpoints
             .load(plan.planId())
@@ -152,7 +152,14 @@ class AcquisitionRunnerTest {
           if (!q.contractId().startsWith("NQ")) return page(q, range(0, 4), null);
           if (q.cursor() == null) return page(q, range(0, 2), "A");
           if (fixture.calls.size() == 2)
-            return new RawPage(410, new byte[0], q.requestIdentity(), null, null, null, null);
+            return new RawPage(
+                RawPage.Status.CURSOR_EXPIRED,
+                new byte[0],
+                q.requestIdentity(),
+                null,
+                null,
+                null,
+                null);
           return page(q, range(2, 4), null);
         };
     assertEquals(AcquisitionLifecycle.STAGED, fixture.collect(plan).state());
@@ -356,7 +363,7 @@ class AcquisitionRunnerTest {
             Map.of(),
             0,
             DEADLINE,
-            "NONE"));
+            AcquisitionCheckpoint.RetryState.NONE));
     assertEquals("MD_PLAN_INVALID", fixture.collect(plan).category());
     assertTrue(fixture.calls.isEmpty());
   }
@@ -393,7 +400,7 @@ class AcquisitionRunnerTest {
         q -> {
           RawPage good = page(q, range(0, 4), null);
           return new RawPage(
-              200,
+              RawPage.Status.OK,
               good.body(),
               "wrong-request",
               good.ticker(),
@@ -421,7 +428,126 @@ class AcquisitionRunnerTest {
     assertFalse(Files.exists(root.resolve("checkpoints")));
   }
 
+  @Test
+  void budgetExhaustionWithDurableCheckpointIsDeadline() throws IOException {
+    fixture.reply = q -> page(q, range(0, 1), "A");
+    var limited = plan("plan-1", "fp-1", START, END, 6);
+    var result = fixture.collect(limited);
+    assertEquals(AcquisitionLifecycle.DEADLINE, result.state());
+    assertEquals("MD_BUDGET_DENIED", result.category());
+    assertTrue(fixture.checkpoints.load(plan.planId()).isPresent());
+  }
+
+  @Test
+  void budgetExhaustionWithoutDurableCheckpointIsFailed() throws IOException {
+    var limited = plan("plan-1", "fp-1", START, END, 5);
+    var result = fixture.collect(limited);
+    assertEquals(AcquisitionLifecycle.FAILED, result.state());
+    assertEquals("MD_BUDGET_DENIED", result.category());
+    assertTrue(fixture.checkpoints.load(plan.planId()).isEmpty());
+    assertTrue(fixture.calls.isEmpty());
+  }
+
+  @Test
+  void archivedPageIsAdoptedBeforeBudgetDenialOnResume() throws IOException {
+    var single = plan("plan-1", "fp-1", START, END, 6);
+    var bounded =
+        new AcquisitionPlan(
+            single.planId(),
+            single.asOf(),
+            single.windowStart(),
+            single.windowEnd(),
+            single.warmup(),
+            single.requestedCoverage(),
+            single.actualCoverage(),
+            List.of(single.candidates().getFirst()),
+            single.scheduleVersion(),
+            single.scheduleHash(),
+            6,
+            single.requestFingerprint(),
+            single.source(),
+            single.account(),
+            single.openSessions(),
+            single.planningAttempts());
+    fixture.reply = q -> page(q, range(0, 4), null);
+    Files.createDirectories(fixture.part());
+    assertThrows(IOException.class, () -> fixture.collect(bounded));
+    Files.deleteIfExists(fixture.part());
+    fixture.calls.clear();
+    var resumed = fixture.collect(bounded);
+    assertEquals(AcquisitionLifecycle.STAGED, resumed.state());
+    assertEquals(0, fixture.calls.size());
+    assertEquals(4, fixture.rowCount());
+  }
+
+  @Test
+  void conflictingLaterPageDoesNotAdvanceCheckpointOrArchive() throws IOException {
+    fixture.reply =
+        q ->
+            q.cursor() == null
+                ? page(q, range(0, 1), "A")
+                : page(q, List.of(row(START, "101"), row(START, "100")), null);
+    var result = fixture.collect(plan);
+    assertEquals(AcquisitionLifecycle.QUALITY_BLOCKED, result.state());
+    var checkpoint = fixture.checkpoints.load(plan.planId()).orElseThrow();
+    var range = checkpoint.ranges().values().iterator().next();
+    assertEquals(1, range.nextPageOrdinal());
+    assertEquals("A", range.cursor());
+    assertEquals(1, fixture.rawCount());
+  }
+
+  @Test
+  void requeryWithNewContinuationTokenStagesOnce() throws IOException {
+    fixture.reply =
+        q -> {
+          if (!q.contractId().startsWith("NQ")) return page(q, range(0, 4), null);
+          if (q.cursor() == null) {
+            return fixture.calls.size() == 1
+                ? page(q, range(0, 2), "A")
+                : page(q, range(0, 2), "B");
+          }
+          if ("A".equals(q.cursor()))
+            return new RawPage(
+                RawPage.Status.CURSOR_EXPIRED,
+                new byte[0],
+                q.requestIdentity(),
+                null,
+                null,
+                null,
+                null);
+          return page(q, range(2, 4), null);
+        };
+    var result = fixture.collect(plan);
+    assertEquals(AcquisitionLifecycle.STAGED, result.state(), result.category() + result.reason());
+    assertEquals(16, fixture.rowCount());
+    assertEquals(1, fixture.stages);
+  }
+
+  @Test
+  void openMinuteNeedsAffirmativeNoTradeEvidence() throws IOException {
+    fixture.reply =
+        q -> page(q, List.of(row(START, "100"), row(START.plusSeconds(180), "100")), null);
+    var missing = fixture.collect(plan);
+    assertEquals(AcquisitionLifecycle.QUALITY_BLOCKED, missing.state());
+    assertEquals("MD_COVERAGE_UNRESOLVED", missing.category());
+    String evidence =
+        String.join(
+            ",",
+            CANDIDATES.stream()
+                .map(c ->
+                    "{\"contractId\":\"%s\",\"start\":\"%s\",\"end\":\"%s\",\"reason\":\"requery\"}"
+                        .formatted(c.contractId(), START.plusSeconds(60), START.plusSeconds(180)))
+                .toList());
+    Files.writeString(root.resolve("no-trade-evidence.json"), "[" + evidence + "]");
+    var staged = fixture.collect(plan);
+    assertEquals(AcquisitionLifecycle.STAGED, staged.state(), staged.category() + staged.reason());
+  }
+
   static AcquisitionPlan plan(String id, String fp, Instant start, Instant end) {
+    return plan(id, fp, start, end, 30);
+  }
+
+  static AcquisitionPlan plan(String id, String fp, Instant start, Instant end, int attemptBudget) {
     var interval = new PlannedRange(start, end);
     return new AcquisitionPlan(
         id,
@@ -434,7 +560,7 @@ class AcquisitionRunnerTest {
         CANDIDATES,
         "schedule-1",
         "a".repeat(64),
-        30,
+        attemptBudget,
         fp,
         "synthetic",
         "acct",
@@ -469,7 +595,7 @@ class AcquisitionRunnerTest {
                 cursor == null ? "null" : '"' + cursor + '"',
                 rows.stream().collect(Collectors.joining(",")));
     return new RawPage(
-        200,
+        RawPage.Status.OK,
         body.getBytes(StandardCharsets.UTF_8),
         query.requestIdentity(),
         ticker,
@@ -504,7 +630,7 @@ class AcquisitionRunnerTest {
           this,
           new RawPageArchive(root),
           checkpoints,
-          this,
+          metadata -> this,
           root,
           deadline,
           new Clock() {

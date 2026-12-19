@@ -111,5 +111,8 @@ class ArchitectureTest {
         PRODUCTION.contain(com.melg.trading.core.marketdata.HistoricalMarketDataProvider.class));
     assertTrue(PRODUCTION.contain(com.melg.trading.core.marketdata.RawPage.class));
     assertTrue(PRODUCTION.contain(com.melg.trading.core.marketdata.AcquisitionException.class));
+    assertTrue(
+        PRODUCTION.contain(com.melg.trading.core.marketdata.MarketDataMetadataProvider.class));
+    assertTrue(PRODUCTION.contain(com.melg.trading.core.marketdata.MarketDataPageProvider.class));
   }
 }

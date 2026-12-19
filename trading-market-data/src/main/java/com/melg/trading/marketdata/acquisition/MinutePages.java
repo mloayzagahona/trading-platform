@@ -26,7 +26,7 @@ final class MinutePages {
   private MinutePages() {}
 
   static Page verify(RawPage raw, MinuteQuery query, ContractCandidate candidate) {
-    if (raw.status() != 200
+    if (raw.status() != RawPage.Status.OK
         || !query.requestIdentity().equals(raw.requestIdentity())
         || !candidate.ticker().equals(raw.ticker())) throw invalid();
     Page page = parse(raw.body(), query, candidate);

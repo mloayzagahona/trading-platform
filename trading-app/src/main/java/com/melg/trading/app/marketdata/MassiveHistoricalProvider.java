@@ -44,11 +44,15 @@ public final class MassiveHistoricalProvider implements HistoricalMarketDataProv
   private final byte[] credential;
 
   public MassiveHistoricalProvider(String apiKey) {
+    this(apiKey, Path.of("data", "acquisition", "budget"));
+  }
+
+  public MassiveHistoricalProvider(String apiKey, Path budgetDirectory) {
     this(
         "https://api.massive.com",
         apiKey,
         new PacedRequests(
-            Path.of("data", "acquisition", "budget"), Clock.systemUTC(), Thread::sleep));
+            Objects.requireNonNull(budgetDirectory), Clock.systemUTC(), Thread::sleep));
   }
 
   MassiveHistoricalProvider(String baseUrl, String apiKey, PacedRequests paced) {
@@ -120,7 +124,7 @@ public final class MassiveHistoricalProvider implements HistoricalMarketDataProv
                 .build()
                 .encode()
                 .toUri()
-            : continuation(query.cursor());
+            : continuation(query.cursor(), ticker);
     return request(
         uri,
         query.deadline(),
@@ -145,22 +149,21 @@ public final class MassiveHistoricalProvider implements HistoricalMarketDataProv
     java.util.function.Supplier<RawPage> attempt =
         () -> {
           beforeAttempt.run();
-          return exchange(uri, deadline, identity, retryMillis);
+          return exchange(uri, deadline, identity, ticker, continued, retryMillis);
         };
-    RawPage raw = paced.execute(deadline, attempt);
-    if (retryMillis[0] >= 0) {
-      paced.pause(deadline, retryMillis[0]);
+    RawPage raw;
+    try {
       raw = paced.execute(deadline, attempt);
-      if (retryMillis[0] >= 0) {
+    } catch (RetryableResponse retry) {
+      paced.pause(deadline, retryMillis[0]);
+      try {
+        raw = paced.execute(deadline, attempt);
+      } catch (RetryableResponse exhausted) {
         throw new AcquisitionException(MD_BUDGET_DENIED, "Provider retry exhausted");
       }
     }
-    if (raw.status() == 401 || raw.status() == 403) {
-      throw new DataAccessDeniedException(DataAccessDeniedException.Reason.UNCOVERED_SCOPE);
-    }
-    if (continued && (raw.status() == 400 || raw.status() == 404 || raw.status() == 410))
-      return raw;
-    if (raw.status() != 200) throw invalid();
+    if (raw.status() == RawPage.Status.CURSOR_EXPIRED) return raw;
+    if (raw.status() != RawPage.Status.OK) throw invalid();
     byte[] body = raw.body();
     try {
       JsonNode envelope = JSON.readTree(body);
@@ -176,17 +179,23 @@ public final class MassiveHistoricalProvider implements HistoricalMarketDataProv
           || rows.size() > 50_000) throw invalid();
       var cursor = envelope.path("cursor");
       if (!cursor.isNull() && !cursor.isString()) throw invalid();
-      String next = cursor.isNull() ? null : continuation(cursor.asText()).toString();
+      String next = cursor.isNull() ? null : continuation(cursor.asText(), ticker).toString();
       Instant start = Instant.parse(envelope.path("start").asText(""));
       Instant end = Instant.parse(envelope.path("end").asText(""));
       if (!start.isBefore(end)) throw invalid();
-      return new RawPage(200, body, identity, ticker, start, end, next);
+      return new RawPage(RawPage.Status.OK, body, identity, ticker, start, end, next);
     } catch (JacksonException | DateTimeException e) {
       throw invalid();
     }
   }
 
-  private RawPage exchange(URI uri, Instant deadline, String identity, long[] retryMillis) {
+  private RawPage exchange(
+      URI uri,
+      Instant deadline,
+      String identity,
+      String ticker,
+      boolean continued,
+      long[] retryMillis) {
     Duration remaining = Duration.between(clock.instant(), deadline);
     if (remaining.isNegative() || remaining.isZero()) throw deadline();
     boolean deadlineLimited = remaining.compareTo(MAX_IO) <= 0;
@@ -202,12 +211,21 @@ public final class MassiveHistoricalProvider implements HistoricalMarketDataProv
           .exchange((req, res) -> {
             int status = res.getStatusCode().value();
             String header = res.getHeaders().getFirst("Retry-After");
-            retryMillis[0] =
-                status == 429 || status >= 500 && status < 600 ? retryMillis(header) : -1;
-            byte[] bytes =
-                status == 200 ? res.getBody().readNBytes(MAX_RESPONSE_BYTES + 1) : new byte[0];
+            if (status == 429 || status >= 500 && status < 600) {
+              retryMillis[0] = retryMillis(header);
+              throw new RetryableResponse();
+            }
+            if (status == 401 || status == 403) {
+              throw new DataAccessDeniedException(DataAccessDeniedException.Reason.UNCOVERED_SCOPE);
+            }
+            if (continued && (status == 400 || status == 404 || status == 410)) {
+              return new RawPage(
+                  RawPage.Status.CURSOR_EXPIRED, new byte[0], identity, ticker, null, null, null);
+            }
+            if (status != 200) throw invalid();
+            byte[] bytes = res.getBody().readNBytes(MAX_RESPONSE_BYTES + 1);
             if (bytes.length > MAX_RESPONSE_BYTES || containsCredential(bytes)) throw invalid();
-            return new RawPage(status, bytes, identity, null, null, null, null);
+            return new RawPage(RawPage.Status.OK, bytes, identity, null, null, null, null);
           });
     } catch (RestClientException e) {
       if (deadlineLimited) {
@@ -220,7 +238,7 @@ public final class MassiveHistoricalProvider implements HistoricalMarketDataProv
     }
   }
 
-  private URI continuation(String value) {
+  private URI continuation(String value, String ticker) {
     try {
       URI uri = URI.create(value);
       String path = uri.getRawPath();
@@ -230,7 +248,7 @@ public final class MassiveHistoricalProvider implements HistoricalMarketDataProv
           || uri.getRawUserInfo() != null
           || uri.getRawFragment() != null
           || path == null
-          || !path.startsWith(PREFIX)
+          || !path.equals(PREFIX + "aggs/" + ticker)
           || path.contains("%")
           || !path.equals(uri.normalize().getRawPath())
           || hasCredentialQuery(uri)
@@ -284,6 +302,8 @@ public final class MassiveHistoricalProvider implements HistoricalMarketDataProv
     }
     return false;
   }
+
+  private static final class RetryableResponse extends RuntimeException {}
 
   private static AcquisitionException deadline() {
     return new AcquisitionException(MD_DEADLINE, "Provider request deadline reached");

@@ -8,7 +8,7 @@ import java.time.Instant;
  * null when the range is exhausted.
  */
 public record RawPage(
-    int status,
+    Status status,
     byte[] body,
     String requestIdentity,
     String ticker,
@@ -16,7 +16,16 @@ public record RawPage(
     Instant returnedEnd,
     String continuation) {
 
+  /** Domain outcome of a validated provider response; HTTP status stays inside the adapter. */
+  public enum Status {
+    OK,
+    CURSOR_EXPIRED
+  }
+
   public RawPage {
+    if (status == null) {
+      throw new IllegalArgumentException("status must not be null");
+    }
     if (body == null) {
       throw new IllegalArgumentException("body must not be null");
     }

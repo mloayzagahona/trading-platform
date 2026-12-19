@@ -18,6 +18,20 @@ import tools.jackson.databind.node.ObjectNode;
 
 /** Stores the last durable transition for a frozen plan. */
 public final class AcquisitionCheckpoint {
+  private static final int SCHEMA_VERSION = 2;
+
+  /** Retry lineage marker for a range's durable page archive identity. */
+  public enum RetryState {
+    NONE,
+    REQUERY
+  }
+
+  /** Progress state of one frozen contract range. */
+  public enum RangeStatus {
+    FETCHING,
+    COMPLETE
+  }
+
   private final Path root;
 
   public AcquisitionCheckpoint(Path root) {
@@ -33,6 +47,7 @@ public final class AcquisitionCheckpoint {
     }
     try {
       if (!(JSON.readTree(bytes) instanceof ObjectNode fields)) throw invalid();
+      if (fields.path("schemaVersion").asInt(-1) != SCHEMA_VERSION) throw invalid();
       var hash = fields.remove("digest");
       if (hash == null
           || !hash.isString()
@@ -57,6 +72,7 @@ public final class AcquisitionCheckpoint {
 
   private static ObjectNode fields(Checkpoint checkpoint) {
     var fields = JSON.createObjectNode();
+    fields.put("schemaVersion", SCHEMA_VERSION);
     fields.put("planId", checkpoint.planId());
     fields.put("requestFingerprint", checkpoint.requestFingerprint());
     fields.set("frozenRange", JSON.valueToTree(checkpoint.frozenRange()));
@@ -64,7 +80,7 @@ public final class AcquisitionCheckpoint {
     fields.set("ranges", JSON.valueToTree(checkpoint.ranges()));
     fields.put("attempts", checkpoint.attempts());
     fields.set("deadline", JSON.valueToTree(checkpoint.deadline()));
-    fields.put("retryState", checkpoint.retryState());
+    fields.put("retryState", checkpoint.retryState().name());
     return fields;
   }
 
@@ -100,14 +116,14 @@ public final class AcquisitionCheckpoint {
       Map<String, RangeProgress> ranges,
       int attempts,
       Instant deadline,
-      String retryState) {
+      RetryState retryState) {
     public Checkpoint {
       candidateContractIds = List.copyOf(candidateContractIds);
       ranges = Map.copyOf(ranges);
       Objects.requireNonNull(frozenRange);
       Objects.requireNonNull(deadline);
-      if (attempts < 0 || !("NONE".equals(retryState) || "REQUERY".equals(retryState)))
-        throw invalid();
+      Objects.requireNonNull(retryState);
+      if (attempts < 0) throw invalid();
     }
 
     public record RangeProgress(
@@ -115,15 +131,21 @@ public final class AcquisitionCheckpoint {
         int nextPageOrdinal,
         String lastDurablePageDigest,
         String lastVerifiedKey,
-        String status) {
+        RangeStatus status,
+        int requeryEpoch) {
       public RangeProgress {
-        if (nextPageOrdinal < 0 || !("FETCHING".equals(status) || "COMPLETE".equals(status)))
-          throw invalid();
+        if (nextPageOrdinal < 0 || requeryEpoch < 0 || status == null) throw invalid();
       }
 
       @Override
       public String toString() {
-        return "RangeProgress[nextPageOrdinal=" + nextPageOrdinal + ", status=" + status + "]";
+        return "RangeProgress[nextPageOrdinal="
+            + nextPageOrdinal
+            + ", status="
+            + status
+            + ", requeryEpoch="
+            + requeryEpoch
+            + "]";
       }
     }
   }

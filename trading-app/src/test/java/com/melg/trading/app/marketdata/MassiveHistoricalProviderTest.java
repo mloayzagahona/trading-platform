@@ -6,6 +6,7 @@ import com.melg.trading.core.marketdata.AcquisitionException;
 import com.melg.trading.core.marketdata.AcquisitionException.Category;
 import com.melg.trading.core.marketdata.DataAccessDeniedException;
 import com.melg.trading.core.marketdata.HistoricalMarketDataProvider.MinuteQuery;
+import com.melg.trading.core.marketdata.RawPage;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -22,6 +23,8 @@ class MassiveHistoricalProviderTest {
   private static final Instant END = START.plusSeconds(60);
   @TempDir Path dir;
   private final PacedRequestsTest.VirtualClock clock = new PacedRequestsTest.VirtualClock();
+  private final java.util.concurrent.atomic.AtomicLong monotonic =
+      new java.util.concurrent.atomic.AtomicLong();
   private StubMarketDataServer stub;
   private MassiveHistoricalProvider provider;
 
@@ -31,7 +34,16 @@ class MassiveHistoricalProviderTest {
     Files.writeString(dir.resolve("history.json"), "{\"startsMillis\":[]}");
     provider =
         new MassiveHistoricalProvider(
-            stub.origin(), SECRET, new PacedRequests(dir, clock, clock::advance));
+            stub.origin(),
+            SECRET,
+            new PacedRequests(
+                dir,
+                clock,
+                millis -> {
+                  clock.advance(millis);
+                  monotonic.addAndGet(millis * 1_000_000L);
+                },
+                monotonic::get));
   }
 
   @AfterEach
@@ -67,6 +79,8 @@ class MassiveHistoricalProviderTest {
             stub.origin().replace("//", "//user@") + PATH,
             stub.origin().replace("http:", "https:") + PATH,
             stub.origin() + "/other",
+            stub.origin() + "/futures/v1/aggs/ESZ6",
+            stub.origin() + "/futures/v1/aggs/NQZ6/extra",
             stub.origin() + "/futures/v1/../../other")) {
       stub.responder = req -> page(cursor, 0);
       int before = stub.requests.size();
@@ -92,7 +106,7 @@ class MassiveHistoricalProviderTest {
   void retryAfterSeventySecondsIsHonoredWithinBudget() {
     stub.responder = req -> stub.requests.size() == 1 ? retry() : page(null, 0);
     var start = clock.instant();
-    assertEquals(200, provider.fetch(query(null, 600)).status());
+    assertEquals(RawPage.Status.OK, provider.fetch(query(null, 600)).status());
     assertEquals(start.plusSeconds(70), clock.instant());
     assertEquals(2, stub.requests.size());
   }
@@ -109,7 +123,8 @@ class MassiveHistoricalProviderTest {
                 ? new StubMarketDataServer.Response(503, "{}", "Retry-After", retryAt)
                 : page(null, 0);
     var attempts = new java.util.concurrent.atomic.AtomicInteger();
-    assertEquals(200, provider.fetch(query(null, 600), attempts::incrementAndGet).status());
+    assertEquals(
+        RawPage.Status.OK, provider.fetch(query(null, 600), attempts::incrementAndGet).status());
     assertEquals(2, attempts.get());
     assertEquals(2, stub.requests.size());
     assertEquals(start.plusSeconds(70), clock.instant());
@@ -139,7 +154,7 @@ class MassiveHistoricalProviderTest {
     stub.responder = req -> new StubMarketDataServer.Response(410, "expired: " + SECRET);
     var query = query(stub.origin() + PATH + "?page=2", 600);
     var failed = provider.fetch(query);
-    assertEquals(410, failed.status());
+    assertEquals(RawPage.Status.CURSOR_EXPIRED, failed.status());
     assertEquals(query.requestIdentity(), failed.requestIdentity());
     assertArrayEquals(new byte[0], failed.body());
   }
@@ -170,8 +185,17 @@ class MassiveHistoricalProviderTest {
   @Test
   void productionConstructorExposesNoOriginOverride() {
     var constructors = MassiveHistoricalProvider.class.getConstructors();
-    assertEquals(1, constructors.length);
-    assertArrayEquals(new Class<?>[] {String.class}, constructors[0].getParameterTypes());
+    assertEquals(2, constructors.length);
+    assertTrue(
+        java.util.Arrays.stream(constructors)
+            .anyMatch(c ->
+                java.util.Arrays.equals(c.getParameterTypes(), new Class<?>[] {String.class})));
+    assertTrue(
+        java.util.Arrays.stream(constructors)
+            .anyMatch(c ->
+                java.util.Arrays.equals(
+                    c.getParameterTypes(),
+                    new Class<?>[] {String.class, java.nio.file.Path.class})));
   }
 
   @Test

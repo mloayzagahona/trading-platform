@@ -25,9 +25,16 @@ public record RevisionEvidence(
     PlannedRange overlap,
     int changedKeyCount,
     String changedKeyDigest,
-    String approvalStatus,
+    ApprovalStatus approvalStatus,
     String reviewer,
     Instant decidedAt) {
+  /** Approval state of a recorded overlap correction. */
+  public enum ApprovalStatus {
+    PENDING_REVIEW,
+    APPROVED,
+    REJECTED
+  }
+
   public RevisionEvidence {
     if (!AcquisitionFiles.safeComponent(refreshPlanId)
         || !AcquisitionFiles.safeComponent(previousPlanId)
@@ -39,12 +46,10 @@ public record RevisionEvidence(
         || !AcquisitionFiles.isDigest(changedKeyDigest)
         || overlap == null
         || changedKeyCount <= 0) throw invalid();
-    if ("PENDING_REVIEW".equals(approvalStatus)) {
+    if (approvalStatus == null) throw invalid();
+    if (approvalStatus == ApprovalStatus.PENDING_REVIEW) {
       if (reviewer != null || decidedAt != null) throw invalid();
-    } else if (!("APPROVED".equals(approvalStatus) || "REJECTED".equals(approvalStatus))
-        || reviewer == null
-        || reviewer.isBlank()
-        || decidedAt == null) {
+    } else if (reviewer == null || reviewer.isBlank() || decidedAt == null) {
       throw invalid();
     }
   }
@@ -79,7 +84,7 @@ public record RevisionEvidence(
         overlap,
         changedKeyCount,
         changedKeyDigest,
-        approved ? "APPROVED" : "REJECTED",
+        approved ? ApprovalStatus.APPROVED : ApprovalStatus.REJECTED,
         reviewer,
         at);
   }

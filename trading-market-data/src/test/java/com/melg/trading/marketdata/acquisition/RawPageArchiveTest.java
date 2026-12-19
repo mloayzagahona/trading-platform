@@ -107,7 +107,13 @@ class RawPageArchiveTest {
         "page-0",
         "req-1",
         new RawPage(
-            200, bytes(body), "private", null, null, null, "https://example.test?token=secret"),
+            RawPage.Status.OK,
+            bytes(body),
+            "private",
+            null,
+            null,
+            null,
+            "https://example.test?token=secret"),
         RECEIVED);
   }
 

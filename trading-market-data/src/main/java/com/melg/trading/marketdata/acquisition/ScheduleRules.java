@@ -23,6 +23,9 @@ import java.util.stream.Collectors;
 import tools.jackson.databind.JsonNode;
 
 final class ScheduleRules {
+  private static final int BASE_ATTEMPTS = 5;
+  private static final long PAGE_ROWS = 50_000L;
+
   record Schedule(String root, String version, String hash, Set<PlannedRange> sessions) {}
 
   private ScheduleRules() {}
@@ -56,11 +59,9 @@ final class ScheduleRules {
   }
 
   static PlannedRange window(List<Schedule> schedules, Instant searchStart, Instant cutoff) {
-    var identity = schedules.getFirst();
     for (Schedule schedule : schedules) {
-      if (!schedule.version().equals(identity.version())
-          || !schedule.hash().equals(identity.hash())) {
-        throw unknown("Schedule identities differ");
+      if (schedule.sessions().isEmpty()) {
+        throw unknown("No dated sessions for " + schedule.root());
       }
     }
     Instant end =
@@ -78,10 +79,9 @@ final class ScheduleRules {
             .orElseThrow(() ->
                 new AcquisitionException(MD_PLAN_INVALID, "No common opening spanning two months"));
     var actual = new PlannedRange(start, end);
-    var expected = coverage(identity, actual);
-    for (int i = 1; i < schedules.size(); i++) {
-      if (!coverage(schedules.get(i), actual).equals(expected)) {
-        throw unknown("A product is missing peer-declared coverage in the frozen window");
+    for (Schedule schedule : schedules) {
+      if (coverage(schedule, actual).isEmpty()) {
+        throw unknown("No eligible coverage for " + schedule.root() + " in the frozen window");
       }
     }
     return actual;
@@ -109,22 +109,69 @@ final class ScheduleRules {
     return merged;
   }
 
+  static void requireCandidateCoverage(
+      Schedule schedule, List<ContractCandidate> candidates, PlannedRange actual) {
+    var covered = new ArrayList<PlannedRange>();
+    for (ContractCandidate candidate : candidates) {
+      if (!candidate.root().equals(schedule.root())) continue;
+      PlannedRange range = contractRange(candidate, actual);
+      if (range != null) covered.add(range);
+    }
+    covered.sort(Comparator.comparing(PlannedRange::startInclusive));
+    var merged = new ArrayList<PlannedRange>();
+    for (PlannedRange range : covered) {
+      if (!merged.isEmpty() && !range.startInclusive().isAfter(merged.getLast().endExclusive())) {
+        PlannedRange previous = merged.removeLast();
+        merged.add(
+            new PlannedRange(
+                previous.startInclusive(), max(previous.endExclusive(), range.endExclusive())));
+      } else {
+        merged.add(range);
+      }
+    }
+    for (PlannedRange session : coverage(schedule, actual)) {
+      boolean coveredByContract =
+          merged.stream()
+              .anyMatch(range ->
+                  !range.startInclusive().isAfter(session.startInclusive())
+                      && !range.endExclusive().isBefore(session.endExclusive()));
+      if (!coveredByContract) {
+        throw new AcquisitionException(
+            MD_PLAN_INVALID, "Contracts for " + schedule.root() + " do not cover the window");
+      }
+    }
+  }
+
   static int budget(
       List<ContractCandidate> candidates, List<Schedule> schedules, PlannedRange actual) {
-    int attempts = 5;
-    var intervals = coverage(schedules.getFirst(), actual);
+    int attempts = BASE_ATTEMPTS;
+    var byRoot = schedules.stream().collect(Collectors.toMap(Schedule::root, Function.identity()));
     for (ContractCandidate candidate : candidates) {
       PlannedRange contract = contractRange(candidate, actual);
       if (contract == null) continue;
+      var schedule = byRoot.get(candidate.root());
+      if (schedule == null) throw unknown("No schedule for root " + candidate.root());
       long minutes = 0;
-      for (PlannedRange session : intervals) {
+      for (PlannedRange session : coverage(schedule, actual)) {
         PlannedRange eligible = intersection(contract, session);
         if (eligible != null) {
           minutes +=
               Duration.between(eligible.startInclusive(), eligible.endExclusive()).toMinutes();
         }
       }
-      attempts = Math.addExact(attempts, Math.toIntExact(Math.ceilDiv(minutes, 50_000L)));
+      attempts = Math.addExact(attempts, Math.toIntExact(Math.ceilDiv(minutes, PAGE_ROWS)));
+    }
+    return attempts;
+  }
+
+  /** Attempt budget for the clipped fetch ranges a refresh actually issues. */
+  static int budgetForRanges(java.util.Collection<List<PlannedRange>> ranges) {
+    int attempts = BASE_ATTEMPTS;
+    for (List<PlannedRange> perContract : ranges) {
+      for (PlannedRange range : perContract) {
+        long minutes = Duration.between(range.startInclusive(), range.endExclusive()).toMinutes();
+        attempts = Math.addExact(attempts, Math.toIntExact(Math.ceilDiv(minutes, PAGE_ROWS)));
+      }
     }
     return attempts;
   }

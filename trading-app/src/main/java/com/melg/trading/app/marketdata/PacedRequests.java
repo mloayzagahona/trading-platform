@@ -6,6 +6,7 @@ import static com.melg.trading.core.marketdata.AcquisitionException.Category.MD_
 import com.melg.trading.core.marketdata.AcquisitionException;
 import com.melg.trading.core.marketdata.RawPage;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
@@ -15,15 +16,23 @@ import java.nio.file.StandardOpenOption;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 final class PacedRequests {
   private static final long WINDOW = 60_000;
   private static final long SPACING = 15_000;
+  // Keeps the send at least SPACING after the previous send even though the start is recorded
+  // before the durable history write, which can delay the actual transport call.
+  private static final long SEND_MARGIN = 250;
   private final Path dir;
   private final Clock clock;
   private final Sleeper sleeper;
+  private final LongSupplier nanoTime;
+  private final ArrayDeque<Long> monotonicStarts = new ArrayDeque<>();
+  private Long lastMonotonicStart;
 
   @FunctionalInterface
   interface Sleeper {
@@ -31,16 +40,23 @@ final class PacedRequests {
   }
 
   PacedRequests(Path budgetDir, Clock clock, Sleeper sleeper) {
+    this(budgetDir, clock, sleeper, System::nanoTime);
+  }
+
+  PacedRequests(Path budgetDir, Clock clock, Sleeper sleeper, LongSupplier nanoTime) {
     this.dir = budgetDir;
     this.clock = clock;
     this.sleeper = sleeper;
+    this.nanoTime = nanoTime;
   }
 
   RawPage execute(Instant deadline, Supplier<RawPage> attempt) {
     check(deadline);
     boolean cooled = false;
     try {
+      PacingHistory.rejectSymlinks(dir);
       Files.createDirectories(dir);
+      PacingHistory.rejectSymlinks(dir.resolve("history.lock"));
       try (var channel =
           FileChannel.open(
               dir.resolve("history.lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
@@ -56,7 +72,7 @@ final class PacedRequests {
             } else {
               if (starts == null) starts = new ArrayList<>();
               long now = clock.millis();
-              wait = earliest(starts, now) - now;
+              wait = Math.max(earliest(starts, now) - now, monotonicWait());
               if (wait <= 0) {
                 Instant start = clock.instant();
                 check(start, deadline);
@@ -64,6 +80,7 @@ final class PacedRequests {
                 starts.removeIf(previous -> previous <= startMillis - WINDOW);
                 starts.add(startMillis);
                 PacingHistory.save(dir, starts);
+                recordMonotonicStart();
               }
             }
           }
@@ -75,19 +92,43 @@ final class PacedRequests {
         }
       }
     } catch (IOException e) {
-      throw denied();
+      throw new UncheckedIOException(e);
     }
   }
 
   private static long earliest(ArrayList<Long> starts, long now) {
     if (starts.isEmpty()) return now;
-    long next = starts.getLast() + SPACING;
+    long next = starts.getLast() + SPACING + SEND_MARGIN;
     if (starts.size() >= 4) next = Math.max(next, starts.get(starts.size() - 4) + WINDOW);
     return Math.max(now, next);
   }
 
+  /**
+   * Spacing enforced against process-monotonic time, so a wall-clock adjustment cannot shorten the
+   * interval between transport starts. Durable history remains wall-based for cross-process use.
+   */
+  private long monotonicWait() {
+    if (lastMonotonicStart == null) return 0;
+    long now = nanoTime.getAsLong();
+    long next = lastMonotonicStart + (SPACING + SEND_MARGIN) * 1_000_000L;
+    if (monotonicStarts.size() >= 4) {
+      next =
+          Math.max(
+              next, monotonicStarts.peekFirst() + WINDOW * 1_000_000L + SEND_MARGIN * 1_000_000L);
+    }
+    long remainingNanos = next - now;
+    return remainingNanos <= 0 ? 0 : Math.ceilDiv(remainingNanos, 1_000_000L);
+  }
+
+  private void recordMonotonicStart() {
+    long start = nanoTime.getAsLong();
+    monotonicStarts.addLast(start);
+    while (monotonicStarts.size() > 4) monotonicStarts.removeFirst();
+    lastMonotonicStart = start;
+  }
+
   private FileLock acquire(FileChannel channel, Instant deadline) throws IOException {
-    long started = System.nanoTime();
+    Instant started = clock.instant();
     while (true) {
       check(deadline);
       try {
@@ -96,12 +137,13 @@ final class PacedRequests {
       } catch (OverlappingFileLockException e) {
         // An overlapping JVM writer is subject to the same bound as a separate process.
       }
-      long remaining = Duration.ofSeconds(2).toNanos() - (System.nanoTime() - started);
+      long elapsed = Duration.between(started, clock.instant()).toNanos();
+      long remaining = Duration.ofSeconds(2).toNanos() - elapsed;
       if (remaining <= 0) throw denied();
       long millis = Math.min(20, Math.max(1, Duration.ofNanos(remaining).toMillis()));
       if (!clock.instant().plusMillis(millis).isBefore(deadline)) throw expired();
       try {
-        Thread.sleep(millis);
+        sleeper.sleepMillis(millis);
       } catch (InterruptedException e) {
         Thread.currentThread().interrupt();
         throw denied();

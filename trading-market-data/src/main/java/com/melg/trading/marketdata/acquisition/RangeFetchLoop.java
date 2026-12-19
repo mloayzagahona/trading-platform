@@ -6,12 +6,14 @@ import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
 import com.melg.trading.core.marketdata.AcquisitionException;
 import com.melg.trading.core.marketdata.AcquisitionPlan;
 import com.melg.trading.core.marketdata.AcquisitionPlan.ContractCandidate;
-import com.melg.trading.core.marketdata.HistoricalMarketDataProvider;
 import com.melg.trading.core.marketdata.HistoricalMarketDataProvider.MinuteQuery;
+import com.melg.trading.core.marketdata.MarketDataPageProvider;
 import com.melg.trading.core.marketdata.MinuteBar;
 import com.melg.trading.core.marketdata.RawPage;
 import com.melg.trading.marketdata.acquisition.AcquisitionCheckpoint.Checkpoint;
 import com.melg.trading.marketdata.acquisition.AcquisitionCheckpoint.Checkpoint.RangeProgress;
+import com.melg.trading.marketdata.acquisition.AcquisitionCheckpoint.RangeStatus;
+import com.melg.trading.marketdata.acquisition.AcquisitionCheckpoint.RetryState;
 import com.melg.trading.marketdata.dataset.M1Exception;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -25,7 +27,7 @@ import java.util.Objects;
 import java.util.TreeMap;
 
 final class RangeFetchLoop {
-  private final HistoricalMarketDataProvider provider;
+  private final MarketDataPageProvider provider;
   private final RawPageArchive archive;
   private final AcquisitionCheckpoint checkpoints;
   private final AcquisitionPlan plan;
@@ -36,6 +38,8 @@ final class RangeFetchLoop {
 
   private record Target(ContractCandidate candidate, PlannedRange interval, String id) {}
 
+  private record ArchivedPage(MinutePages.Page page, String digest) {}
+
   private final Map<String, RangeProgress> ranges = new TreeMap<>();
   private final Map<String, MinuteBar> bars = new TreeMap<>();
   private int attempts;
@@ -43,7 +47,7 @@ final class RangeFetchLoop {
   private boolean durable;
 
   RangeFetchLoop(
-      HistoricalMarketDataProvider provider,
+      MarketDataPageProvider provider,
       RawPageArchive archive,
       AcquisitionCheckpoint checkpoints,
       AcquisitionPlan plan,
@@ -54,7 +58,7 @@ final class RangeFetchLoop {
   }
 
   RangeFetchLoop(
-      HistoricalMarketDataProvider provider,
+      MarketDataPageProvider provider,
       RawPageArchive archive,
       AcquisitionCheckpoint checkpoints,
       AcquisitionPlan plan,
@@ -97,7 +101,7 @@ final class RangeFetchLoop {
       }
       ranges.putAll(saved.ranges());
       attempts = Math.max(attempts, saved.attempts());
-      requery = saved.retryState().equals("REQUERY");
+      requery = saved.retryState() == RetryState.REQUERY;
       durable = true;
     }
     var ledger = checkpoints.attempts(plan.planId()).orElse(null);
@@ -122,7 +126,7 @@ final class RangeFetchLoop {
   Map<String, MinuteBar> replayComplete() throws IOException {
     for (Target target : targets) {
       var range = ranges.get(target.id());
-      if (range == null || !"COMPLETE".equals(range.status())) throw invalidCheckpoint();
+      if (range == null || range.status() != RangeStatus.COMPLETE) throw invalidCheckpoint();
       replay(target, range, new HashSet<>());
     }
     return bars;
@@ -132,54 +136,84 @@ final class RangeFetchLoop {
     String cursor = range == null ? null : range.cursor();
     int ordinal = range == null ? 0 : range.nextPageOrdinal();
     String verifiedKey = range == null ? null : range.lastVerifiedKey();
+    int epoch = range == null ? 0 : range.requeryEpoch();
     do {
       if (!clock.instant().isBefore(deadline))
         throw new AcquisitionException(MD_DEADLINE, "Collection deadline reached");
-      if (attempts >= plan.attemptBudget())
-        throw new AcquisitionException(MD_BUDGET_DENIED, "Collection attempt budget exhausted");
       var query = query(target, cursor);
-      RawPage raw;
-      try {
-        raw = provider.fetch(query, this::recordAttempt);
-      } catch (UncheckedIOException e) {
-        throw e.getCause();
-      } catch (AcquisitionException e) {
-        if (e.category() != MD_DEADLINE && durable) save();
-        throw e;
+      var archived =
+          attempts >= plan.attemptBudget() ? adoptArchived(target, query, ordinal, epoch) : null;
+      MinutePages.Page page;
+      String digest;
+      if (archived != null) {
+        page = archived.page();
+        digest = archived.digest();
+        if (page.cursor() != null && !seen.add(page.cursor())) throw invalidContinuation();
+        merge(page.rows());
+      } else {
+        if (attempts >= plan.attemptBudget())
+          throw new AcquisitionException(MD_BUDGET_DENIED, "Collection attempt budget exhausted");
+        RawPage raw;
+        try {
+          raw = provider.fetch(query, this::recordAttempt);
+        } catch (UncheckedIOException e) {
+          throw e.getCause();
+        } catch (AcquisitionException e) {
+          if (e.category() != MD_DEADLINE && durable) save();
+          throw e;
+        }
+        if (cursor != null && !requery && raw.status() == RawPage.Status.CURSOR_EXPIRED) {
+          if (!query.requestIdentity().equals(raw.requestIdentity())) throw invalidContinuation();
+          seen.clear();
+          cursor = null;
+          ordinal = 0;
+          verifiedKey = null;
+          epoch++;
+          requery = true;
+          ranges.put(
+              target.id(), new RangeProgress(null, 0, null, null, RangeStatus.FETCHING, epoch));
+          save();
+          continue;
+        }
+        page = MinutePages.verify(raw, query, target.candidate());
+        if (page.cursor() != null && !seen.add(page.cursor())) throw invalidContinuation();
+        merge(page.rows());
+        digest =
+            archive.store(
+                plan.planId(),
+                plan.requestFingerprint(),
+                pageId(target, ordinal, epoch),
+                query.requestIdentity(),
+                raw,
+                clock.instant());
       }
-      if (cursor != null
-          && !requery
-          && (raw.status() == 400 || raw.status() == 404 || raw.status() == 410)) {
-        if (!query.requestIdentity().equals(raw.requestIdentity())) throw invalidContinuation();
-        seen.clear();
-        cursor = null;
-        ordinal = 0;
-        verifiedKey = null;
-        requery = true;
-        ranges.put(target.id(), new RangeProgress(null, 0, null, null, "FETCHING"));
-        save();
-        continue;
-      }
-      var page = MinutePages.verify(raw, query, target.candidate());
-      if (page.cursor() != null && !seen.add(page.cursor())) throw invalidContinuation();
-      String digest =
-          archive.store(
-              plan.planId(),
-              plan.requestFingerprint(),
-              pageId(target, ordinal),
-              query.requestIdentity(),
-              raw,
-              clock.instant());
       if (!page.rows().isEmpty()) verifiedKey = key(page.rows().getLast());
       cursor = page.cursor();
       ranges.put(
-          target.id(), new RangeProgress(cursor, ++ordinal, digest, verifiedKey, "FETCHING"));
+          target.id(),
+          new RangeProgress(cursor, ++ordinal, digest, verifiedKey, RangeStatus.FETCHING, epoch));
       if (cursor == null) requery = false;
       save();
       durable = true;
-      merge(page.rows());
       if (cursor == null) return;
     } while (true);
+  }
+
+  private ArchivedPage adoptArchived(Target target, MinuteQuery query, int ordinal, int epoch)
+      throws IOException {
+    var metadata =
+        archive.provenance(plan.requestFingerprint(), pageId(target, ordinal, epoch)).orElse(null);
+    if (metadata == null) return null;
+    if (!metadata.planId().equals(plan.planId())
+        || !metadata.requestIdentity().equals(query.requestIdentity())) {
+      throw new AcquisitionException(
+          MD_ARCHIVE_INVALID, "Durable page lineage does not match request");
+    }
+    var page =
+        MinutePages.parse(
+            archive.loadVerified(metadata.responseDigest()), query, target.candidate());
+    if (page.cursor() != null && page.cursor().equals(query.cursor())) throw invalidContinuation();
+    return new ArchivedPage(page, metadata.responseDigest());
   }
 
   private void replay(Target target, RangeProgress range, HashSet<String> seen) throws IOException {
@@ -191,7 +225,7 @@ final class RangeFetchLoop {
       var query = query(target, cursor);
       var metadata =
           archive
-              .provenance(plan.requestFingerprint(), pageId(target, ordinal))
+              .provenance(plan.requestFingerprint(), pageId(target, ordinal, range.requeryEpoch()))
               .orElseThrow(() ->
                   new AcquisitionException(MD_ARCHIVE_INVALID, "Missing durable page lineage"));
       if (!metadata.planId().equals(plan.planId())
@@ -219,7 +253,8 @@ final class RangeFetchLoop {
             range.nextPageOrdinal(),
             range.lastDurablePageDigest(),
             range.lastVerifiedKey(),
-            "COMPLETE"));
+            RangeStatus.COMPLETE,
+            range.requeryEpoch()));
     save();
   }
 
@@ -252,7 +287,7 @@ final class RangeFetchLoop {
             ranges,
             attempts,
             deadline,
-            requery ? "REQUERY" : "NONE"));
+            requery ? RetryState.REQUERY : RetryState.NONE));
   }
 
   private MinuteQuery query(Target target, String cursor) {
@@ -266,8 +301,8 @@ final class RangeFetchLoop {
         deadline);
   }
 
-  private static String pageId(Target target, int ordinal) {
-    return target.id() + "-" + ordinal;
+  private static String pageId(Target target, int ordinal, int requeryEpoch) {
+    return target.id() + (requeryEpoch == 0 ? "" : "-q" + requeryEpoch) + "-" + ordinal;
   }
 
   static String key(MinuteBar bar) {

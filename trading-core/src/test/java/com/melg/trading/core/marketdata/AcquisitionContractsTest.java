@@ -34,8 +34,9 @@ class AcquisitionContractsTest {
     assertEquals(Duration.ofHours(4), plan.warmup());
     assertEquals(1, plan.candidates().size());
 
-    RawPage page = new RawPage(200, new byte[] {1, 2, 3}, "req-1", null, null, null, null);
-    assertEquals(200, page.status());
+    RawPage page =
+        new RawPage(RawPage.Status.OK, new byte[] {1, 2, 3}, "req-1", null, null, null, null);
+    assertEquals(RawPage.Status.OK, page.status());
     assertArrayEquals(new byte[] {1, 2, 3}, page.body());
     assertNull(page.continuation());
   }
@@ -93,13 +94,13 @@ class AcquisitionContractsTest {
   void rawPageRejectsNullBody() {
     assertThrows(
         IllegalArgumentException.class,
-        () -> new RawPage(200, null, "req-1", null, null, null, null));
+        () -> new RawPage(RawPage.Status.OK, null, "req-1", null, null, null, null));
   }
 
   @Test
   void rawPageDefendsItsBytes() {
     byte[] source = {1, 2, 3};
-    RawPage page = new RawPage(200, source, "req-1", null, null, null, null);
+    RawPage page = new RawPage(RawPage.Status.OK, source, "req-1", null, null, null, null);
     source[0] = 9;
     assertEquals(1, page.body()[0]);
     page.body()[1] = 9;

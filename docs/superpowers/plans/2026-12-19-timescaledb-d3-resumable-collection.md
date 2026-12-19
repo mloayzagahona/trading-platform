@@ -24,6 +24,7 @@
 - Timestamps are UTC instants (`Instant`); operator-facing rendering stays out of D3 (replay/time ADR 0002).
 - Raw archive objects are immutable while licensed; a checkpoint advances only after the corresponding archive write is durable; atomic writes via `.part` + force + `ATOMIC_MOVE` (REQ-MDC-013..016).
 - D3 never writes `PUBLISHED` or `dataset_current`; publication is D4+. The D2 `DatasetStager` result is mapped verbatim (STAGED/RETRYABLE/QUARANTINED/REJECTED/UNAVAILABLE).
+- Ownership note: `trading-market-data/src/main/java/com/melg/trading/marketdata/dataset/MinuteCoverage.java` is D2-owned; the semantic-preserving edit in `4e7514d` is consumed as-is by D3 and recorded as an ownership/process exception in the D3 review adjudication.
 - Provider origin is fixed to `https://api.massive.com`, not caller-overridable in production code; the stub HTTP server is test-only. Credentials are never persisted, logged, or echoed into diagnostics (REQ-MDC-019/024, AC-MDC-012).
 - Accepted diagnostic categories: `MD_PLAN_INVALID`, `MD_METADATA_UNKNOWN`, `MD_SCHEDULE_UNKNOWN`, `MD_BUDGET_DENIED`, `MD_DEADLINE`, `MD_RESPONSE_INVALID`, `MD_ARCHIVE_INVALID`, `MD_CHECKPOINT_INVALID`, `MD_COVERAGE_UNRESOLVED`, plus existing `DATA_ACCESS_DENIED` and `DB_*`. No other category strings may be introduced.
 - Focused test command used throughout: `./mvnw -B -pl <module> -am test -Dtest=<TestClass> -Dsurefire.failIfNoSpecifiedTests=false`.

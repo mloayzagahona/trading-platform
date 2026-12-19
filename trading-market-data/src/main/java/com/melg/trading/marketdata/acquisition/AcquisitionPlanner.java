@@ -10,9 +10,9 @@ import com.melg.trading.core.marketdata.AcquisitionException.Category;
 import com.melg.trading.core.marketdata.AcquisitionPlan;
 import com.melg.trading.core.marketdata.AcquisitionPlan.ContractCandidate;
 import com.melg.trading.core.marketdata.DataAccessGate;
-import com.melg.trading.core.marketdata.HistoricalMarketDataProvider;
 import com.melg.trading.core.marketdata.HistoricalMarketDataProvider.DiscoveryQuery;
 import com.melg.trading.core.marketdata.HistoricalMarketDataProvider.ScheduleQuery;
+import com.melg.trading.core.marketdata.MarketDataMetadataProvider;
 import com.melg.trading.core.marketdata.RawPage;
 import java.math.BigDecimal;
 import java.security.MessageDigest;
@@ -51,7 +51,7 @@ public final class AcquisitionPlanner {
   }
 
   public AcquisitionPlan freeze(
-      Instant asOf, Duration warmup, HistoricalMarketDataProvider provider) {
+      Instant asOf, Duration warmup, MarketDataMetadataProvider provider) {
     if (warmup == null || warmup.isNegative()) {
       throw new AcquisitionException(MD_PLAN_INVALID, "Warmup must be nonnegative");
     }
@@ -88,6 +88,9 @@ public final class AcquisitionPlanner {
     if (candidates.stream().map(ContractCandidate::root).distinct().count() != ROOTS.size()) {
       throw new AcquisitionException(
           MD_METADATA_UNKNOWN, "A requested root has no dated contract in the frozen window");
+    }
+    for (var schedule : schedules) {
+      ScheduleRules.requireCandidateCoverage(schedule, candidates, actual);
     }
     Instant start = actual.startInclusive();
     Instant end = actual.endExclusive();
@@ -172,7 +175,7 @@ public final class AcquisitionPlanner {
   }
 
   private static JsonNode read(RawPage page) {
-    if (page.status() != 200) {
+    if (page.status() != RawPage.Status.OK) {
       throw new AcquisitionException(MD_RESPONSE_INVALID, "Unexpected response status");
     }
     try {

@@ -4,12 +4,15 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -21,8 +24,9 @@ final class PacingHistory {
 
   static ArrayList<Long> load(Path dir) {
     try {
-      var values =
-          JSON.readTree(Files.readAllBytes(dir.resolve("history.json"))).path("startsMillis");
+      Path history = dir.resolve("history.json");
+      rejectSymlinks(history);
+      var values = JSON.readTree(Files.readAllBytes(history)).path("startsMillis");
       if (!values.isArray()) return null;
       var starts = new ArrayList<Long>();
       for (JsonNode node : values) {
@@ -41,23 +45,34 @@ final class PacingHistory {
 
   static void save(Path dir, List<Long> starts) throws IOException {
     Path part = dir.resolve("history.json.part");
+    Path history = dir.resolve("history.json");
+    rejectSymlinks(part);
+    rejectSymlinks(history);
     var bytes = ByteBuffer.wrap(JSON.writeValueAsBytes(Map.of("startsMillis", starts)));
     try (var channel =
         FileChannel.open(
             part,
-            StandardOpenOption.CREATE,
-            StandardOpenOption.TRUNCATE_EXISTING,
-            StandardOpenOption.WRITE)) {
+            Set.of(
+                StandardOpenOption.CREATE,
+                StandardOpenOption.TRUNCATE_EXISTING,
+                StandardOpenOption.WRITE,
+                LinkOption.NOFOLLOW_LINKS),
+            PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))) {
       while (bytes.hasRemaining()) channel.write(bytes);
       channel.force(true);
     }
-    Files.move(
-        part,
-        dir.resolve("history.json"),
-        StandardCopyOption.ATOMIC_MOVE,
-        StandardCopyOption.REPLACE_EXISTING);
+    Files.move(part, history, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
     try (var directory = FileChannel.open(dir, StandardOpenOption.READ)) {
       directory.force(true);
+    }
+  }
+
+  static void rejectSymlinks(Path path) throws IOException {
+    for (Path component = path.toAbsolutePath();
+        component != null;
+        component = component.getParent()) {
+      if (Files.isSymbolicLink(component))
+        throw new IOException("Pacing path contains a symbolic link");
     }
   }
 }

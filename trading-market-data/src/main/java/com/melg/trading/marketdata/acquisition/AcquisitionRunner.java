@@ -10,12 +10,12 @@ import com.melg.trading.core.marketdata.DataAccessDeniedException;
 import com.melg.trading.core.marketdata.DataAccessGate;
 import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.DatasetStager;
-import com.melg.trading.core.marketdata.HistoricalMarketDataProvider;
 import com.melg.trading.core.marketdata.MarketDataMetadata;
 import com.melg.trading.core.marketdata.MarketDataMetadata.ContractTick;
 import com.melg.trading.core.marketdata.MarketDataMetadata.CoverageWindow;
 import com.melg.trading.core.marketdata.MarketDataMetadata.NoTradeEvidence;
 import com.melg.trading.core.marketdata.MarketDataMetadata.ScheduleVersion;
+import com.melg.trading.core.marketdata.MarketDataPageProvider;
 import com.melg.trading.core.marketdata.MinuteBar;
 import com.melg.trading.core.marketdata.StagingResult;
 import com.melg.trading.marketdata.dataset.CanonicalM1;
@@ -33,14 +33,15 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Map;
+import java.util.function.Function;
 
 /** Collects and stages a frozen dataset without publishing it. */
 public final class AcquisitionRunner {
   private final DataAccessGate gate;
-  private final HistoricalMarketDataProvider provider;
+  private final MarketDataPageProvider provider;
   private final RawPageArchive archive;
   private final AcquisitionCheckpoint checkpoints;
-  private final DatasetStager stager;
+  private final Function<MarketDataMetadata, DatasetStager> stagers;
   private final Path root;
   private final Instant deadline;
   private final Clock clock;
@@ -48,10 +49,10 @@ public final class AcquisitionRunner {
 
   public AcquisitionRunner(
       DataAccessGate gate,
-      HistoricalMarketDataProvider provider,
+      MarketDataPageProvider provider,
       RawPageArchive archive,
       AcquisitionCheckpoint checkpoints,
-      DatasetStager stager,
+      Function<MarketDataMetadata, DatasetStager> stagers,
       Path acquisitionRoot,
       Instant deadline,
       Clock clock) {
@@ -59,7 +60,7 @@ public final class AcquisitionRunner {
     this.provider = provider;
     this.archive = archive;
     this.checkpoints = checkpoints;
-    this.stager = stager;
+    this.stagers = stagers;
     this.root = acquisitionRoot;
     this.deadline = deadline;
     this.clock = clock;
@@ -77,7 +78,7 @@ public final class AcquisitionRunner {
           var loop = new RangeFetchLoop(provider, archive, checkpoints, plan, deadline, clock);
           var bars = loop.fetch().values();
           Path artifact = artifact(plan, id);
-          String digest = canonicalize(plan, artifact, bars);
+          String digest = canonicalize(plan, root, artifact, bars);
           loop.complete();
           return stage(plan, id, artifact, digest, true);
         });
@@ -102,7 +103,9 @@ public final class AcquisitionRunner {
         var lock = tryLock(channel)) {
       if (lock == null) return false;
       var revision = RevisionEvidence.read(root, refreshPlanId).orElse(null);
-      if (revision == null || !"PENDING_REVIEW".equals(revision.approvalStatus())) return false;
+      if (revision == null
+          || revision.approvalStatus() != RevisionEvidence.ApprovalStatus.PENDING_REVIEW)
+        return false;
       RevisionEvidence.write(root, revision.decide(reviewer, clock.instant(), approve));
       return true;
     }
@@ -110,9 +113,10 @@ public final class AcquisitionRunner {
 
   private CollectionOutcome finishRefresh(
       AcquisitionPlan plan, DatasetId id, RefreshCollection.Prepared prepared) throws IOException {
-    if (prepared.pending())
-      return failure(
-          PENDING_REVIEW, MD_COVERAGE_UNRESOLVED.name(), "Refresh review not yet approved");
+    if (prepared.isPendingReview())
+      return failure(PENDING_REVIEW, null, "Refresh review not yet approved");
+    if (prepared.isIncomplete())
+      return failure(DEADLINE, null, "Refresh incomplete; resume with the previous plan");
     return stage(plan, id, artifact(plan, id), prepared.digest(), false);
   }
 
@@ -150,6 +154,10 @@ public final class AcquisitionRunner {
     } catch (AcquisitionException e) {
       return switch (e.category()) {
         case MD_DEADLINE -> failure(DEADLINE, e.category().name(), "Collection deadline reached");
+        case MD_BUDGET_DENIED ->
+            hasDurableCheckpoint(plan)
+                ? failure(DEADLINE, e.category().name(), "Collection attempt budget reached")
+                : failure(FAILED, e.category().name(), "Acquisition rejected");
         case MD_COVERAGE_UNRESOLVED ->
             failure(QUALITY_BLOCKED, e.category().name(), "Eligible minutes remain unresolved");
         case MD_ARCHIVE_INVALID ->
@@ -171,6 +179,10 @@ public final class AcquisitionRunner {
     }
   }
 
+  private boolean hasDurableCheckpoint(AcquisitionPlan plan) throws IOException {
+    return checkpoints.load(plan.planId()).isPresent();
+  }
+
   private static FileLock tryLock(FileChannel channel) throws IOException {
     try {
       return channel.tryLock();
@@ -179,17 +191,18 @@ public final class AcquisitionRunner {
     }
   }
 
-  static String canonicalize(AcquisitionPlan plan, Path artifact, Collection<MinuteBar> rows)
+  static String canonicalize(
+      AcquisitionPlan plan, Path root, Path artifact, Collection<MinuteBar> rows)
       throws IOException {
     AcquisitionFiles.rejectSymlinks(artifact);
-    var metadata = metadata(plan);
+    var metadata = metadata(plan, root);
     if (MinuteCoverage.assess(metadata, rows.stream()).unknownMinutes() > 0) {
       throw new AcquisitionException(MD_COVERAGE_UNRESOLVED, "Eligible minutes remain unresolved");
     }
     return CanonicalM1.write(artifact, rows.stream(), metadata);
   }
 
-  static MarketDataMetadata metadata(AcquisitionPlan plan) {
+  static MarketDataMetadata metadata(AcquisitionPlan plan, Path root) throws IOException {
     var contracts = new ArrayList<ContractTick>();
     var windows = new ArrayList<CoverageWindow>();
     var closed = new ArrayList<NoTradeEvidence>();
@@ -210,6 +223,7 @@ public final class AcquisitionRunner {
       }
       addClosures(closed, id, cursor, contract.endExclusive());
     }
+    closed.addAll(NoTradeEvidenceFile.read(root, plan));
     return new MarketDataMetadata(
         plan.source(),
         contracts,
@@ -235,7 +249,7 @@ public final class AcquisitionRunner {
   private CollectionOutcome stage(
       AcquisitionPlan plan, DatasetId id, Path artifact, String digest, boolean direct)
       throws IOException {
-    StagingResult result = stager.stage(id, artifact);
+    StagingResult result = stagers.apply(metadata(plan, root)).stage(id, artifact);
     if (result.status() == StagingResult.Status.STAGED) {
       refreshCollection.recordStage(plan, id, digest, direct);
       return new CollectionOutcome(STAGED, null, null, id, digest, result);

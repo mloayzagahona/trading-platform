@@ -97,6 +97,57 @@ class PacedRequestsTest {
     assertEquals(start, clock.instant());
   }
 
+  @Test
+  void wallClockJumpDoesNotShortenTransportSpacing() {
+    var monotonic = new AtomicLong();
+    var paced =
+        new PacedRequests(
+            dir,
+            clock,
+            millis -> {
+              monotonic.addAndGet(millis * 1_000_000L);
+              clock.advance(millis);
+            },
+            monotonic::get);
+    var starts = new ArrayList<Long>();
+    paced.execute(
+        deadline,
+        () -> {
+          starts.add(monotonic.get());
+          return null;
+        });
+    clock.advance(Duration.ofHours(1).toMillis());
+    var limit = clock.instant().plusSeconds(600);
+    paced.execute(
+        limit,
+        () -> {
+          starts.add(monotonic.get());
+          return null;
+        });
+    assertTrue(starts.get(1) - starts.get(0) >= Duration.ofSeconds(15).toNanos());
+  }
+
+  @Test
+  void historyFileIsOwnerOnly() throws Exception {
+    paced().execute(deadline, () -> null);
+    assertEquals(
+        java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"),
+        Files.getPosixFilePermissions(dir.resolve("history.json")));
+  }
+
+  @Test
+  void symlinkedHistoryIsRejected() throws Exception {
+    Path target = dir.resolve("actual-history.json");
+    Files.writeString(target, "{\"startsMillis\":[]}");
+    Files.createSymbolicLink(dir.resolve("history.json"), target);
+    var failure =
+        assertThrows(
+            java.io.UncheckedIOException.class,
+            () -> paced().execute(deadline, () -> fail("unexpected")));
+    assertTrue(failure.getCause() instanceof java.io.IOException);
+    assertEquals("{\"startsMillis\":[]}", Files.readString(target));
+  }
+
   private void assertBlocked(Instant limit, Category category) {
     assertEquals(
         category,

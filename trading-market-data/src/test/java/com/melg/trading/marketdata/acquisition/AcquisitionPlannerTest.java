@@ -73,14 +73,41 @@ class AcquisitionPlannerTest {
   }
 
   @Test
-  void freezeRejectsWhenDatedScheduleIsUnknown() {
+  void freezeRejectsWhenRootContractsDoNotCoverWindow() {
+    provider.contracts =
+        provider.contracts.replaceAll(
+            "(?s)(\"root\":\"NQ\".*?\"tradeDates\":)\\[[^]]*\\]",
+            "$1[\"2026-10-16\",\"2026-11-15\"]");
+    assertEquals(
+        AcquisitionException.Category.MD_PLAN_INVALID,
+        assertThrows(AcquisitionException.class, () -> planner.freeze(AS_OF, WARMUP, provider))
+            .category());
+  }
+
+  @Test
+  void freezeRejectsWhenProductHasNoDatedSessions() {
+    provider.emptyForRoot = "ES";
     provider.sessions = daily(Instant.parse("2025-11-17T18:00:00Z"), 65);
-    provider.missingStart = Instant.parse("2026-01-18T18:00:00Z");
     var asOf = Instant.parse("2026-01-22T05:00:00Z");
     assertEquals(
         AcquisitionException.Category.MD_SCHEDULE_UNKNOWN,
         assertThrows(AcquisitionException.class, () -> planner.freeze(asOf, WARMUP, provider))
             .category());
+  }
+
+  @Test
+  void freezesWithIndependentProductScheduleIdentities() {
+    assertEquals(4, planner.freeze(AS_OF, WARMUP, provider).candidates().size());
+    assertEquals(END, planner.freeze(AS_OF, WARMUP, provider).windowEnd());
+  }
+
+  @Test
+  void acceptsProductSpecificHolidaySession() {
+    provider.skipRoot = "GC";
+    provider.skipStart = START.plus(Duration.ofDays(20));
+    var plan = planner.freeze(AS_OF, WARMUP, provider);
+    assertEquals(START, plan.windowStart());
+    assertEquals(END, plan.windowEnd());
   }
 
   @Test
@@ -135,7 +162,9 @@ class AcquisitionPlannerTest {
   private static final class FakeProvider implements HistoricalMarketDataProvider {
     final List<Object> calls = new ArrayList<>();
     List<Session> sessions = daily(START, 64);
-    Instant missingStart;
+    String emptyForRoot = "";
+    String skipRoot = "";
+    Instant skipStart;
     Instant splitStart;
     String contracts =
         ROOTS.stream()
@@ -158,23 +187,26 @@ class AcquisitionPlannerTest {
       calls.add(query);
       String root = query.roots().getFirst();
       String intervals =
-          sessions.stream()
-              .filter(s -> !root.equals("ES") || !s.start().equals(missingStart))
-              .flatMap(s -> {
-                if (!root.equals("ES") || !s.start().equals(splitStart)) {
-                  return java.util.stream.Stream.of(s);
-                }
-                Instant split = s.start().plus(Duration.ofHours(12));
-                return java.util.stream.Stream.of(
-                    new Session(s.start(), split), new Session(split, s.end()));
-              })
-              .map(Session::json)
-              .collect(Collectors.joining(","));
+          root.equals(emptyForRoot)
+              ? ""
+              : sessions.stream()
+                  .filter(s -> !root.equals(skipRoot) || !s.start().equals(skipStart))
+                  .flatMap(s -> {
+                    if (!root.equals("ES") || !s.start().equals(splitStart)) {
+                      return java.util.stream.Stream.of(s);
+                    }
+                    Instant split = s.start().plus(Duration.ofHours(12));
+                    return java.util.stream.Stream.of(
+                        new Session(s.start(), split), new Session(split, s.end()));
+                  })
+                  .map(Session::json)
+                  .collect(Collectors.joining(","));
       return page(
           """
-          {"version":"v1","hash":"%s","products":[{"root":"%s","sessions":[%s]}]}
+          {"version":"v-%s","hash":"%s","products":[{"root":"%s","sessions":[%s]}]}
           """
-              .formatted("0".repeat(64), root, intervals));
+              .formatted(
+                  root, root.equals("GC") ? "1".repeat(64) : "0".repeat(64), root, intervals));
     }
 
     @Override
@@ -185,7 +217,7 @@ class AcquisitionPlannerTest {
 
     private static RawPage page(String json) {
       return new RawPage(
-          200, json.getBytes(StandardCharsets.UTF_8), "test", null, null, null, null);
+          RawPage.Status.OK, json.getBytes(StandardCharsets.UTF_8), "test", null, null, null, null);
     }
   }
 }

@@ -8,33 +8,9 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 
-/** Historical market-data provider SPI; every query carries the caller's deadline. */
-public interface HistoricalMarketDataProvider {
-
-  /** Resolves dated contract metadata for the requested roots. */
-  RawPage discover(DiscoveryQuery query);
-
-  /** Resolves dated product/session schedules for the requested roots and interval. */
-  RawPage schedules(ScheduleQuery query);
-
-  /** Fetches one ordered page of 1-minute bars; {@code cursor} is null on the first page. */
-  RawPage fetch(MinuteQuery query);
-
-  /** Invokes the budget hook once for each attempt; retrying adapters must override this form. */
-  default RawPage fetch(MinuteQuery query, Runnable beforeAttempt) {
-    beforeAttempt.run();
-    return fetch(query);
-  }
-
-  default RawPage discover(DiscoveryQuery query, Runnable beforeAttempt) {
-    beforeAttempt.run();
-    return discover(query);
-  }
-
-  default RawPage schedules(ScheduleQuery query, Runnable beforeAttempt) {
-    beforeAttempt.run();
-    return schedules(query);
-  }
+/** Composite market-data provider SPI combining metadata discovery and page fetching. */
+public interface HistoricalMarketDataProvider
+    extends MarketDataMetadataProvider, MarketDataPageProvider {
 
   record DiscoveryQuery(String source, List<String> roots, Instant asOf, Instant deadline) {
     public DiscoveryQuery {

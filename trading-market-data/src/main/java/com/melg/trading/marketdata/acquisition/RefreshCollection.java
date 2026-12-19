@@ -11,7 +11,7 @@ import com.melg.trading.core.marketdata.AcquisitionPlan;
 import com.melg.trading.core.marketdata.AcquisitionPlan.ContractCandidate;
 import com.melg.trading.core.marketdata.DataAccessGate;
 import com.melg.trading.core.marketdata.DatasetId;
-import com.melg.trading.core.marketdata.HistoricalMarketDataProvider;
+import com.melg.trading.core.marketdata.MarketDataPageProvider;
 import com.melg.trading.core.marketdata.MinuteBar;
 import com.melg.trading.marketdata.dataset.CanonicalM1;
 import com.melg.trading.marketdata.dataset.MinuteCoverage;
@@ -34,16 +34,42 @@ import java.util.stream.Collectors;
 
 final class RefreshCollection {
   private final DataAccessGate gate;
-  private final HistoricalMarketDataProvider provider;
+  private final MarketDataPageProvider provider;
   private final RawPageArchive archive;
   private final AcquisitionCheckpoint checkpoints;
   private final Path root;
   private final Instant deadline;
   private final Clock clock;
 
-  record Prepared(String digest) {
-    boolean pending() {
-      return digest == null;
+  record Prepared(String digest, Kind kind) {
+    enum Kind {
+      READY,
+      PENDING_REVIEW,
+      INCOMPLETE
+    }
+
+    static Prepared ready(String digest) {
+      return new Prepared(Objects.requireNonNull(digest), Kind.READY);
+    }
+
+    static Prepared pendingReview() {
+      return new Prepared(null, Kind.PENDING_REVIEW);
+    }
+
+    static Prepared incomplete() {
+      return new Prepared(null, Kind.INCOMPLETE);
+    }
+
+    boolean isReady() {
+      return kind == Kind.READY;
+    }
+
+    boolean isPendingReview() {
+      return kind == Kind.PENDING_REVIEW;
+    }
+
+    boolean isIncomplete() {
+      return kind == Kind.INCOMPLETE;
     }
   }
 
@@ -76,7 +102,7 @@ final class RefreshCollection {
 
   RefreshCollection(
       DataAccessGate gate,
-      HistoricalMarketDataProvider provider,
+      MarketDataPageProvider provider,
       RawPageArchive archive,
       AcquisitionCheckpoint checkpoints,
       Path root,
@@ -96,6 +122,19 @@ final class RefreshCollection {
     AcquisitionFiles.writeRecord(
         receiptPath(plan.planId()),
         new StageReceipt(plan.requestFingerprint(), id.value(), digest, direct));
+  }
+
+  /** Entitlement for the previous generation must pass before any durable refresh side effect. */
+  private void requirePreviousScope(AcquisitionPlan previous, StageReceipt receipt) {
+    gate.require(
+        new AccessScope(
+            AccessScope.Operation.ACQUIRE,
+            previous.planId(),
+            previous.source(),
+            previous.account(),
+            receipt.datasetId(),
+            null),
+        clock.instant());
   }
 
   Optional<Prepared> resume(AcquisitionPlan plan, DatasetId id) throws IOException {
@@ -118,8 +157,8 @@ final class RefreshCollection {
           || !intent.previous().fingerprint().equals(previous.requestFingerprint())
           || !intent.overlap().equals(overlap)) throw invalidPlan();
       Prepared prepared = resolve(next, id, refreshId, intent);
-      if (!prepared.pending() || RevisionEvidence.read(root, refreshId).isPresent())
-        return prepared;
+      if (!prepared.isIncomplete()) return prepared;
+      requirePreviousScope(previous, intent.previous());
     } else {
       if (!AcquisitionFiles.safeComponent(previous.planId())
           || !AcquisitionFiles.safeComponent(previous.requestFingerprint())) throw invalidPlan();
@@ -130,19 +169,11 @@ final class RefreshCollection {
               .orElseThrow(RefreshCollection::invalidPlan);
       if (!receipt.fingerprint().equals(previous.requestFingerprint())
           || receipt.datasetId().equals(id.value())) throw invalidPlan();
+      requirePreviousScope(previous, receipt);
       intent = new Intent(previous.planId(), receipt, next.requestFingerprint(), overlap, null);
       AcquisitionFiles.writeRecord(intentPath(refreshId), intent);
     }
     var receipt = intent.previous();
-    gate.require(
-        new AccessScope(
-            AccessScope.Operation.ACQUIRE,
-            previous.planId(),
-            previous.source(),
-            previous.account(),
-            receipt.datasetId(),
-            null),
-        clock.instant());
     List<MinuteBar> prior;
     if (receipt.direct()) {
       var replay = new RangeFetchLoop(provider, archive, checkpoints, previous, deadline, clock);
@@ -151,7 +182,7 @@ final class RefreshCollection {
               .sorted(
                   Comparator.comparing(MinuteBar::contractId).thenComparing(MinuteBar::barStart))
               .toList();
-      verifyDigest(previous, prior, receipt.digest());
+      verifyDigest(previous, root, prior, receipt.digest());
     } else {
       prior = verifiedRows(previous, receipt.datasetId(), receipt.digest());
     }
@@ -171,7 +202,8 @@ final class RefreshCollection {
             provider,
             archive,
             checkpoints,
-            refreshPlan(next, refreshId, fingerprint),
+            refreshPlan(
+                next, refreshId, fingerprint, ScheduleRules.budgetForRanges(ranges.values())),
             deadline,
             clock,
             ranges);
@@ -188,13 +220,13 @@ final class RefreshCollection {
     }
     String digest =
         AcquisitionRunner.canonicalize(
-            next, artifact(next.planId(), id.value()), combined.values());
+            next, root, artifact(next.planId(), id.value()), combined.values());
     loop.complete();
     if (changes.isEmpty()) {
       AcquisitionFiles.writeRecord(
           intentPath(refreshId),
           new Intent(previous.planId(), receipt, next.requestFingerprint(), overlap, digest));
-      return new Prepared(digest);
+      return Prepared.ready(digest);
     }
     RevisionEvidence.write(
         root,
@@ -209,10 +241,10 @@ final class RefreshCollection {
             review,
             changes.size(),
             AcquisitionFiles.digest(JSON.writeValueAsBytes(changes)),
-            "PENDING_REVIEW",
+            RevisionEvidence.ApprovalStatus.PENDING_REVIEW,
             null,
             null));
-    return new Prepared(null);
+    return Prepared.pendingReview();
   }
 
   private Prepared resolve(AcquisitionPlan next, DatasetId id, String refreshId, Intent intent)
@@ -228,27 +260,33 @@ final class RefreshCollection {
           || !revision.previousDatasetId().equals(intent.previous().datasetId())
           || !revision.previousLogicalDigest().equals(intent.previous().digest()))
         throw RevisionEvidence.invalid();
-      if (revision.approvalStatus().equals("REJECTED")) throw invalidPlan();
-      if (revision.approvalStatus().equals("APPROVED")) digest = revision.newLogicalDigest();
+      if (revision.approvalStatus() == RevisionEvidence.ApprovalStatus.REJECTED)
+        throw invalidPlan();
+      if (revision.approvalStatus() == RevisionEvidence.ApprovalStatus.APPROVED)
+        digest = revision.newLogicalDigest();
+      if (revision.approvalStatus() == RevisionEvidence.ApprovalStatus.PENDING_REVIEW)
+        return Prepared.pendingReview();
     }
-    if (digest != null) verifiedRows(next, id.value(), digest);
-    return new Prepared(digest);
+    if (digest == null) return Prepared.incomplete();
+    verifiedRows(next, id.value(), digest);
+    return Prepared.ready(digest);
   }
 
   private List<MinuteBar> verifiedRows(AcquisitionPlan plan, String id, String digest)
       throws IOException {
     var path = artifact(plan.planId(), id);
     AcquisitionFiles.rejectSymlinks(path);
-    var metadata = AcquisitionRunner.metadata(plan);
+    var metadata = AcquisitionRunner.metadata(plan, root);
     try (var stream = CanonicalM1.open(path, metadata)) {
       var rows = stream.toList();
-      verifyDigest(plan, rows, digest);
+      verifyDigest(plan, root, rows, digest);
       return rows;
     }
   }
 
-  private static void verifyDigest(AcquisitionPlan plan, List<MinuteBar> rows, String digest) {
-    var metadata = AcquisitionRunner.metadata(plan);
+  private static void verifyDigest(
+      AcquisitionPlan plan, Path root, List<MinuteBar> rows, String digest) throws IOException {
+    var metadata = AcquisitionRunner.metadata(plan, root);
     var coverage = MinuteCoverage.assess(metadata, rows.stream());
     if (!CanonicalM1.logicalDigest(rows, coverage, CanonicalM1.metadataDigest(metadata))
         .equals(digest)) {
@@ -264,11 +302,21 @@ final class RefreshCollection {
     var matches = new HashSet<String>();
     if (previous.source().equals(next.source()) && previous.account().equals(next.account())) {
       for (var candidate : next.candidates()) {
-        if (candidate.equals(known.get(candidate.contractId())))
+        var previousCandidate = known.get(candidate.contractId());
+        if (previousCandidate != null && sameContractIdentity(previousCandidate, candidate))
           matches.add(candidate.contractId());
       }
     }
     return matches;
+  }
+
+  private static boolean sameContractIdentity(ContractCandidate previous, ContractCandidate next) {
+    return previous.root().equals(next.root())
+        && previous.venue().equals(next.venue())
+        && previous.contractId().equals(next.contractId())
+        && previous.ticker().equals(next.ticker())
+        && previous.expiry().equals(next.expiry())
+        && previous.tickSize().equals(next.tickSize());
   }
 
   private static TreeSet<String> changedKeys(
@@ -294,7 +342,8 @@ final class RefreshCollection {
     return changed;
   }
 
-  private static AcquisitionPlan refreshPlan(AcquisitionPlan next, String id, String fingerprint) {
+  private static AcquisitionPlan refreshPlan(
+      AcquisitionPlan next, String id, String fingerprint, int attemptBudget) {
     return new AcquisitionPlan(
         id,
         next.asOf(),
@@ -306,7 +355,7 @@ final class RefreshCollection {
         next.candidates(),
         next.scheduleVersion(),
         next.scheduleHash(),
-        next.attemptBudget(),
+        attemptBudget,
         fingerprint,
         next.source(),
         next.account(),
