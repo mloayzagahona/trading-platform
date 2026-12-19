@@ -44,7 +44,7 @@ The test starts the Spring Boot CLI twice in fresh JVMs, feeds it one closed `MN
 
 ## Local TimescaleDB readiness
 
-The `timescaledb` profile is a readiness command for the synthetic-only market-data POC. It verifies the local service, schema, and selected operational role before reporting `DatabaseReady profile=timescaledb`. It does not start replay or ingestion.
+The `timescaledb` profile is a readiness command for the synthetic-only market-data POC. It verifies the local service, schema (migrations V001 and V002), and selected operational role before reporting `DatabaseReady profile=timescaledb`. It does not start replay or ingestion.
 
 Supply the four `MARKET_DATA_DB_{ADMIN,MIGRATOR,READER,WRITER}_PASSWORD` environment variables through your local secret mechanism. Keep them out of shell history and project configuration. Start the pinned service on loopback; the bootstrap SQL initializes roles on an empty local volume. Set `MARKET_DATA_DB_PORT` to override the host port.
 

@@ -4,10 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.nio.file.Path;
+import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.Map;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.configuration.FluentConfiguration;
@@ -61,6 +64,186 @@ class DatabaseReadinessTest {
   @AfterAll
   static void stop() {
     DATABASE_SERVICE.stop();
+  }
+
+  @Test
+  void v002ReadyServicePasses() throws Exception {
+    for (String role : new String[] {READER, WRITER}) {
+      CliProcess cli = start(role, DATABASE);
+      assertEquals(0, cli.exitCode(), cli.output());
+      assertTrue(cli.output().contains("DatabaseReady profile=timescaledb"), cli.output());
+      assertFalse(cli.output().contains("ReplayCompleted"), cli.output());
+      assertFalse(cli.output().contains("Snapshot watermark"), cli.output());
+    }
+    try (var connection = connectAs(DATABASE_SERVICE.getUsername());
+        var statement = connection.createStatement();
+        var rows =
+            statement.executeQuery(
+                "SELECT success FROM market_data.flyway_schema_history WHERE version = '002'")) {
+      assertTrue(rows.next(), "expected a recorded migration 002");
+      assertTrue(rows.getBoolean(1), "expected migration 002 to be successful");
+    }
+    try (var connection = connectAs(DATABASE_SERVICE.getUsername());
+        var statement = connection.createStatement();
+        var rows =
+            statement.executeQuery(
+                """
+                SELECT count(*) FROM information_schema.tables
+                WHERE table_schema = 'market_data'
+                  AND table_name IN ('candle_1m', 'dataset_metadata', 'dataset_attestation')
+                """)) {
+      assertTrue(rows.next());
+      assertEquals(3, rows.getInt(1));
+    }
+  }
+
+  @Test
+  void v001OnlyDatabaseIsRejected() throws Exception {
+    execute("CREATE DATABASE v001_only TEMPLATE template0");
+    try {
+      executeInDatabase("v001_only", "CREATE EXTENSION IF NOT EXISTS timescaledb");
+      executeInDatabase(
+          "v001_only",
+          """
+          CREATE SCHEMA market_data AUTHORIZATION market_data_migrator;
+          GRANT USAGE ON SCHEMA market_data TO market_data_writer, market_data_reader;
+          """);
+      Flyway.configure()
+          .dataSource(jdbcUrlFor("v001_only"), "market_data_migrator", PASSWORD)
+          .defaultSchema("market_data")
+          .locations("classpath:db/marketdata")
+          .target("001")
+          .load()
+          .migrate();
+      assertRejected(start(READER, "v001_only"), "DB_SCHEMA");
+    } finally {
+      execute("DROP DATABASE IF EXISTS v001_only WITH (FORCE)");
+    }
+  }
+
+  @Test
+  void phantomOrFailedV002IsRejected() throws Exception {
+    int originalChecksum = (int) readChecksum("002");
+    try {
+      execute("UPDATE market_data.flyway_schema_history SET checksum = 0 WHERE version = '002'");
+      assertRejected(start(READER, DATABASE), "DB_SCHEMA");
+    } finally {
+      execute(
+          "UPDATE market_data.flyway_schema_history SET checksum = "
+              + originalChecksum
+              + " WHERE version = '002'");
+    }
+    try {
+      execute("ALTER TABLE market_data.dataset_metadata RENAME TO dataset_metadata_backup");
+      assertRejected(start(READER, DATABASE), "DB_SCHEMA");
+    } finally {
+      execute("ALTER TABLE market_data.dataset_metadata_backup RENAME TO dataset_metadata");
+    }
+  }
+
+  @Test
+  void readerCannotReadStagingRelations() throws Exception {
+    try (var connection = connectAs(READER);
+        var statement = connection.createStatement()) {
+      for (String relation :
+          new String[] {
+            "market_data.candle_1m",
+            "market_data.dataset_metadata",
+            "market_data.dataset_attestation"
+          }) {
+        expectAccessDenied(statement, "SELECT * FROM " + relation + " LIMIT 1");
+      }
+    }
+  }
+
+  @Test
+  void writerMayWriteStagingButNotDatasetCurrent() throws Exception {
+    String datasetId = "11111111-1111-1111-1111-111111111111";
+    try (var connection = connectAs(WRITER);
+        var statement = connection.createStatement()) {
+      statement.execute(
+          "INSERT INTO market_data.dataset_generation (dataset_id, state) VALUES ('"
+              + datasetId
+              + "', 'STAGED')");
+      statement.execute(metadataInsert(datasetId));
+      statement.execute(attestationInsert(datasetId));
+      statement.execute(candleInsert(datasetId));
+      statement.execute(
+          "UPDATE market_data.dataset_metadata SET logical_digest = 'digest-recaptured' WHERE dataset_id = '"
+              + datasetId
+              + "'");
+      statement.execute(
+          "UPDATE market_data.dataset_attestation SET row_count = 1 WHERE dataset_id = '"
+              + datasetId
+              + "'");
+      statement.execute(
+          "UPDATE market_data.candle_1m SET source = 'synthetic-recaptured' WHERE dataset_id = '"
+              + datasetId
+              + "'");
+      expectAccessDenied(
+          statement,
+          "INSERT INTO market_data.dataset_current (profile_id, dataset_id) VALUES ('writer_denied', '"
+              + datasetId
+              + "')");
+      try (var readerConnection = connectAs(READER);
+          var readerStatement = readerConnection.createStatement()) {
+        expectAccessDenied(readerStatement, metadataInsert(datasetId));
+        expectAccessDenied(
+            readerStatement,
+            "UPDATE market_data.dataset_metadata SET logical_digest = 'x' WHERE dataset_id = '"
+                + datasetId
+                + "'");
+        expectAccessDenied(
+            readerStatement,
+            "UPDATE market_data.candle_1m SET source = 'x' WHERE dataset_id = '" + datasetId + "'");
+        expectAccessDenied(readerStatement, candleInsert(datasetId));
+        expectAccessDenied(readerStatement, attestationInsert(datasetId));
+        expectAccessDenied(
+            readerStatement,
+            "UPDATE market_data.dataset_attestation SET row_count = 1 WHERE dataset_id = '"
+                + datasetId
+                + "'");
+      }
+    } finally {
+      execute("DELETE FROM market_data.candle_1m WHERE dataset_id = '" + datasetId + "'");
+      execute("DELETE FROM market_data.dataset_metadata WHERE dataset_id = '" + datasetId + "'");
+      execute("DELETE FROM market_data.dataset_attestation WHERE dataset_id = '" + datasetId + "'");
+      execute("DELETE FROM market_data.dataset_generation WHERE dataset_id = '" + datasetId + "'");
+    }
+  }
+
+  @Test
+  void noAutomaticMaintenanceIsCreated() throws Exception {
+    assertEquals(
+        3,
+        queryLong(
+            """
+            SELECT count(*) FROM information_schema.tables
+            WHERE table_schema = 'market_data'
+              AND table_name IN ('candle_1m', 'dataset_metadata', 'dataset_attestation')
+            """),
+        "staging relations must exist for the maintenance checks to be meaningful");
+    assertEquals(
+        0L,
+        queryLong(
+            """
+            SELECT count(*) FROM timescaledb_information.compression_settings
+            WHERE hypertable_schema = 'market_data' AND hypertable_name = 'candle_1m'
+            """));
+    assertEquals(
+        0L,
+        queryLong(
+            """
+            SELECT count(*) FROM timescaledb_information.jobs
+            WHERE hypertable_schema = 'market_data' AND hypertable_name = 'candle_1m'
+            """));
+    assertEquals(
+        0L,
+        queryLong(
+            """
+            SELECT count(*) FROM timescaledb_information.continuous_aggregates
+            WHERE hypertable_schema = 'market_data' AND hypertable_name = 'candle_1m'
+            """));
   }
 
   @Test
@@ -156,6 +339,7 @@ class DatabaseReadinessTest {
       assertRejected(start(READER, DATABASE), "DB_ROLE");
     } finally {
       execute("ALTER TABLE market_data.dataset_current OWNER TO market_data_migrator");
+      execute("GRANT ALL ON market_data.dataset_current TO market_data_migrator");
       if (inherited) {
         execute(
             "REVOKE protected_relation_owner FROM market_data_reader; DROP ROLE protected_relation_owner");
@@ -182,6 +366,94 @@ class DatabaseReadinessTest {
           ALTER TABLE test_history_backup.flyway_schema_history SET SCHEMA market_data;
           DROP SCHEMA test_history_backup;
           """);
+    }
+  }
+
+  private static Connection connectAs(String role) throws SQLException {
+    return DriverManager.getConnection(DATABASE_SERVICE.getJdbcUrl(), role, PASSWORD);
+  }
+
+  private static Connection connectTo(String database, String role) throws SQLException {
+    return DriverManager.getConnection(jdbcUrlFor(database), role, PASSWORD);
+  }
+
+  private static String jdbcUrlFor(String database) {
+    var url = DATABASE_SERVICE.getJdbcUrl();
+    return url.substring(0, url.lastIndexOf('/')) + "/" + database;
+  }
+
+  private static void executeInDatabase(String database, String sql) throws SQLException {
+    try (var connection = connectTo(database, DATABASE_SERVICE.getUsername());
+        var statement = connection.createStatement()) {
+      statement.execute(sql);
+    }
+  }
+
+  private static long queryLong(String sql) throws SQLException {
+    try (var connection = connectAs(DATABASE_SERVICE.getUsername());
+        var statement = connection.createStatement();
+        var rows = statement.executeQuery(sql)) {
+      if (!rows.next()) {
+        throw new IllegalStateException("expected a row for: " + sql);
+      }
+      return rows.getLong(1);
+    }
+  }
+
+  private static long readChecksum(String version) throws SQLException {
+    return queryLong(
+        "SELECT checksum FROM market_data.flyway_schema_history WHERE version = '" + version + "'");
+  }
+
+  private static String metadataInsert(String datasetId) {
+    return """
+    INSERT INTO market_data.dataset_metadata (
+      dataset_id, source_identity, schema_version, logical_digest, frozen_metadata, coverage
+    ) VALUES (
+      '%s', 'synthetic-source', '0.1', 'digest-synthetic', '{}'::jsonb, '{}'::jsonb
+    )
+    """
+        .formatted(datasetId);
+  }
+
+  private static String attestationInsert(String datasetId) {
+    return """
+    INSERT INTO market_data.dataset_attestation (
+      dataset_id, schema_version, logical_digest, row_count, coverage
+    ) VALUES (
+      '%s', '0.1', 'digest-synthetic', 1, '{}'::jsonb
+    )
+    """
+        .formatted(datasetId);
+  }
+
+  private static String candleInsert(String datasetId) {
+    return """
+    INSERT INTO market_data.candle_1m (
+      dataset_id, contract_id, timeframe, bar_start, bar_end, session_date, root, venue, ticker,
+      open, high, low, close, volume, dollar_volume, trade_count,
+      source_bar_count, expected_trading_minutes, observed_minutes, verified_no_trade_minutes,
+      quality, source
+    ) VALUES (
+      '%s', 'MNQ', '1m', '2026-12-18T14:30:00Z', '2026-12-18T14:31:00Z', '2026-12-18',
+      'root', 'venue', 'TICKER',
+      300.00, 300.25, 299.75, 300.10, 100, NULL, NULL,
+      1, 1, 1, 0,
+      'COMPLETE', 'synthetic'
+    )
+    """
+        .formatted(datasetId);
+  }
+
+  private static void expectAccessDenied(Statement statement, String sql) throws SQLException {
+    try {
+      statement.execute(sql);
+      fail("expected insufficient privilege for: " + sql);
+    } catch (SQLException error) {
+      assertEquals(
+          "42501",
+          error.getSQLState(),
+          () -> "unexpected error for: " + sql + " -> " + error.getMessage());
     }
   }
 

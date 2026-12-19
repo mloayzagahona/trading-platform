@@ -8,13 +8,14 @@ import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.CoreMigrationType;
 import org.flywaydb.core.api.FlywayException;
+import org.flywaydb.core.api.MigrationInfo;
 import org.flywaydb.core.api.MigrationState;
 import org.flywaydb.core.api.MigrationVersion;
 import org.flywaydb.core.api.logging.Log;
 import org.flywaydb.core.api.logging.LogCreator;
 
 /** Verifies database metadata and effective grants without changing the schema or reading data. */
-final class DatabaseReadiness {
+public final class DatabaseReadiness {
   private static final String VERSION_CHECK =
       """
       SELECT current_setting('server_version_num')::integer / 10000 = 17
@@ -59,16 +60,52 @@ final class DatabaseReadiness {
       """
       SELECT NOT has_any_column_privilege('market_data.dataset_generation', 'INSERT, UPDATE')
       """;
+  private static final String STAGING_RELATIONS_CHECK =
+      """
+      SELECT to_regclass('market_data.candle_1m') IS NOT NULL
+             AND to_regclass('market_data.dataset_metadata') IS NOT NULL
+             AND to_regclass('market_data.dataset_attestation') IS NOT NULL
+      """;
+  private static final String READER_STAGING_ACCESS_CHECK =
+      """
+      SELECT NOT has_table_privilege('market_data.candle_1m', 'SELECT')
+             AND NOT has_table_privilege('market_data.dataset_metadata', 'SELECT')
+             AND NOT has_table_privilege('market_data.dataset_attestation', 'SELECT')
+             AND NOT has_table_privilege('market_data.candle_1m', 'INSERT')
+             AND NOT has_table_privilege('market_data.dataset_metadata', 'INSERT')
+             AND NOT has_table_privilege('market_data.dataset_attestation', 'INSERT')
+             AND NOT has_table_privilege('market_data.candle_1m', 'UPDATE')
+             AND NOT has_table_privilege('market_data.dataset_metadata', 'UPDATE')
+             AND NOT has_table_privilege('market_data.dataset_attestation', 'UPDATE')
+             AND NOT has_table_privilege('market_data.candle_1m', 'DELETE, TRUNCATE, TRIGGER, MAINTAIN')
+             AND NOT has_table_privilege('market_data.dataset_metadata', 'DELETE, TRUNCATE, TRIGGER, MAINTAIN')
+             AND NOT has_table_privilege('market_data.dataset_attestation', 'DELETE, TRUNCATE, TRIGGER, MAINTAIN')
+             AND NOT has_any_column_privilege('market_data.candle_1m', 'INSERT, UPDATE')
+             AND NOT has_any_column_privilege('market_data.dataset_metadata', 'INSERT, UPDATE')
+             AND NOT has_any_column_privilege('market_data.dataset_attestation', 'INSERT, UPDATE')
+      """;
+  private static final String WRITER_STAGING_ACCESS_CHECK =
+      """
+      SELECT has_table_privilege('market_data.candle_1m', 'SELECT')
+             AND has_table_privilege('market_data.candle_1m', 'INSERT')
+             AND has_table_privilege('market_data.candle_1m', 'UPDATE')
+             AND has_table_privilege('market_data.dataset_metadata', 'SELECT')
+             AND has_table_privilege('market_data.dataset_metadata', 'INSERT')
+             AND has_table_privilege('market_data.dataset_metadata', 'UPDATE')
+             AND has_table_privilege('market_data.dataset_attestation', 'SELECT')
+             AND has_table_privilege('market_data.dataset_attestation', 'INSERT')
+             AND has_table_privilege('market_data.dataset_attestation', 'UPDATE')
+      """;
 
   private final DataSource source;
   private final String role;
 
-  DatabaseReadiness(DataSource source, String role) {
+  public DatabaseReadiness(DataSource source, String role) {
     this.source = source;
     this.role = role;
   }
 
-  void verify() {
+  public void verify() {
     try (var connection = source.getConnection()) {
       require(
           connection,
@@ -97,12 +134,21 @@ final class DatabaseReadiness {
           "DB_ROLE",
           "expected read-only migration history access");
       verifyMigration();
+      require(
+          connection, STAGING_RELATIONS_CHECK, "DB_SCHEMA", "V002 staging relations are missing");
       require(connection, REGISTRY_ACCESS_CHECK, "DB_ROLE", "unexpected registry permissions");
       require(
           connection,
           DatabaseProfileProperties.WRITER.equals(role) ? WRITER_ACCESS_CHECK : READER_ACCESS_CHECK,
           "DB_ROLE",
           "generation metadata grants do not match the selected role");
+      require(
+          connection,
+          DatabaseProfileProperties.WRITER.equals(role)
+              ? WRITER_STAGING_ACCESS_CHECK
+              : READER_STAGING_ACCESS_CHECK,
+          "DB_ROLE",
+          "V002 staging grants do not match the selected role");
     } catch (SQLException exception) {
       throw failure("DB_UNREACHABLE", "could not use the configured local database");
     }
@@ -118,19 +164,28 @@ final class DatabaseReadiness {
               .createSchemas(false)
               .loggers(SanitizedReadinessLog.class.getName())
               .load();
-      var current = flyway.info().current();
-      if (current != null
-          && MigrationVersion.fromVersion("001").equals(current.getVersion())
-          && current.getType() == CoreMigrationType.SQL
-          && current.getState() == MigrationState.SUCCESS
-          && current.getChecksum() != null
+      var applied = flyway.info().applied();
+      if (hasCompletedMigration(applied, "001")
+          && hasCompletedMigration(applied, "002")
           && flyway.validateWithResult().validationSuccessful) {
         return;
       }
     } catch (FlywayException exception) {
-      throw failure("DB_SCHEMA", "could not verify packaged migration 001");
+      throw failure("DB_SCHEMA", "could not verify packaged migrations 001 and 002");
     }
-    throw failure("DB_SCHEMA", "expected completed packaged migration 001");
+    throw failure("DB_SCHEMA", "expected completed packaged migrations 001 and 002");
+  }
+
+  private static boolean hasCompletedMigration(MigrationInfo[] applied, String expectedVersion) {
+    for (var migration : applied) {
+      if (MigrationVersion.fromVersion(expectedVersion).equals(migration.getVersion())
+          && migration.getType() == CoreMigrationType.SQL
+          && migration.getState() == MigrationState.SUCCESS
+          && migration.getChecksum() != null) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private static void require(Connection connection, String query, String category, String reason) {
