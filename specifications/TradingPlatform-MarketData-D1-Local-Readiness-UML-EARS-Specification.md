@@ -249,3 +249,7 @@ N/A: no optional D1 use-case extension is defined. Later collection, staging, an
 | Diagram rendering | NOT VERIFIED | Mermaid source is included; rendering is separate from structural inspection. |
 | Runtime acceptance and licensed-data readiness | NOT VERIFIED | This is a specification; D1 checks have not run, and no actual licensed evidence or retention qualification is asserted. |
 | Stakeholder approval | NOT VERIFIED | Draft status. Open implementation and real-data decisions are listed in §0. Status advances to READY_FOR_REVIEW only after open decisions are resolved. |
+
+## D4 amendment (2026-12-19)
+
+SPEC-MDP-001 extends D1's snapshot-publication boundary and narrows the operational grant model without rewriting the historical D1 acceptance evidence. Operational writer/reader roles no longer hold direct DML/SELECT on the generation registry, M1 staging, D4 aggregate/roll, or publication-evidence relations; V003–V006 expose migrator-owned, search-path-pinned controlled interfaces instead. Readiness validates migrations through V006, effective narrowed grants, function security, and pointer/evidence constraints. The reader may call only the published-only snapshot read functions (`current_snapshot_id`, `snapshot_metadata`, `snapshot_bars`) besides Flyway history reads; `STORE` preparation/publication and `REPLAY` reads remain separate D1 application decisions. REQ-MDL-005/006 are amended in that respect: readiness verifies the role's current required interface grants and blocks DB-profile ingestion while any check is incomplete.

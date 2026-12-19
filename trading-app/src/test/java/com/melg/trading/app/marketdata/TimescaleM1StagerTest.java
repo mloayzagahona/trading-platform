@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -24,6 +25,7 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -71,6 +73,8 @@ class TimescaleM1StagerTest {
   private static final String ID_9 = "aaaa0000-0000-0000-0000-000000000009";
   private static final String ID_PUB = "aaaa0000-0000-0000-0000-000000000010";
   private static final String ID_ZERO_ROW = "aaaa0000-0000-0000-0000-000000000011";
+  private static final String ID_INGRESS = "aaaa0000-0000-0000-0000-000000000012";
+  private static final String MIGRATOR = "market_data_migrator";
   private static final CoverageAssessment EXPECTED_COVERAGE = new CoverageAssessment(3, 2, 0, 1, 0);
 
   private static final PostgreSQLContainer DATABASE_SERVICE =
@@ -292,8 +296,15 @@ class TimescaleM1StagerTest {
     }
   }
 
+  private static void executeAsMigrator(String sql) throws SQLException {
+    try (var connection = connectAs(MIGRATOR);
+        var statement = connection.createStatement()) {
+      statement.execute(sql);
+    }
+  }
+
   private static long queryLong(String sql) throws SQLException {
-    try (var connection = connectAs(WRITER);
+    try (var connection = connectAs(MIGRATOR);
         var statement = connection.createStatement();
         var rows = statement.executeQuery(sql)) {
       if (!rows.next()) {
@@ -304,7 +315,7 @@ class TimescaleM1StagerTest {
   }
 
   private long generationState(String id) throws SQLException {
-    try (var connection = connectAs(WRITER);
+    try (var connection = connectAs(MIGRATOR);
         var statement = connection.createStatement();
         var rows =
             statement.executeQuery(
@@ -374,7 +385,7 @@ class TimescaleM1StagerTest {
     assertEquals(digest, result.staged().digest());
     assertEquals(EXPECTED_COVERAGE, result.staged().coverage());
 
-    try (var connection = connectAs(WRITER);
+    try (var connection = connectAs(MIGRATOR);
         var statement = connection.createStatement();
         var rows =
             statement.executeQuery(
@@ -419,7 +430,7 @@ class TimescaleM1StagerTest {
     assertEquals(1, attestationRowCount(id));
     assertEquals(0, currentPointerCount(id));
 
-    try (var connection = connectAs(WRITER);
+    try (var connection = connectAs(MIGRATOR);
         var statement = connection.createStatement();
         var rows =
             statement.executeQuery(
@@ -436,7 +447,7 @@ class TimescaleM1StagerTest {
       assertTrue(frozen.contains("sha256-of-raw-fixture"), frozen);
     }
 
-    try (var connection = connectAs(WRITER);
+    try (var connection = connectAs(MIGRATOR);
         var statement = connection.createStatement();
         var rows =
             statement.executeQuery(
@@ -507,14 +518,15 @@ class TimescaleM1StagerTest {
     StagingResult staged = stager.stage(new DatasetId(id), artifact);
     assertEquals(Status.STAGED, staged.status());
 
-    // Tamper a stored row: the stage must fail its own internal verification.
-    execute("UPDATE market_data.candle_1m SET open = '9.99' WHERE dataset_id = '" + id + "'");
+    // Tamper a stored row as the migrator: the stage must fail its own internal verification.
+    executeAsMigrator(
+        "UPDATE market_data.candle_1m SET open = '9.99' WHERE dataset_id = '" + id + "'");
 
     StagingResult reconcile = stager.reconcile(new DatasetId(id), artifact);
     assertEquals(Status.QUARANTINED, reconcile.status(), () -> String.valueOf(reconcile));
     assertEquals("M1_MISMATCH", reconcile.category());
 
-    try (var connection = connectAs(WRITER);
+    try (var connection = connectAs(MIGRATOR);
         var statement = connection.createStatement();
         var rows =
             statement.executeQuery(
@@ -586,7 +598,7 @@ class TimescaleM1StagerTest {
     assertEquals(Status.REJECTED, rejected.status(), () -> String.valueOf(rejected));
     assertEquals("M1_KEY_CONFLICT", rejected.category());
 
-    try (var connection = connectAs(WRITER);
+    try (var connection = connectAs(MIGRATOR);
         var statement = connection.createStatement();
         var rows =
             statement.executeQuery(
@@ -614,7 +626,7 @@ class TimescaleM1StagerTest {
     StagingResult staged = stager.stage(new DatasetId(id), artifact);
     assertEquals(Status.STAGED, staged.status());
 
-    execute(
+    executeAsMigrator(
         "UPDATE market_data.dataset_attestation SET logical_digest = 'tampered'"
             + " WHERE dataset_id = '"
             + id
@@ -636,14 +648,11 @@ class TimescaleM1StagerTest {
   void publishedStateRejectedThroughProbe() throws Exception {
     String id = ID_PUB;
     // A committed PUBLISHED generation (out-of-band) for the same ID.
-    try (var connection = connectAs(WRITER);
-        var statement = connection.createStatement()) {
-      statement.execute(
-          "INSERT INTO market_data.dataset_generation (dataset_id, state)"
-              + " VALUES ('"
-              + id
-              + "', 'PUBLISHED')");
-    }
+    executeAsMigrator(
+        "INSERT INTO market_data.dataset_generation (dataset_id, state)"
+            + " VALUES ('"
+            + id
+            + "', 'PUBLISHED')");
 
     Path artifact = base.resolve("snapshots").resolve(GENERATION_A);
     writeArtifact(artifact, bars());
@@ -658,7 +667,7 @@ class TimescaleM1StagerTest {
 
     assertEquals(Status.REJECTED, result.status(), () -> String.valueOf(result));
     assertEquals("M1_MISMATCH", result.category());
-    try (var connection = connectAs(WRITER);
+    try (var connection = connectAs(MIGRATOR);
         var statement = connection.createStatement();
         var rows =
             statement.executeQuery(
@@ -725,7 +734,7 @@ class TimescaleM1StagerTest {
     assertEquals(2, candleRowCount(id2));
     assertEquals(1, metadataRowCount(id2));
     assertEquals(1, attestationRowCount(id2));
-    try (var connection = connectAs(WRITER);
+    try (var connection = connectAs(MIGRATOR);
         var statement = connection.createStatement();
         var rows =
             statement.executeQuery(
@@ -737,7 +746,7 @@ class TimescaleM1StagerTest {
       assertEquals(winnerDigest, rows.getString(1));
       assertEquals(2, rows.getLong(2));
     }
-    try (var connection = connectAs(WRITER);
+    try (var connection = connectAs(MIGRATOR);
         var statement = connection.createStatement();
         var rows =
             statement.executeQuery(
@@ -751,6 +760,46 @@ class TimescaleM1StagerTest {
         assertEquals(0, expectedOpen.compareTo(rows.getBigDecimal(1)), () -> "mixed rows");
       }
     }
+  }
+
+  @Test
+  void doesNotConsumeCallerOwnedIngress() throws Exception {
+    String id = ID_INGRESS;
+    try (Connection connection = connectAs(WRITER)) {
+      connection.setAutoCommit(false);
+      try (Statement statement = connection.createStatement()) {
+        statement.execute("CREATE TEMP TABLE pg_temp.m1_ingress (contract_id text) ON COMMIT DROP");
+        statement.execute("INSERT INTO pg_temp.m1_ingress (contract_id) VALUES ('sentinel')");
+        SQLException begin =
+            assertThrows(
+                SQLException.class,
+                () -> statement.execute("SELECT market_data.m1_begin('" + id + "')"));
+        assertEquals("55000", begin.getSQLState(), begin::getMessage);
+        connection.rollback();
+      }
+    }
+    try (Connection connection = connectAs(WRITER)) {
+      connection.setAutoCommit(false);
+      try (Statement statement = connection.createStatement()) {
+        statement.execute("CREATE TEMP TABLE pg_temp.m1_ingress (contract_id text) ON COMMIT DROP");
+        statement.execute("INSERT INTO pg_temp.m1_ingress (contract_id) VALUES ('sentinel')");
+        SQLException apply =
+            assertThrows(
+                SQLException.class,
+                () ->
+                    statement.execute(
+                        "SELECT market_data.m1_apply('"
+                            + id
+                            + "'::uuid, '{}'::jsonb, '{}'::jsonb)"));
+        assertEquals("55000", apply.getSQLState(), apply::getMessage);
+        connection.rollback();
+      }
+    }
+    assertEquals(
+        0,
+        queryLong(
+            "SELECT count(*) FROM market_data.dataset_generation WHERE dataset_id = '" + id + "'"));
+    assertEquals(0, candleRowCount(id));
   }
 
   @Test
@@ -781,7 +830,7 @@ class TimescaleM1StagerTest {
     assertEquals(1, generationState(id));
     assertEquals(0, currentPointerCount(id));
 
-    try (var connection = connectAs(WRITER);
+    try (var connection = connectAs(MIGRATOR);
         var statement = connection.createStatement();
         var rows =
             statement.executeQuery(
@@ -798,7 +847,7 @@ class TimescaleM1StagerTest {
       assertTrue(frozen.contains("sha256-of-raw-fixture"), frozen);
     }
 
-    try (var connection = connectAs(WRITER);
+    try (var connection = connectAs(MIGRATOR);
         var statement = connection.createStatement();
         var rows =
             statement.executeQuery(

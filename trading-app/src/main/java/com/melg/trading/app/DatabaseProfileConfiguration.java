@@ -13,10 +13,12 @@ import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 
 /** Composes the database readiness-only entry point when explicitly selected. */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = "trading.profile", havingValue = TradingProperties.TIMESCALEDB)
+@Import(SnapshotProfileConfiguration.class)
 class DatabaseProfileConfiguration {
   static void install(ConfigurableApplicationContext context, Binder binder) {
     if (configured(binder, MarketDataProperties.PREFIX)
@@ -46,9 +48,14 @@ class DatabaseProfileConfiguration {
   }
 
   @Bean
-  DatabaseReadiness databaseReadiness(
+  DataSource databaseDataSource(
       DatabaseProfileProperties properties, DatabaseDataSourceFactory factory) {
-    return new DatabaseReadiness(factory.create(properties), properties.role());
+    return factory.create(properties);
+  }
+
+  @Bean
+  DatabaseReadiness databaseReadiness(DataSource source, DatabaseProfileProperties properties) {
+    return new DatabaseReadiness(source, properties.role());
   }
 
   @Bean

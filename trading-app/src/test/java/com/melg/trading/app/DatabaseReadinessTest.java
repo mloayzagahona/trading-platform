@@ -67,7 +67,7 @@ class DatabaseReadinessTest {
   }
 
   @Test
-  void v002ReadyServicePasses() throws Exception {
+  void v003ReadyServicePasses() throws Exception {
     for (String role : new String[] {READER, WRITER}) {
       CliProcess cli = start(role, DATABASE);
       assertEquals(0, cli.exitCode(), cli.output());
@@ -79,9 +79,14 @@ class DatabaseReadinessTest {
         var statement = connection.createStatement();
         var rows =
             statement.executeQuery(
-                "SELECT success FROM market_data.flyway_schema_history WHERE version = '002'")) {
-      assertTrue(rows.next(), "expected a recorded migration 002");
-      assertTrue(rows.getBoolean(1), "expected migration 002 to be successful");
+                "SELECT version, success FROM market_data.flyway_schema_history"
+                    + " WHERE version IN ('002', '003') ORDER BY version")) {
+      assertTrue(rows.next(), "expected recorded migrations 002 and 003");
+      assertEquals("002", rows.getString(1));
+      assertTrue(rows.getBoolean(2));
+      assertTrue(rows.next(), "expected recorded migration 003");
+      assertEquals("003", rows.getString(1));
+      assertTrue(rows.getBoolean(2));
     }
     try (var connection = connectAs(DATABASE_SERVICE.getUsername());
         var statement = connection.createStatement();
@@ -94,6 +99,44 @@ class DatabaseReadinessTest {
                 """)) {
       assertTrue(rows.next());
       assertEquals(3, rows.getInt(1));
+    }
+    try (var connection = connectAs(DATABASE_SERVICE.getUsername());
+        var statement = connection.createStatement();
+        var rows =
+            statement.executeQuery(
+                """
+                SELECT count(*) FROM pg_proc p
+                JOIN pg_namespace n ON n.oid = p.pronamespace
+                WHERE n.nspname = 'market_data'
+                  AND p.proname IN ('m1_state', 'm1_evidence', 'm1_rows', 'm1_begin',
+                                    'm1_apply', 'm1_quarantine')
+                """)) {
+      assertTrue(rows.next());
+      assertEquals(6, rows.getInt(1));
+    }
+  }
+
+  @Test
+  void v002OnlyDatabaseIsRejected() throws Exception {
+    execute("CREATE DATABASE v002_only TEMPLATE template0");
+    try {
+      executeInDatabase("v002_only", "CREATE EXTENSION IF NOT EXISTS timescaledb");
+      executeInDatabase(
+          "v002_only",
+          """
+          CREATE SCHEMA market_data AUTHORIZATION market_data_migrator;
+          GRANT USAGE ON SCHEMA market_data TO market_data_writer, market_data_reader;
+          """);
+      Flyway.configure()
+          .dataSource(jdbcUrlFor("v002_only"), "market_data_migrator", PASSWORD)
+          .defaultSchema("market_data")
+          .locations("classpath:db/marketdata")
+          .target("002")
+          .load()
+          .migrate();
+      assertRejected(start(READER, "v002_only"), "DB_SCHEMA");
+    } finally {
+      execute("DROP DATABASE IF EXISTS v002_only WITH (FORCE)");
     }
   }
 
@@ -118,6 +161,90 @@ class DatabaseReadinessTest {
       assertRejected(start(READER, "v001_only"), "DB_SCHEMA");
     } finally {
       execute("DROP DATABASE IF EXISTS v001_only WITH (FORCE)");
+    }
+  }
+
+  @Test
+  void v005OnlyDatabaseIsRejected() throws Exception {
+    execute("CREATE DATABASE v005_only TEMPLATE template0");
+    try {
+      executeInDatabase("v005_only", "CREATE EXTENSION IF NOT EXISTS timescaledb");
+      executeInDatabase(
+          "v005_only",
+          """
+          CREATE SCHEMA market_data AUTHORIZATION market_data_migrator;
+          GRANT USAGE ON SCHEMA market_data TO market_data_writer, market_data_reader;
+          """);
+      Flyway.configure()
+          .dataSource(jdbcUrlFor("v005_only"), "market_data_migrator", PASSWORD)
+          .defaultSchema("market_data")
+          .locations("classpath:db/marketdata")
+          .target("005")
+          .load()
+          .migrate();
+      assertRejected(start(READER, "v005_only"), "DB_SCHEMA");
+    } finally {
+      execute("DROP DATABASE IF EXISTS v005_only WITH (FORCE)");
+    }
+  }
+
+  @Test
+  void v006ContractSecurityAndGrantLeaksFailClosed() throws Exception {
+    int originalChecksum = (int) readChecksum("006");
+    try {
+      execute("UPDATE market_data.flyway_schema_history SET checksum = 0 WHERE version = '006'");
+      assertRejected(start(READER, DATABASE), "DB_SCHEMA");
+    } finally {
+      execute(
+          "UPDATE market_data.flyway_schema_history SET checksum = "
+              + originalChecksum
+              + " WHERE version = '006'");
+    }
+    execute(
+        "ALTER FUNCTION market_data.snapshot_metadata(uuid) RENAME TO snapshot_metadata_backup");
+    try {
+      assertRejected(start(READER, DATABASE), "DB_SCHEMA");
+    } finally {
+      execute(
+          "ALTER FUNCTION market_data.snapshot_metadata_backup(uuid) RENAME TO snapshot_metadata");
+    }
+    execute(
+        "ALTER TABLE market_data.dataset_current DROP CONSTRAINT dataset_current_profile_nonblank");
+    try {
+      assertRejected(start(READER, DATABASE), "DB_SCHEMA");
+    } finally {
+      execute(
+          "ALTER TABLE market_data.dataset_current ADD CONSTRAINT dataset_current_profile_nonblank CHECK (btrim(profile_id) <> '')");
+    }
+    execute(
+        "GRANT EXECUTE ON FUNCTION market_data.publish_snapshot(text,uuid,uuid,jsonb) TO PUBLIC");
+    try {
+      assertRejected(start(READER, DATABASE), "DB_ROLE");
+    } finally {
+      execute(
+          "REVOKE EXECUTE ON FUNCTION market_data.publish_snapshot(text,uuid,uuid,jsonb) FROM PUBLIC");
+    }
+    execute(
+        "REVOKE EXECUTE ON FUNCTION market_data.current_snapshot_id(text) FROM market_data_reader");
+    try {
+      assertRejected(start(READER, DATABASE), "DB_ROLE");
+    } finally {
+      execute(
+          "GRANT EXECUTE ON FUNCTION market_data.current_snapshot_id(text) TO market_data_reader");
+    }
+    execute("GRANT SELECT (profile_id) ON market_data.dataset_current TO market_data_reader");
+    try {
+      assertRejected(start(READER, DATABASE), "DB_ROLE");
+    } finally {
+      execute("REVOKE SELECT (profile_id) ON market_data.dataset_current FROM market_data_reader");
+    }
+    execute(
+        "ALTER FUNCTION market_data.snapshot_assert_published(uuid) OWNER TO market_data_reader");
+    try {
+      assertRejected(start(READER, DATABASE), "DB_ROLE");
+    } finally {
+      execute(
+          "ALTER FUNCTION market_data.snapshot_assert_published(uuid) OWNER TO market_data_migrator");
     }
   }
 
@@ -157,52 +284,177 @@ class DatabaseReadinessTest {
   }
 
   @Test
-  void writerMayWriteStagingButNotDatasetCurrent() throws Exception {
-    String datasetId = "11111111-1111-1111-1111-111111111111";
+  void operationalRolesCannotDirectlyAccessD4RelationsOrWriterReadInterfaces() throws Exception {
+    String[] relations = {
+      "calendar_definition",
+      "bucket_definition",
+      "bucket_membership",
+      "candle_aggregate",
+      "aggregate_attestation",
+      "roll_policy",
+      "roll_decision",
+      "strict_eligibility",
+      "roll_attestation",
+      "dataset_snapshot_evidence"
+    };
     try (var connection = connectAs(WRITER);
         var statement = connection.createStatement()) {
-      statement.execute(
-          "INSERT INTO market_data.dataset_generation (dataset_id, state) VALUES ('"
-              + datasetId
-              + "', 'STAGED')");
-      statement.execute(metadataInsert(datasetId));
-      statement.execute(attestationInsert(datasetId));
-      statement.execute(candleInsert(datasetId));
-      statement.execute(
-          "UPDATE market_data.dataset_metadata SET logical_digest = 'digest-recaptured' WHERE dataset_id = '"
-              + datasetId
-              + "'");
-      statement.execute(
-          "UPDATE market_data.dataset_attestation SET row_count = 1 WHERE dataset_id = '"
-              + datasetId
-              + "'");
-      statement.execute(
-          "UPDATE market_data.candle_1m SET source = 'synthetic-recaptured' WHERE dataset_id = '"
-              + datasetId
-              + "'");
+      for (String relation : relations) {
+        String table = "market_data." + relation;
+        expectAccessDenied(statement, "SELECT * FROM " + table + " LIMIT 1");
+        expectAccessDenied(statement, "DELETE FROM " + table);
+        expectAccessDenied(
+            statement, "INSERT INTO " + table + " SELECT * FROM " + table + " WHERE false");
+      }
+      expectAccessDenied(
+          statement, "UPDATE market_data.strict_eligibility SET eligible = false WHERE false");
       expectAccessDenied(
           statement,
-          "INSERT INTO market_data.dataset_current (profile_id, dataset_id) VALUES ('writer_denied', '"
-              + datasetId
-              + "')");
-      try (var readerConnection = connectAs(READER);
-          var readerStatement = readerConnection.createStatement()) {
-        expectAccessDenied(readerStatement, metadataInsert(datasetId));
+          "UPDATE market_data.dataset_snapshot_evidence SET profile_id = 'x' WHERE false");
+      expectAccessDenied(
+          statement,
+          "UPDATE market_data.aggregate_attestation SET mapping_digest = 'x' WHERE false");
+      expectAccessDenied(
+          statement, "UPDATE market_data.roll_attestation SET policy_digest = 'x' WHERE false");
+      expectAccessDenied(statement, "SELECT market_data.current_snapshot_id('profile')");
+      expectAccessDenied(
+          statement,
+          "SELECT market_data.snapshot_metadata('11111111-1111-1111-1111-111111111111'::uuid)");
+      expectAccessDenied(
+          statement,
+          "SELECT * FROM market_data.snapshot_bars("
+              + "'11111111-1111-1111-1111-111111111111'::uuid, 'ESM1', 'M1', "
+              + "'2026-12-18T14:30:00Z'::timestamptz, '2026-12-18T14:31:00Z'::timestamptz)");
+      expectAccessDenied(
+          statement,
+          "SELECT market_data.snapshot_assert_published('11111111-1111-1111-1111-111111111111'::uuid)");
+    }
+    try (var connection = connectAs(READER);
+        var statement = connection.createStatement()) {
+      for (String relation : relations) {
+        expectAccessDenied(statement, "SELECT * FROM market_data." + relation + " LIMIT 1");
+      }
+      expectAccessDenied(
+          statement,
+          "SELECT * FROM market_data.snapshot_assert_published('11111111-1111-1111-1111-111111111111'::uuid)");
+      for (String relation :
+          new String[] {
+            "dataset_metadata",
+            "dataset_attestation",
+            "dataset_generation",
+            "dataset_current",
+            "candle_1m"
+          }) {
+        expectAccessDenied(statement, "SELECT * FROM market_data." + relation + " LIMIT 1");
+      }
+    }
+  }
+
+  @Test
+  void writerStagesThroughInterfaceButCannotChangeBaseRelations() throws Exception {
+    String datasetId = "11111111-1111-1111-1111-111111111111";
+    String metadata =
+        """
+        {"source_identity":"synthetic-source","schema_version":"0.1",
+         "logical_digest":"digest-synthetic","frozen_metadata":{},"coverage":{}}
+        """;
+    String attestation =
+        """
+        {"schema_version":"0.1","logical_digest":"digest-synthetic","row_count":1,"coverage":{}}
+        """;
+    try {
+      try (var connection = connectAs(WRITER)) {
+        connection.setAutoCommit(false);
+        try (var begin = connection.prepareStatement("SELECT market_data.m1_begin(?::uuid)")) {
+          begin.setString(1, datasetId);
+          begin.execute();
+        }
+        try (var statement = connection.createStatement()) {
+          statement.executeUpdate(
+              """
+              INSERT INTO pg_temp.m1_ingress (
+                contract_id, timeframe, bar_start, bar_end, session_date, root, venue, ticker,
+                open, high, low, close, volume, dollar_volume, trade_count,
+                source_bar_count, expected_trading_minutes, observed_minutes,
+                verified_no_trade_minutes, quality, source
+              ) VALUES (
+                'MNQ', '1m', '2026-12-18T14:30:00Z', '2026-12-18T14:31:00Z', '2026-12-18',
+                'root', 'venue', 'TICKER',
+                300.00, 300.25, 299.75, 300.10, 100, NULL, NULL,
+                1, 1, 1, 0,
+                'COMPLETE', 'synthetic'
+              )
+              """);
+        }
+        try (var apply =
+            connection.prepareStatement(
+                "SELECT market_data.m1_apply(?::uuid, ?::jsonb, ?::jsonb)")) {
+          apply.setString(1, datasetId);
+          apply.setString(2, metadata);
+          apply.setString(3, attestation);
+          apply.execute();
+        }
+        connection.commit();
+      } catch (SQLException error) {
+        throw new AssertionError("writer should stage through the controlled interface", error);
+      }
+      try (var connection = connectAs(WRITER);
+          var statement = connection.createStatement()) {
+        try (var rows =
+            statement.executeQuery("SELECT market_data.m1_state('" + datasetId + "'::uuid)")) {
+          assertTrue(rows.next());
+          assertEquals("STAGED", rows.getString(1));
+        }
         expectAccessDenied(
-            readerStatement,
+            statement,
+            "UPDATE market_data.dataset_generation SET state = 'QUARANTINED' WHERE dataset_id = '"
+                + datasetId
+                + "'");
+        expectAccessDenied(
+            statement,
+            "INSERT INTO market_data.dataset_current (profile_id, dataset_id) VALUES ('denied', '"
+                + datasetId
+                + "')");
+        expectAccessDenied(
+            statement,
+            "UPDATE market_data.dataset_current SET profile_id = 'denied' WHERE profile_id = 'x'");
+        expectAccessDenied(statement, candleInsert(datasetId));
+        expectAccessDenied(statement, metadataInsert(datasetId));
+        expectAccessDenied(statement, attestationInsert(datasetId));
+        expectAccessDenied(
+            statement,
             "UPDATE market_data.dataset_metadata SET logical_digest = 'x' WHERE dataset_id = '"
                 + datasetId
                 + "'");
         expectAccessDenied(
-            readerStatement,
-            "UPDATE market_data.candle_1m SET source = 'x' WHERE dataset_id = '" + datasetId + "'");
-        expectAccessDenied(readerStatement, candleInsert(datasetId));
-        expectAccessDenied(readerStatement, attestationInsert(datasetId));
-        expectAccessDenied(
-            readerStatement,
+            statement,
             "UPDATE market_data.dataset_attestation SET row_count = 1 WHERE dataset_id = '"
                 + datasetId
                 + "'");
+        expectAccessDenied(statement, "SELECT * FROM market_data.candle_1m LIMIT 1");
+        expectAccessDenied(statement, "SELECT * FROM market_data.dataset_generation LIMIT 1");
+      }
+      try (var connection = connectAs(READER);
+          var statement = connection.createStatement()) {
+        for (String relation :
+            new String[] {
+              "market_data.dataset_generation",
+              "market_data.dataset_current",
+              "market_data.candle_1m",
+              "market_data.dataset_metadata",
+              "market_data.dataset_attestation"
+            }) {
+          expectAccessDenied(statement, "SELECT * FROM " + relation + " LIMIT 1");
+        }
+        expectAccessDenied(statement, "SELECT market_data.m1_state('" + datasetId + "'::uuid)");
+        expectAccessDenied(statement, "SELECT market_data.m1_evidence('" + datasetId + "'::uuid)");
+        expectAccessDenied(statement, "SELECT market_data.m1_rows('" + datasetId + "'::uuid)");
+        expectAccessDenied(statement, "SELECT market_data.m1_begin('" + datasetId + "'::uuid)");
+        expectAccessDenied(
+            statement,
+            "SELECT market_data.m1_apply('" + datasetId + "'::uuid, '{}'::jsonb, '{}'::jsonb)");
+        expectAccessDenied(
+            statement, "SELECT market_data.m1_quarantine('" + datasetId + "'::uuid)");
       }
     } finally {
       execute("DELETE FROM market_data.candle_1m WHERE dataset_id = '" + datasetId + "'");
@@ -215,34 +467,38 @@ class DatabaseReadinessTest {
   @Test
   void noAutomaticMaintenanceIsCreated() throws Exception {
     assertEquals(
-        3,
+        4,
         queryLong(
             """
             SELECT count(*) FROM information_schema.tables
             WHERE table_schema = 'market_data'
-              AND table_name IN ('candle_1m', 'dataset_metadata', 'dataset_attestation')
+              AND table_name IN ('candle_1m', 'candle_aggregate', 'dataset_metadata',
+                                 'dataset_attestation')
             """),
-        "staging relations must exist for the maintenance checks to be meaningful");
+        "hypertables and staging relations must exist for the maintenance checks to be meaningful");
     assertEquals(
         0L,
         queryLong(
             """
             SELECT count(*) FROM timescaledb_information.compression_settings
-            WHERE hypertable_schema = 'market_data' AND hypertable_name = 'candle_1m'
+            WHERE hypertable_schema = 'market_data'
+              AND hypertable_name IN ('candle_1m', 'candle_aggregate')
             """));
     assertEquals(
         0L,
         queryLong(
             """
             SELECT count(*) FROM timescaledb_information.jobs
-            WHERE hypertable_schema = 'market_data' AND hypertable_name = 'candle_1m'
+            WHERE hypertable_schema = 'market_data'
+              AND hypertable_name IN ('candle_1m', 'candle_aggregate')
             """));
     assertEquals(
         0L,
         queryLong(
             """
             SELECT count(*) FROM timescaledb_information.continuous_aggregates
-            WHERE hypertable_schema = 'market_data' AND hypertable_name = 'candle_1m'
+            WHERE hypertable_schema = 'market_data'
+              AND hypertable_name IN ('candle_1m', 'candle_aggregate')
             """));
   }
 

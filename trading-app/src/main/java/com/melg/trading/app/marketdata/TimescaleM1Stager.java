@@ -1,14 +1,12 @@
 package com.melg.trading.app.marketdata;
 
 import com.melg.trading.app.DatabaseReadiness;
-import com.melg.trading.core.Timeframe;
 import com.melg.trading.core.marketdata.AccessScope;
 import com.melg.trading.core.marketdata.CoverageAssessment;
 import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.DatasetStager;
 import com.melg.trading.core.marketdata.MarketDataMetadata;
 import com.melg.trading.core.marketdata.MinuteBar;
-import com.melg.trading.core.marketdata.Quality;
 import com.melg.trading.core.marketdata.StagedDataset;
 import com.melg.trading.core.marketdata.StagingResult;
 import com.melg.trading.marketdata.MarketDataInputException;
@@ -23,7 +21,6 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,6 +48,7 @@ public final class TimescaleM1Stager implements DatasetStager {
   private final DataSource source;
   private final EntitlementGate gate;
   private final DatabaseReadiness readiness;
+  private final ControlledM1StageSql stageSql = new ControlledM1StageSql();
   private final Runnable beforeCopy;
   private final Runnable afterLocked;
 
@@ -196,7 +194,7 @@ public final class TimescaleM1Stager implements DatasetStager {
     try (Connection connection = source.getConnection()) {
       connection.setAutoCommit(false);
       try {
-        acquireLock(connection, uuid);
+        stageSql.lock(connection, uuid);
         afterLocked.run();
         GenerationState state = readGenerationState(connection, uuid);
         if (state == GenerationState.STAGED) {
@@ -210,7 +208,7 @@ public final class TimescaleM1Stager implements DatasetStager {
                 "M1_KEY_CONFLICT", "dataset ID already staged with different content");
           }
           // MISMATCH: commit quarantine inside the same transaction.
-          quarantineCommitted(connection, uuid);
+          stageSql.quarantine(connection, uuid);
           connection.commit();
           return StagingResult.quarantined("M1_MISMATCH", "stored stage mismatch");
         }
@@ -221,11 +219,11 @@ public final class TimescaleM1Stager implements DatasetStager {
           return StagingResult.rejected("M1_MISMATCH", "generation is not stageable");
         }
         // NONE: orphan evidence, retryable absence, or fresh stage.
-        long rowCount = countRows(connection, uuid);
-        long metadataCount = countRelation(connection, "dataset_metadata", uuid);
-        long attestationCount = countRelation(connection, "dataset_attestation", uuid);
-        if (rowCount > 0 || metadataCount > 0 || attestationCount > 0) {
-          quarantineCommitted(connection, uuid);
+        ControlledM1StageSql.Evidence evidence = stageSql.evidence(connection, uuid);
+        if (evidence.rowCount() > 0
+            || evidence.metadataCount() > 0
+            || evidence.attestationCount() > 0) {
+          stageSql.quarantine(connection, uuid);
           connection.commit();
           return StagingResult.quarantined("M1_MISMATCH", "orphan staged evidence");
         }
@@ -285,17 +283,20 @@ public final class TimescaleM1Stager implements DatasetStager {
 
   private void writeAll(Connection connection, String uuid, VerifiedArtifact verified)
       throws SQLException {
-    insertGeneration(connection, uuid, "STAGED");
-    insertRows(connection, uuid, verified.bars());
-    insertMetadata(connection, uuid, verified);
-    insertAttestation(connection, uuid, verified);
+    stageSql.begin(connection, uuid);
+    insertRows(connection, verified.bars());
+    String coverage = coverageJson(verified.coverage());
+    stageSql.apply(
+        connection,
+        uuid,
+        metadataPayloadJson(verified, coverage),
+        attestationPayloadJson(verified, coverage));
     readbackAndCheck(connection, uuid, verified);
   }
 
-  private void insertRows(Connection connection, String uuid, List<MinuteBar> bars)
-      throws SQLException {
+  private void insertRows(Connection connection, List<MinuteBar> bars) throws SQLException {
     String sql =
-        "COPY market_data.candle_1m (dataset_id, contract_id, timeframe, bar_start, bar_end,"
+        "COPY pg_temp.m1_ingress (contract_id, timeframe, bar_start, bar_end,"
             + " session_date, root, venue, ticker, open, high, low, close, volume,"
             + " dollar_volume, trade_count, source_bar_count, expected_trading_minutes,"
             + " observed_minutes, verified_no_trade_minutes, quality, source)"
@@ -317,7 +318,6 @@ public final class TimescaleM1Stager implements DatasetStager {
         String line =
             String.join(
                 "\t",
-                escape(uuid),
                 escape(bar.contractId()),
                 escape(bar.timeframe().label()),
                 escape(bar.barStart().toString()),
@@ -360,58 +360,10 @@ public final class TimescaleM1Stager implements DatasetStager {
     }
   }
 
-  private void insertGeneration(Connection connection, String uuid, String state)
-      throws SQLException {
-    try (var ps =
-        connection.prepareStatement(
-            "INSERT INTO market_data.dataset_generation (dataset_id, state)"
-                + " VALUES (?::uuid, ?)")) {
-      ps.setString(1, uuid);
-      ps.setString(2, state);
-      ps.executeUpdate();
-    }
-  }
-
-  private void insertMetadata(Connection connection, String uuid, VerifiedArtifact verified)
-      throws SQLException {
-    String frozen = frozenMetadataJson();
-    String coverage = coverageJson(verified.coverage());
-    try (var ps =
-        connection.prepareStatement(
-            "INSERT INTO market_data.dataset_metadata"
-                + " (dataset_id, source_identity, schema_version, logical_digest,"
-                + "  frozen_metadata, coverage) VALUES (?::uuid, ?, ?, ?, ?::jsonb, ?::jsonb)")) {
-      ps.setString(1, uuid);
-      ps.setString(2, metadata.sourceIdentity());
-      ps.setString(3, CanonicalM1.SCHEMA_VERSION);
-      ps.setString(4, verified.digest());
-      ps.setString(5, frozen);
-      ps.setString(6, coverage);
-      ps.executeUpdate();
-    }
-  }
-
-  private void insertAttestation(Connection connection, String uuid, VerifiedArtifact verified)
-      throws SQLException {
-    String coverage = coverageJson(verified.coverage());
-    try (var ps =
-        connection.prepareStatement(
-            "INSERT INTO market_data.dataset_attestation"
-                + " (dataset_id, schema_version, logical_digest, row_count, coverage)"
-                + " VALUES (?::uuid, ?, ?, ?, ?::jsonb)")) {
-      ps.setString(1, uuid);
-      ps.setString(2, CanonicalM1.SCHEMA_VERSION);
-      ps.setString(3, verified.digest());
-      ps.setLong(4, verified.bars().size());
-      ps.setString(5, coverage);
-      ps.executeUpdate();
-    }
-  }
-
   /** Reads stored rows back inside the transaction and recomputes the digest. */
   private void readbackAndCheck(Connection connection, String uuid, VerifiedArtifact verified)
       throws SQLException {
-    List<MinuteBar> stored = readRows(connection, uuid);
+    List<MinuteBar> stored = stageSql.rows(connection, uuid);
     if (!barsEqual(stored, verified.bars())) {
       throw new StageInterruptedException("readback rows differ");
     }
@@ -424,85 +376,15 @@ public final class TimescaleM1Stager implements DatasetStager {
 
   /* ---------------- readback / state inspection ---------------- */
 
-  private List<MinuteBar> readRows(Connection connection, String uuid) throws SQLException {
-    List<MinuteBar> rows = new ArrayList<>();
-    try (var ps =
-        connection.prepareStatement(
-            "SELECT contract_id, timeframe, bar_start, bar_end, open, high, low, close, volume,"
-                + " dollar_volume, trade_count, source_bar_count, expected_trading_minutes,"
-                + " observed_minutes, verified_no_trade_minutes, quality, source"
-                + " FROM market_data.candle_1m WHERE dataset_id = ?::uuid"
-                + " ORDER BY contract_id, bar_start")) {
-      ps.setString(1, uuid);
-      try (var rs = ps.executeQuery()) {
-        while (rs.next()) {
-          Object tradeCountValue = rs.getObject("trade_count");
-          rows.add(
-              new MinuteBar(
-                  rs.getString("contract_id"),
-                  Timeframe.fromLabel(rs.getString("timeframe")),
-                  rs.getTimestamp("bar_start").toInstant(),
-                  rs.getTimestamp("bar_end").toInstant(),
-                  rs.getBigDecimal("open"),
-                  rs.getBigDecimal("high"),
-                  rs.getBigDecimal("low"),
-                  rs.getBigDecimal("close"),
-                  rs.getLong("volume"),
-                  rs.getBigDecimal("dollar_volume"),
-                  tradeCountValue == null ? null : ((Number) tradeCountValue).longValue(),
-                  rs.getInt("source_bar_count"),
-                  rs.getInt("expected_trading_minutes"),
-                  rs.getInt("observed_minutes"),
-                  rs.getInt("verified_no_trade_minutes"),
-                  Quality.valueOf(rs.getString("quality")),
-                  rs.getString("source")));
-        }
-      }
-    }
-    return rows;
-  }
-
   private StageEvidence loadStageEvidence(Connection connection, String uuid) throws SQLException {
-    String metadataSourceIdentity = null;
-    String metadataSchemaVersion = null;
-    String metadataDigest = null;
-    String metadataFrozenMetadata = null;
-    CoverageAssessment metadataCoverage = null;
-    try (var ps =
-        connection.prepareStatement(
-            "SELECT source_identity, schema_version, logical_digest, frozen_metadata, coverage"
-                + " FROM market_data.dataset_metadata WHERE dataset_id = ?::uuid")) {
-      ps.setString(1, uuid);
-      try (var rs = ps.executeQuery()) {
-        if (rs.next()) {
-          metadataSourceIdentity = rs.getString("source_identity");
-          metadataSchemaVersion = rs.getString("schema_version");
-          metadataDigest = rs.getString("logical_digest");
-          metadataFrozenMetadata = rs.getString("frozen_metadata");
-          metadataCoverage = readCoverage(rs.getString("coverage"));
-        }
-      }
-    }
-    String attestationSchemaVersion = null;
-    String attestationDigest = null;
-    long attestationRowCount = -1;
-    CoverageAssessment attestationCoverage = null;
-    try (var ps =
-        connection.prepareStatement(
-            "SELECT schema_version, logical_digest, row_count, coverage"
-                + " FROM market_data.dataset_attestation WHERE dataset_id = ?::uuid")) {
-      ps.setString(1, uuid);
-      try (var rs = ps.executeQuery()) {
-        if (rs.next()) {
-          attestationSchemaVersion = rs.getString("schema_version");
-          attestationDigest = rs.getString("logical_digest");
-          attestationRowCount = rs.getLong("row_count");
-          attestationCoverage = readCoverage(rs.getString("coverage"));
-        }
-      }
-    }
-    List<MinuteBar> rows = readRows(connection, uuid);
-    CoverageAssessment storedCoverage = attestationCoverage;
+    ControlledM1StageSql.Evidence evidence = stageSql.evidence(connection, uuid);
+    CoverageAssessment metadataCoverage =
+        evidence.metadataCoverage() == null ? null : readCoverage(evidence.metadataCoverage());
+    CoverageAssessment attestationCoverage =
+        evidence.attestationCoverage() == null
+            ? null
+            : readCoverage(evidence.attestationCoverage());
+    List<MinuteBar> rows = stageSql.rows(connection, uuid);
     String storedDigest = null;
     if (attestationCoverage != null && !rows.isEmpty()) {
       storedDigest =
@@ -511,14 +393,14 @@ public final class TimescaleM1Stager implements DatasetStager {
     }
     return new StageEvidence(
         uuid,
-        metadataSourceIdentity,
-        metadataSchemaVersion,
-        metadataDigest,
+        evidence.metadataSourceIdentity(),
+        evidence.metadataSchemaVersion(),
+        evidence.metadataLogicalDigest(),
         metadataCoverage,
-        metadataFrozenMetadata,
-        attestationSchemaVersion,
-        attestationDigest,
-        attestationRowCount,
+        evidence.metadataFrozenMetadata(),
+        evidence.attestationSchemaVersion(),
+        evidence.attestationLogicalDigest(),
+        evidence.attestationRowCount() == null ? -1 : evidence.attestationRowCount(),
         attestationCoverage,
         rows,
         storedDigest);
@@ -540,64 +422,16 @@ public final class TimescaleM1Stager implements DatasetStager {
 
   private GenerationState readGenerationState(Connection connection, String uuid)
       throws SQLException {
-    try (var ps =
-        connection.prepareStatement(
-            "SELECT state FROM market_data.dataset_generation WHERE dataset_id = ?::uuid")) {
-      ps.setString(1, uuid);
-      try (var rs = ps.executeQuery()) {
-        if (!rs.next()) {
-          return GenerationState.NONE;
-        }
-        String state = rs.getString("state");
-        return switch (state) {
-          case "STAGED" -> GenerationState.STAGED;
-          case "QUARANTINED" -> GenerationState.QUARANTINED;
-          case "PUBLISHED" -> GenerationState.PUBLISHED;
-          default -> GenerationState.UNKNOWN;
-        };
-      }
+    String state = stageSql.state(connection, uuid);
+    if (state == null) {
+      return GenerationState.NONE;
     }
-  }
-
-  private long countRows(Connection connection, String uuid) throws SQLException {
-    try (var ps =
-        connection.prepareStatement(
-            "SELECT count(*) FROM market_data.candle_1m WHERE dataset_id = ?::uuid")) {
-      ps.setString(1, uuid);
-      try (var rs = ps.executeQuery()) {
-        rs.next();
-        return rs.getLong(1);
-      }
-    }
-  }
-
-  private long countRelation(Connection connection, String table, String uuid) throws SQLException {
-    try (var ps =
-        connection.prepareStatement(
-            "SELECT count(*) FROM market_data." + table + " WHERE dataset_id = ?::uuid")) {
-      ps.setString(1, uuid);
-      try (var rs = ps.executeQuery()) {
-        rs.next();
-        return rs.getLong(1);
-      }
-    }
-  }
-
-  private void acquireLock(Connection connection, String uuid) throws SQLException {
-    try (var statement = connection.createStatement()) {
-      statement.execute("SELECT pg_advisory_xact_lock(hashtextextended('" + uuid + "', 0))");
-    }
-  }
-
-  private void quarantineCommitted(Connection connection, String uuid) throws SQLException {
-    try (var ps =
-        connection.prepareStatement(
-            "INSERT INTO market_data.dataset_generation (dataset_id, state)"
-                + " VALUES (?::uuid, 'QUARANTINED')"
-                + " ON CONFLICT (dataset_id) DO UPDATE SET state = 'QUARANTINED'")) {
-      ps.setString(1, uuid);
-      ps.executeUpdate();
-    }
+    return switch (state) {
+      case "STAGED" -> GenerationState.STAGED;
+      case "QUARANTINED" -> GenerationState.QUARANTINED;
+      case "PUBLISHED" -> GenerationState.PUBLISHED;
+      default -> GenerationState.UNKNOWN;
+    };
   }
 
   private void rollback(Connection connection) {
@@ -631,8 +465,7 @@ public final class TimescaleM1Stager implements DatasetStager {
         try (Connection probe = source.getConnection()) {
           probe.setAutoCommit(false);
           try {
-            acquireLock(probe, uuid);
-            quarantineCommitted(probe, uuid);
+            stageSql.quarantine(probe, uuid);
             probe.commit();
           } catch (Throwable inner) {
             try {
@@ -658,6 +491,33 @@ public final class TimescaleM1Stager implements DatasetStager {
   }
 
   /* ---------------- JSON & escape helpers ---------------- */
+
+  private String metadataPayloadJson(VerifiedArtifact verified, String coverage) {
+    try {
+      Map<String, Object> payload = new LinkedHashMap<>();
+      payload.put("source_identity", metadata.sourceIdentity());
+      payload.put("schema_version", CanonicalM1.SCHEMA_VERSION);
+      payload.put("logical_digest", verified.digest());
+      payload.put("frozen_metadata", JSON.readTree(frozenMetadataJson()));
+      payload.put("coverage", JSON.readTree(coverage));
+      return JSON.writeValueAsString(payload);
+    } catch (Exception ex) {
+      throw new IllegalStateException("metadata serialization failed", ex);
+    }
+  }
+
+  private String attestationPayloadJson(VerifiedArtifact verified, String coverage) {
+    try {
+      Map<String, Object> payload = new LinkedHashMap<>();
+      payload.put("schema_version", CanonicalM1.SCHEMA_VERSION);
+      payload.put("logical_digest", verified.digest());
+      payload.put("row_count", verified.bars().size());
+      payload.put("coverage", JSON.readTree(coverage));
+      return JSON.writeValueAsString(payload);
+    } catch (Exception ex) {
+      throw new IllegalStateException("attestation serialization failed", ex);
+    }
+  }
 
   private String frozenMetadataJson() {
     Map<String, Object> m = new LinkedHashMap<>();

@@ -26,7 +26,7 @@
 
 ### D6.1 — Invalidate affected access and cancel in-flight work
 
-**Files:** Create `trading-core:core/marketdata/{RevocationScope,RevocationCoordinator}.java`, `trading-app:app/marketdata/DatabaseRevocationAccess.java`, and `trading-app/src/main/resources/db/marketdata/V005__revocable_access.sql`; extend `EntitlementGate`, `TimescaleSnapshotRepository`, `CanonicalCsvSnapshotRepository`, and `PinnedSnapshotReplay` from earlier tasks. Test `trading-app:app/marketdata/RevocationAccessTest.java`.
+**Files:** Create `trading-core:core/marketdata/{RevocationScope,RevocationCoordinator}.java`, `trading-app:app/marketdata/DatabaseRevocationAccess.java`, and `trading-app/src/main/resources/db/marketdata/V007__revocable_access.sql`; extend `EntitlementGate`, `TimescaleSnapshotRepository`, `CanonicalCsvSnapshotRepository`, and `PinnedSnapshotReplay` from earlier tasks. Test `trading-app:app/marketdata/RevocationAccessTest.java`.
 
 **Interface:** `RevocationCoordinator.suspend(RevocationScope scope, Instant effectiveAt)` records revocation, blocks new access, and cancels known affected jobs and readers. Existing gates and handles consult the same authoritative scope before access or event delivery.
 
