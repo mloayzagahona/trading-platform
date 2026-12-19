@@ -4,6 +4,8 @@ The current deliverable is a local, `BACKTEST`-only POC. Use synthetic fixtures 
 
 **Code changes (non-negotiable):** Read and follow the [coding guidelines](docs/code-guidelines.md) before planning or editing code, and apply them when verifying the change.
 
+**Commit messages (non-negotiable):** Every commit must use a Conventional Commits message: `<type>(<scope>): <description>` (scope optional), using a standard type such as `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, or `revert`, with a concise imperative description. Breaking changes use `!` before the colon and a `BREAKING CHANGE:` footer.
+
 ## Read the codebase with CodeGraph
 
 If `.codegraph/` exists at the repository root, use CodeGraph before any other tool for locating or reading code. Start with the `codegraph_codegraph_explore` MCP tool (discover it by name if needed). If it is unavailable, run `codegraph explore "<symbol, file, or question>"`. Use grep, glob, direct file reads, or shell searches only after CodeGraph leaves a gap.
