@@ -1,0 +1,256 @@
+package com.melg.trading.marketdata.acquisition;
+
+import static com.melg.trading.core.marketdata.AcquisitionException.Category.*;
+import static com.melg.trading.marketdata.acquisition.AcquisitionLifecycle.*;
+
+import com.melg.trading.core.marketdata.AccessScope;
+import com.melg.trading.core.marketdata.AcquisitionException;
+import com.melg.trading.core.marketdata.AcquisitionPlan;
+import com.melg.trading.core.marketdata.DataAccessDeniedException;
+import com.melg.trading.core.marketdata.DataAccessGate;
+import com.melg.trading.core.marketdata.DatasetId;
+import com.melg.trading.core.marketdata.DatasetStager;
+import com.melg.trading.core.marketdata.HistoricalMarketDataProvider;
+import com.melg.trading.core.marketdata.MarketDataMetadata;
+import com.melg.trading.core.marketdata.MarketDataMetadata.ContractTick;
+import com.melg.trading.core.marketdata.MarketDataMetadata.CoverageWindow;
+import com.melg.trading.core.marketdata.MarketDataMetadata.NoTradeEvidence;
+import com.melg.trading.core.marketdata.MarketDataMetadata.ScheduleVersion;
+import com.melg.trading.core.marketdata.MinuteBar;
+import com.melg.trading.core.marketdata.StagingResult;
+import com.melg.trading.marketdata.dataset.CanonicalM1;
+import com.melg.trading.marketdata.dataset.M1Exception;
+import com.melg.trading.marketdata.dataset.MinuteCoverage;
+import java.io.IOException;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
+import java.nio.channels.OverlappingFileLockException;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Map;
+
+/** Collects and stages a frozen dataset without publishing it. */
+public final class AcquisitionRunner {
+  private final DataAccessGate gate;
+  private final HistoricalMarketDataProvider provider;
+  private final RawPageArchive archive;
+  private final AcquisitionCheckpoint checkpoints;
+  private final DatasetStager stager;
+  private final Path root;
+  private final Instant deadline;
+  private final Clock clock;
+  private final RefreshCollection refreshCollection;
+
+  public AcquisitionRunner(
+      DataAccessGate gate,
+      HistoricalMarketDataProvider provider,
+      RawPageArchive archive,
+      AcquisitionCheckpoint checkpoints,
+      DatasetStager stager,
+      Path acquisitionRoot,
+      Instant deadline,
+      Clock clock) {
+    this.gate = gate;
+    this.provider = provider;
+    this.archive = archive;
+    this.checkpoints = checkpoints;
+    this.stager = stager;
+    this.root = acquisitionRoot;
+    this.deadline = deadline;
+    this.clock = clock;
+    this.refreshCollection =
+        new RefreshCollection(gate, provider, archive, checkpoints, root, deadline, clock);
+  }
+
+  public CollectionOutcome collect(AcquisitionPlan plan, DatasetId id) throws IOException {
+    return authorized(
+        plan,
+        id,
+        () -> {
+          var refresh = refreshCollection.resume(plan, id);
+          if (refresh.isPresent()) return finishRefresh(plan, id, refresh.orElseThrow());
+          var loop = new RangeFetchLoop(provider, archive, checkpoints, plan, deadline, clock);
+          var bars = loop.fetch().values();
+          Path artifact = artifact(plan, id);
+          String digest = canonicalize(plan, artifact, bars);
+          loop.complete();
+          return stage(plan, id, artifact, digest, true);
+        });
+  }
+
+  public CollectionOutcome refresh(
+      AcquisitionPlan previous, AcquisitionPlan next, DatasetId newId, Duration overlap)
+      throws IOException {
+    return authorized(
+        next,
+        newId,
+        () ->
+            finishRefresh(next, newId, refreshCollection.prepare(previous, next, newId, overlap)));
+  }
+
+  public boolean approveRefresh(String refreshPlanId, String reviewer, boolean approve)
+      throws IOException {
+    if (reviewer == null || reviewer.isBlank())
+      throw new IllegalArgumentException("Reviewer must not be blank");
+    AcquisitionFiles.createDirectories(root);
+    try (var channel = openLock();
+        var lock = tryLock(channel)) {
+      if (lock == null) return false;
+      var revision = RevisionEvidence.read(root, refreshPlanId).orElse(null);
+      if (revision == null || !"PENDING_REVIEW".equals(revision.approvalStatus())) return false;
+      RevisionEvidence.write(root, revision.decide(reviewer, clock.instant(), approve));
+      return true;
+    }
+  }
+
+  private CollectionOutcome finishRefresh(
+      AcquisitionPlan plan, DatasetId id, RefreshCollection.Prepared prepared) throws IOException {
+    if (prepared.pending())
+      return failure(
+          PENDING_REVIEW, MD_COVERAGE_UNRESOLVED.name(), "Refresh review not yet approved");
+    return stage(plan, id, artifact(plan, id), prepared.digest(), false);
+  }
+
+  private FileChannel openLock() throws IOException {
+    AcquisitionFiles.rejectSymlinks(root.resolve("collection.lock"));
+    return FileChannel.open(
+        root.resolve("collection.lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+  }
+
+  private CollectionOutcome authorized(AcquisitionPlan plan, DatasetId id, Operation operation)
+      throws IOException {
+    try {
+      gate.require(
+          new AccessScope(
+              AccessScope.Operation.ACQUIRE,
+              plan.planId(),
+              plan.source(),
+              plan.account(),
+              id.value(),
+              null),
+          clock.instant());
+      if (!AcquisitionFiles.safeComponent(plan.planId())
+          || !AcquisitionFiles.safeComponent(id.value())) {
+        throw new AcquisitionException(MD_PLAN_INVALID, "Unsafe plan or dataset identity");
+      }
+      AcquisitionFiles.createDirectories(root);
+      try (var channel = openLock();
+          var lock = tryLock(channel)) {
+        if (lock == null)
+          return failure(FAILED, MD_BUDGET_DENIED.name(), "Collection writer already active");
+        return operation.run();
+      }
+    } catch (DataAccessDeniedException e) {
+      return failure(AUTH_BLOCKED, "DATA_ACCESS_DENIED", "Acquisition entitlement denied");
+    } catch (AcquisitionException e) {
+      return switch (e.category()) {
+        case MD_DEADLINE -> failure(DEADLINE, e.category().name(), "Collection deadline reached");
+        case MD_COVERAGE_UNRESOLVED ->
+            failure(QUALITY_BLOCKED, e.category().name(), "Eligible minutes remain unresolved");
+        case MD_ARCHIVE_INVALID ->
+            failure(FAILED, e.category().name(), "Archive invalid; reconciliation required");
+        default -> failure(FAILED, e.category().name(), "Acquisition rejected");
+      };
+    } catch (M1Exception e) {
+      return switch (e.code()) {
+        case M1_COVERAGE_UNRESOLVED ->
+            failure(
+                QUALITY_BLOCKED,
+                MD_COVERAGE_UNRESOLVED.name(),
+                "Eligible minutes remain unresolved");
+        case M1_KEY_CONFLICT, M1_INPUT_INVALID ->
+            failure(QUALITY_BLOCKED, MD_RESPONSE_INVALID.name(), "Invalid canonical minute data");
+        case M1_ARTIFACT_INVALID ->
+            failure(FAILED, MD_ARCHIVE_INVALID.name(), "Canonical artifact could not be verified");
+      };
+    }
+  }
+
+  private static FileLock tryLock(FileChannel channel) throws IOException {
+    try {
+      return channel.tryLock();
+    } catch (OverlappingFileLockException e) {
+      return null;
+    }
+  }
+
+  static String canonicalize(AcquisitionPlan plan, Path artifact, Collection<MinuteBar> rows)
+      throws IOException {
+    AcquisitionFiles.rejectSymlinks(artifact);
+    var metadata = metadata(plan);
+    if (MinuteCoverage.assess(metadata, rows.stream()).unknownMinutes() > 0) {
+      throw new AcquisitionException(MD_COVERAGE_UNRESOLVED, "Eligible minutes remain unresolved");
+    }
+    return CanonicalM1.write(artifact, rows.stream(), metadata);
+  }
+
+  static MarketDataMetadata metadata(AcquisitionPlan plan) {
+    var contracts = new ArrayList<ContractTick>();
+    var windows = new ArrayList<CoverageWindow>();
+    var closed = new ArrayList<NoTradeEvidence>();
+    for (var candidate : plan.candidates()) {
+      String id = candidate.contractId();
+      contracts.add(
+          new ContractTick(
+              candidate.root(), candidate.venue(), candidate.ticker(), id, candidate.tickSize()));
+      var contract = ScheduleRules.contractRange(candidate, plan.actualCoverage());
+      if (contract == null) continue;
+      windows.add(new CoverageWindow(id, contract.startInclusive(), contract.endExclusive()));
+      Instant cursor = contract.startInclusive();
+      for (var open : plan.openSessions()) {
+        var eligible = ScheduleRules.intersection(contract, open);
+        if (eligible == null) continue;
+        addClosures(closed, id, cursor, eligible.startInclusive());
+        cursor = eligible.endExclusive();
+      }
+      addClosures(closed, id, cursor, contract.endExclusive());
+    }
+    return new MarketDataMetadata(
+        plan.source(),
+        contracts,
+        windows,
+        new ScheduleVersion(plan.scheduleVersion(), plan.windowStart(), plan.windowEnd()),
+        closed,
+        Map.of("schedule", plan.scheduleHash()));
+  }
+
+  private static void addClosures(
+      ArrayList<NoTradeEvidence> evidence, String id, Instant start, Instant end) {
+    for (Instant minute = start; minute.isBefore(end); minute = minute.plusSeconds(60)) {
+      evidence.add(
+          new NoTradeEvidence(
+              id, minute, NoTradeEvidence.Kind.SCHEDULED_CLOSURE, "Frozen schedule"));
+    }
+  }
+
+  private Path artifact(AcquisitionPlan plan, DatasetId id) {
+    return root.resolve("artifacts").resolve(plan.planId()).resolve(id.value());
+  }
+
+  private CollectionOutcome stage(
+      AcquisitionPlan plan, DatasetId id, Path artifact, String digest, boolean direct)
+      throws IOException {
+    StagingResult result = stager.stage(id, artifact);
+    if (result.status() == StagingResult.Status.STAGED) {
+      refreshCollection.recordStage(plan, id, digest, direct);
+      return new CollectionOutcome(STAGED, null, null, id, digest, result);
+    }
+    String category = result.category() == null ? "DB_UNREACHABLE" : result.category();
+    return new CollectionOutcome(FAILED, category, result.reason(), null, null, result);
+  }
+
+  private static CollectionOutcome failure(
+      AcquisitionLifecycle state, String category, String reason) {
+    return new CollectionOutcome(state, category, reason, null, null, null);
+  }
+
+  @FunctionalInterface
+  private interface Operation {
+    CollectionOutcome run() throws IOException;
+  }
+}

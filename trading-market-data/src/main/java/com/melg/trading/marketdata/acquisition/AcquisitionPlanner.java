@@ -1,0 +1,209 @@
+package com.melg.trading.marketdata.acquisition;
+
+import static com.melg.trading.core.marketdata.AcquisitionException.Category.*;
+import static java.time.ZoneOffset.UTC;
+
+import com.melg.trading.core.marketdata.AccessScope;
+import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
+import com.melg.trading.core.marketdata.AcquisitionException;
+import com.melg.trading.core.marketdata.AcquisitionException.Category;
+import com.melg.trading.core.marketdata.AcquisitionPlan;
+import com.melg.trading.core.marketdata.AcquisitionPlan.ContractCandidate;
+import com.melg.trading.core.marketdata.DataAccessGate;
+import com.melg.trading.core.marketdata.HistoricalMarketDataProvider;
+import com.melg.trading.core.marketdata.HistoricalMarketDataProvider.DiscoveryQuery;
+import com.melg.trading.core.marketdata.HistoricalMarketDataProvider.ScheduleQuery;
+import com.melg.trading.core.marketdata.RawPage;
+import java.math.BigDecimal;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
+import java.time.DateTimeException;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.List;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** Freezes the common four-product window before any minute request can be made. */
+public final class AcquisitionPlanner {
+  private static final List<String> ROOTS = List.of("NQ", "ES", "YM", "GC");
+  private static final Duration EMBARGO = Duration.ofHours(8).plusMinutes(15);
+  private static final JsonMapper JSON = JsonMapper.builder().build();
+  private final DataAccessGate gate;
+  private final Clock clock;
+  private final Instant deadline;
+  private final String source;
+  private final String account;
+
+  public AcquisitionPlanner(
+      DataAccessGate gate, Clock clock, Instant deadline, String source, String account) {
+    this.gate = gate;
+    this.clock = clock;
+    this.deadline = deadline;
+    this.source = source;
+    this.account = account;
+  }
+
+  public AcquisitionPlan freeze(
+      Instant asOf, Duration warmup, HistoricalMarketDataProvider provider) {
+    if (warmup == null || warmup.isNegative()) {
+      throw new AcquisitionException(MD_PLAN_INVALID, "Warmup must be nonnegative");
+    }
+    Instant cutoff = asOf.minus(EMBARGO);
+    Instant searchStart = cutoff.atOffset(UTC).minusMonths(2).minusWeeks(1).toInstant();
+    gate.require(
+        new AccessScope(
+            AccessScope.Operation.ACQUIRE,
+            "freeze-" + asOf,
+            source,
+            account,
+            null,
+            new PlannedRange(searchStart, cutoff)),
+        clock.instant());
+    int[] planningAttempts = {0};
+    Runnable beforeAttempt = () -> planningAttempts[0]++;
+    RawPage discovery =
+        provider.discover(new DiscoveryQuery(source, ROOTS, asOf, deadline), beforeAttempt);
+    List<ScheduleRules.Schedule> schedules = new ArrayList<>(ROOTS.size());
+    for (String root : ROOTS) {
+      schedules.add(
+          ScheduleRules.parse(
+              root,
+              read(
+                  provider.schedules(
+                      new ScheduleQuery(source, List.of(root), searchStart, cutoff, deadline),
+                      beforeAttempt))));
+    }
+    PlannedRange actual = ScheduleRules.window(schedules, searchStart, cutoff);
+    List<ContractCandidate> candidates =
+        candidates(read(discovery)).stream()
+            .filter(candidate -> ScheduleRules.contractRange(candidate, actual) != null)
+            .toList();
+    if (candidates.stream().map(ContractCandidate::root).distinct().count() != ROOTS.size()) {
+      throw new AcquisitionException(
+          MD_METADATA_UNKNOWN, "A requested root has no dated contract in the frozen window");
+    }
+    Instant start = actual.startInclusive();
+    Instant end = actual.endExclusive();
+    Instant requestedStart =
+        start.atOffset(UTC).toLocalDate().minusMonths(2).atStartOfDay(UTC).toInstant();
+    var identity = schedules.getFirst();
+    String fingerprint =
+        fingerprint(
+            List.of(
+                start.toString(),
+                end.toString(),
+                candidates.stream().map(ContractCandidate::contractId).sorted().toList(),
+                identity.version(),
+                identity.hash()));
+    int budget = ScheduleRules.budget(candidates, schedules, actual);
+    if (planningAttempts[0] > budget) {
+      throw new AcquisitionException(
+          MD_BUDGET_DENIED, "Planning attempts exhausted the frozen budget");
+    }
+    return new AcquisitionPlan(
+        "plan-" + fingerprint.substring(0, 16),
+        asOf,
+        start,
+        end,
+        warmup,
+        new PlannedRange(requestedStart, cutoff),
+        actual,
+        candidates,
+        identity.version(),
+        identity.hash(),
+        budget,
+        fingerprint,
+        source,
+        account,
+        ScheduleRules.coverage(identity, actual),
+        planningAttempts[0]);
+  }
+
+  private static List<ContractCandidate> candidates(JsonNode response) {
+    var candidates = new ArrayList<ContractCandidate>();
+    var ids = new HashSet<String>();
+    var roots = new HashSet<String>();
+    for (JsonNode node : array(response, "contracts", MD_METADATA_UNKNOWN)) {
+      if (node.path("spread").asBoolean(false)) {
+        continue;
+      }
+      try {
+        String root = text(node, "root", MD_METADATA_UNKNOWN);
+        String id = text(node, "contractId", MD_METADATA_UNKNOWN);
+        if (!ROOTS.contains(root) || !ids.add(id)) {
+          throw new AcquisitionException(
+              MD_METADATA_UNKNOWN, "Unexpected root or duplicate contract ID");
+        }
+        List<LocalDate> dates = new ArrayList<>();
+        for (JsonNode date : array(node, "tradeDates", MD_METADATA_UNKNOWN)) {
+          dates.add(LocalDate.parse(date.asText("")));
+        }
+        BigDecimal tick = new BigDecimal(text(node, "tickSize", MD_METADATA_UNKNOWN));
+        if (dates.isEmpty() || tick.signum() <= 0) {
+          throw new AcquisitionException(
+              MD_METADATA_UNKNOWN, "Missing trade dates or invalid tick size");
+        }
+        roots.add(root);
+        candidates.add(
+            new ContractCandidate(
+                root,
+                text(node, "venue", MD_METADATA_UNKNOWN),
+                id,
+                text(node, "ticker", MD_METADATA_UNKNOWN),
+                LocalDate.parse(text(node, "expiry", MD_METADATA_UNKNOWN)),
+                tick,
+                List.copyOf(dates)));
+      } catch (DateTimeException | NumberFormatException e) {
+        throw new AcquisitionException(MD_METADATA_UNKNOWN, "Invalid contract date or tick size");
+      }
+    }
+    if (roots.size() != ROOTS.size()) {
+      throw new AcquisitionException(
+          MD_METADATA_UNKNOWN, "Missing outright candidates for a requested root");
+    }
+    return List.copyOf(candidates);
+  }
+
+  private static JsonNode read(RawPage page) {
+    if (page.status() != 200) {
+      throw new AcquisitionException(MD_RESPONSE_INVALID, "Unexpected response status");
+    }
+    try {
+      return JSON.readTree(page.body());
+    } catch (JacksonException e) {
+      throw new AcquisitionException(MD_RESPONSE_INVALID, "Invalid response JSON");
+    }
+  }
+
+  static String text(JsonNode node, String field, Category category) {
+    JsonNode value = node.path(field);
+    if (!value.isString() || value.asText().isBlank()) {
+      throw new AcquisitionException(category, "Missing or invalid field: " + field);
+    }
+    return value.asText();
+  }
+
+  static JsonNode array(JsonNode node, String field, Category category) {
+    JsonNode value = node.path(field);
+    if (!value.isArray()) {
+      throw new AcquisitionException(category, "Missing or invalid array: " + field);
+    }
+    return value;
+  }
+
+  private static String fingerprint(List<?> fields) {
+    try {
+      return HexFormat.of()
+          .formatHex(MessageDigest.getInstance("SHA-256").digest(JSON.writeValueAsBytes(fields)));
+    } catch (NoSuchAlgorithmException e) {
+      throw new AssertionError(e);
+    }
+  }
+}

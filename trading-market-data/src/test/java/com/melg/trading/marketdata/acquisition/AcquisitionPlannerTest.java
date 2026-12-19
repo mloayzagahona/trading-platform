@@ -1,0 +1,191 @@
+package com.melg.trading.marketdata.acquisition;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.melg.trading.core.marketdata.*;
+import java.nio.charset.StandardCharsets;
+import java.time.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.Test;
+
+class AcquisitionPlannerTest {
+  private static final Instant AS_OF = Instant.parse("2026-12-18T21:00:00Z");
+  private static final Instant START = Instant.parse("2026-10-16T18:00:00Z");
+  private static final Instant END = Instant.parse("2026-12-17T17:00:00Z");
+  private static final Instant DEADLINE = AS_OF.plus(Duration.ofDays(1));
+  private static final Duration WARMUP = Duration.ofHours(4);
+  private static final List<String> ROOTS = List.of("NQ", "ES", "YM", "GC");
+  private static final Clock CLOCK = Clock.fixed(AS_OF, ZoneOffset.UTC);
+  private final AcquisitionPlanner planner = planner((scope, now) -> {});
+  private final FakeProvider provider = new FakeProvider();
+
+  @Test
+  void freezeComputesCommonWindowAndRecordsCoverages() {
+    var plan = planner.freeze(AS_OF, WARMUP, provider);
+    assertEquals(START, plan.windowStart());
+    assertEquals(END, plan.windowEnd());
+    assertEquals(new AccessScope.PlannedRange(START, END), plan.actualCoverage());
+    assertEquals(Instant.parse("2026-12-18T12:45:00Z"), plan.requestedCoverage().endExclusive());
+    assertEquals(WARMUP, plan.warmup());
+    assertEquals(4, plan.candidates().size());
+    assertEquals(5, provider.calls.size());
+    assertEquals(
+        new HistoricalMarketDataProvider.DiscoveryQuery("synthetic", ROOTS, AS_OF, DEADLINE),
+        provider.calls.getFirst());
+    assertEquals(
+        ROOTS,
+        provider.calls.subList(1, 5).stream()
+            .map(call -> {
+              var query = assertInstanceOf(HistoricalMarketDataProvider.ScheduleQuery.class, call);
+              assertEquals(DEADLINE, query.deadline());
+              assertEquals(1, query.roots().size());
+              return query.roots().getFirst();
+            })
+            .toList());
+  }
+
+  @Test
+  void freezeRejectsEntitlementBeforeAnyProviderCall() {
+    var gated =
+        planner((scope, now) -> {
+          assertEquals(AccessScope.Operation.ACQUIRE, scope.operation());
+          assertNull(scope.datasetId());
+          assertNotNull(scope.plannedRange());
+          assertEquals(AS_OF, now);
+          throw new DataAccessDeniedException(DataAccessDeniedException.Reason.UNCOVERED_SCOPE);
+        });
+    assertThrows(DataAccessDeniedException.class, () -> gated.freeze(AS_OF, WARMUP, provider));
+    assertTrue(provider.calls.isEmpty());
+  }
+
+  @Test
+  void freezeExcludesSpreadsAndFailsOnMissingMetadata() {
+    provider.contracts += ",{\"root\":\"NQ\",\"spread\":true}";
+    assertEquals(4, planner.freeze(AS_OF, WARMUP, provider).candidates().size());
+    provider.contracts = provider.contracts.replace("\"tickSize\":\"0.25\",", "");
+    assertEquals(
+        AcquisitionException.Category.MD_METADATA_UNKNOWN,
+        assertThrows(AcquisitionException.class, () -> planner.freeze(AS_OF, WARMUP, provider))
+            .category());
+  }
+
+  @Test
+  void freezeRejectsWhenDatedScheduleIsUnknown() {
+    provider.sessions = daily(Instant.parse("2025-11-17T18:00:00Z"), 65);
+    provider.missingStart = Instant.parse("2026-01-18T18:00:00Z");
+    var asOf = Instant.parse("2026-01-22T05:00:00Z");
+    assertEquals(
+        AcquisitionException.Category.MD_SCHEDULE_UNKNOWN,
+        assertThrows(AcquisitionException.class, () -> planner.freeze(asOf, WARMUP, provider))
+            .category());
+  }
+
+  @Test
+  void freezeAcceptsEquivalentSplitSessionCoverage() {
+    provider.splitStart = START.plus(Duration.ofDays(10));
+    assertEquals(END, planner.freeze(AS_OF, WARMUP, provider).windowEnd());
+  }
+
+  @Test
+  void freezeUsesDatedSessionBoundariesAcrossDst() {
+    provider.sessions = new ArrayList<>(daily(Instant.parse("2026-01-07T18:00:00Z"), 57));
+    provider.sessions.add(
+        new Session(Instant.parse("2026-03-06T14:30:00Z"), Instant.parse("2026-03-06T21:00:00Z")));
+    var close = Instant.parse("2026-03-09T20:00:00Z");
+    provider.sessions.add(new Session(Instant.parse("2026-03-09T13:30:00Z"), close));
+    assertEquals(
+        close, planner.freeze(Instant.parse("2026-03-10T05:00:00Z"), WARMUP, provider).windowEnd());
+  }
+
+  @Test
+  void freezeRecordsPlannedAttemptBudget() {
+    long minutes =
+        provider.sessions.stream()
+            .filter(session -> !session.end().isAfter(END))
+            .mapToLong(session -> Duration.between(session.start(), session.end()).toMinutes())
+            .sum();
+    assertEquals(
+        5 + 4 * (int) Math.ceil(minutes / 50_000.0),
+        planner.freeze(AS_OF, WARMUP, provider).attemptBudget());
+  }
+
+  private static AcquisitionPlanner planner(DataAccessGate gate) {
+    return new AcquisitionPlanner(gate, CLOCK, DEADLINE, "synthetic", "acct-1");
+  }
+
+  private static List<Session> daily(Instant start, int days) {
+    return IntStream.range(0, days)
+        .mapToObj(i -> start.plus(Duration.ofDays(i)))
+        .map(open -> new Session(open, open.plus(Duration.ofHours(23))))
+        .toList();
+  }
+
+  private record Session(Instant start, Instant end) {
+    String json() {
+      return """
+      {"start":"%s","end":"%s","status":"OPEN"}
+      """
+          .formatted(start, end);
+    }
+  }
+
+  private static final class FakeProvider implements HistoricalMarketDataProvider {
+    final List<Object> calls = new ArrayList<>();
+    List<Session> sessions = daily(START, 64);
+    Instant missingStart;
+    Instant splitStart;
+    String contracts =
+        ROOTS.stream()
+            .map(root ->
+                """
+                {"root":"%1$s","venue":"CME","ticker":"%1$sZ6","contractId":"%1$s|CME|%1$sZ6",
+                 "expiry":"2026-12-31","tickSize":"0.25","tradeDates":["2025-09-01","2026-12-31"],"spread":false}
+                """
+                    .formatted(root))
+            .collect(Collectors.joining(","));
+
+    @Override
+    public RawPage discover(DiscoveryQuery query) {
+      calls.add(query);
+      return page("{\"contracts\":[" + contracts + "]}");
+    }
+
+    @Override
+    public RawPage schedules(ScheduleQuery query) {
+      calls.add(query);
+      String root = query.roots().getFirst();
+      String intervals =
+          sessions.stream()
+              .filter(s -> !root.equals("ES") || !s.start().equals(missingStart))
+              .flatMap(s -> {
+                if (!root.equals("ES") || !s.start().equals(splitStart)) {
+                  return java.util.stream.Stream.of(s);
+                }
+                Instant split = s.start().plus(Duration.ofHours(12));
+                return java.util.stream.Stream.of(
+                    new Session(s.start(), split), new Session(split, s.end()));
+              })
+              .map(Session::json)
+              .collect(Collectors.joining(","));
+      return page(
+          """
+          {"version":"v1","hash":"%s","products":[{"root":"%s","sessions":[%s]}]}
+          """
+              .formatted("0".repeat(64), root, intervals));
+    }
+
+    @Override
+    public RawPage fetch(MinuteQuery query) {
+      calls.add(query);
+      throw new AssertionError("freeze fetched minute data");
+    }
+
+    private static RawPage page(String json) {
+      return new RawPage(
+          200, json.getBytes(StandardCharsets.UTF_8), "test", null, null, null, null);
+    }
+  }
+}

@@ -1,0 +1,293 @@
+package com.melg.trading.marketdata.acquisition;
+
+import static com.melg.trading.core.marketdata.AcquisitionException.Category.*;
+
+import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
+import com.melg.trading.core.marketdata.AcquisitionException;
+import com.melg.trading.core.marketdata.AcquisitionPlan;
+import com.melg.trading.core.marketdata.AcquisitionPlan.ContractCandidate;
+import com.melg.trading.core.marketdata.HistoricalMarketDataProvider;
+import com.melg.trading.core.marketdata.HistoricalMarketDataProvider.MinuteQuery;
+import com.melg.trading.core.marketdata.MinuteBar;
+import com.melg.trading.core.marketdata.RawPage;
+import com.melg.trading.marketdata.acquisition.AcquisitionCheckpoint.Checkpoint;
+import com.melg.trading.marketdata.acquisition.AcquisitionCheckpoint.Checkpoint.RangeProgress;
+import com.melg.trading.marketdata.dataset.M1Exception;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.TreeMap;
+
+final class RangeFetchLoop {
+  private final HistoricalMarketDataProvider provider;
+  private final RawPageArchive archive;
+  private final AcquisitionCheckpoint checkpoints;
+  private final AcquisitionPlan plan;
+  private final Instant deadline;
+  private final Clock clock;
+  private final List<String> candidateIds;
+  private final List<Target> targets;
+
+  private record Target(ContractCandidate candidate, PlannedRange interval, String id) {}
+
+  private final Map<String, RangeProgress> ranges = new TreeMap<>();
+  private final Map<String, MinuteBar> bars = new TreeMap<>();
+  private int attempts;
+  private boolean requery;
+  private boolean durable;
+
+  RangeFetchLoop(
+      HistoricalMarketDataProvider provider,
+      RawPageArchive archive,
+      AcquisitionCheckpoint checkpoints,
+      AcquisitionPlan plan,
+      Instant deadline,
+      Clock clock)
+      throws IOException {
+    this(provider, archive, checkpoints, plan, deadline, clock, null);
+  }
+
+  RangeFetchLoop(
+      HistoricalMarketDataProvider provider,
+      RawPageArchive archive,
+      AcquisitionCheckpoint checkpoints,
+      AcquisitionPlan plan,
+      Instant deadline,
+      Clock clock,
+      Map<String, List<PlannedRange>> requestedRanges)
+      throws IOException {
+    this.provider = provider;
+    this.archive = archive;
+    this.checkpoints = checkpoints;
+    this.plan = plan;
+    this.clock = clock;
+    candidateIds = plan.candidates().stream().map(ContractCandidate::contractId).sorted().toList();
+    attempts = plan.planningAttempts();
+    targets = new ArrayList<>();
+    for (var candidate : plan.candidates()) {
+      String id = candidate.contractId();
+      PlannedRange contract = ScheduleRules.contractRange(candidate, plan.actualCoverage());
+      if (contract == null) continue;
+      if (requestedRanges == null) {
+        targets.add(new Target(candidate, contract, id));
+      } else {
+        var intervals = requestedRanges.get(id);
+        for (int i = 0; i < intervals.size(); i++) {
+          PlannedRange clipped = ScheduleRules.intersection(contract, intervals.get(i));
+          if (clipped != null) targets.add(new Target(candidate, clipped, id + "-r" + i));
+        }
+      }
+    }
+    var saved = checkpoints.load(plan.planId()).orElse(null);
+    if (saved != null) {
+      if (!plan.requestFingerprint().equals(saved.requestFingerprint())
+          || !plan.actualCoverage().equals(saved.frozenRange())
+          || !candidateIds.equals(saved.candidateContractIds())
+          || !targets.stream()
+              .map(Target::id)
+              .collect(java.util.stream.Collectors.toSet())
+              .containsAll(saved.ranges().keySet())) {
+        throw new AcquisitionException(MD_PLAN_INVALID, "Checkpoint does not match frozen plan");
+      }
+      ranges.putAll(saved.ranges());
+      attempts = Math.max(attempts, saved.attempts());
+      requery = saved.retryState().equals("REQUERY");
+      durable = true;
+    }
+    var ledger = checkpoints.attempts(plan.planId()).orElse(null);
+    if (ledger != null && !plan.requestFingerprint().equals(ledger.fingerprint())) {
+      throw new AcquisitionException(MD_PLAN_INVALID, "Attempt history does not match frozen plan");
+    }
+    if (ledger != null) attempts = Math.max(attempts, ledger.count());
+    this.deadline = deadline;
+  }
+
+  Map<String, MinuteBar> fetch() throws IOException {
+    for (Target target : targets) {
+      var range = ranges.get(target.id());
+      var seen = new HashSet<String>();
+      if (range != null) replay(target, range, seen);
+      if (range == null || range.cursor() != null || range.nextPageOrdinal() == 0)
+        fetch(target, range, seen);
+    }
+    return bars;
+  }
+
+  Map<String, MinuteBar> replayComplete() throws IOException {
+    for (Target target : targets) {
+      var range = ranges.get(target.id());
+      if (range == null || !"COMPLETE".equals(range.status())) throw invalidCheckpoint();
+      replay(target, range, new HashSet<>());
+    }
+    return bars;
+  }
+
+  private void fetch(Target target, RangeProgress range, HashSet<String> seen) throws IOException {
+    String cursor = range == null ? null : range.cursor();
+    int ordinal = range == null ? 0 : range.nextPageOrdinal();
+    String verifiedKey = range == null ? null : range.lastVerifiedKey();
+    do {
+      if (!clock.instant().isBefore(deadline))
+        throw new AcquisitionException(MD_DEADLINE, "Collection deadline reached");
+      if (attempts >= plan.attemptBudget())
+        throw new AcquisitionException(MD_BUDGET_DENIED, "Collection attempt budget exhausted");
+      var query = query(target, cursor);
+      RawPage raw;
+      try {
+        raw = provider.fetch(query, this::recordAttempt);
+      } catch (UncheckedIOException e) {
+        throw e.getCause();
+      } catch (AcquisitionException e) {
+        if (e.category() != MD_DEADLINE && durable) save();
+        throw e;
+      }
+      if (cursor != null
+          && !requery
+          && (raw.status() == 400 || raw.status() == 404 || raw.status() == 410)) {
+        if (!query.requestIdentity().equals(raw.requestIdentity())) throw invalidContinuation();
+        seen.clear();
+        cursor = null;
+        ordinal = 0;
+        verifiedKey = null;
+        requery = true;
+        ranges.put(target.id(), new RangeProgress(null, 0, null, null, "FETCHING"));
+        save();
+        continue;
+      }
+      var page = MinutePages.verify(raw, query, target.candidate());
+      if (page.cursor() != null && !seen.add(page.cursor())) throw invalidContinuation();
+      String digest =
+          archive.store(
+              plan.planId(),
+              plan.requestFingerprint(),
+              pageId(target, ordinal),
+              query.requestIdentity(),
+              raw,
+              clock.instant());
+      if (!page.rows().isEmpty()) verifiedKey = key(page.rows().getLast());
+      cursor = page.cursor();
+      ranges.put(
+          target.id(), new RangeProgress(cursor, ++ordinal, digest, verifiedKey, "FETCHING"));
+      if (cursor == null) requery = false;
+      save();
+      durable = true;
+      merge(page.rows());
+      if (cursor == null) return;
+    } while (true);
+  }
+
+  private void replay(Target target, RangeProgress range, HashSet<String> seen) throws IOException {
+    String cursor = null;
+    String digest = null;
+    String lastKey = null;
+    for (int ordinal = 0; ordinal < range.nextPageOrdinal(); ordinal++) {
+      if (ordinal > 0 && cursor == null) throw invalidCheckpoint();
+      var query = query(target, cursor);
+      var metadata =
+          archive
+              .provenance(plan.requestFingerprint(), pageId(target, ordinal))
+              .orElseThrow(() ->
+                  new AcquisitionException(MD_ARCHIVE_INVALID, "Missing durable page lineage"));
+      if (!metadata.planId().equals(plan.planId())
+          || !metadata.requestIdentity().equals(query.requestIdentity())) {
+        throw new AcquisitionException(
+            MD_ARCHIVE_INVALID, "Durable page lineage does not match request");
+      }
+      digest = metadata.responseDigest();
+      var page = MinutePages.parse(archive.loadVerified(digest), query, target.candidate());
+      merge(page.rows());
+      if (!page.rows().isEmpty()) lastKey = key(page.rows().getLast());
+      cursor = page.cursor();
+      if (cursor != null && !seen.add(cursor)) throw invalidCheckpoint();
+    }
+    if (!Objects.equals(digest, range.lastDurablePageDigest())
+        || !Objects.equals(cursor, range.cursor())
+        || !Objects.equals(lastKey, range.lastVerifiedKey())) throw invalidCheckpoint();
+  }
+
+  void complete() throws IOException {
+    if (ranges.isEmpty()) return;
+    ranges.replaceAll((id, range) ->
+        new RangeProgress(
+            null,
+            range.nextPageOrdinal(),
+            range.lastDurablePageDigest(),
+            range.lastVerifiedKey(),
+            "COMPLETE"));
+    save();
+  }
+
+  private void recordAttempt() {
+    if (attempts >= plan.attemptBudget()) {
+      throw new AcquisitionException(MD_BUDGET_DENIED, "Collection attempt budget exhausted");
+    }
+    if (!clock.instant().isBefore(deadline)) {
+      throw new AcquisitionException(MD_DEADLINE, "Collection deadline reached");
+    }
+    try {
+      checkpoints.recordAttempt(
+          plan.planId(),
+          new AcquisitionCheckpoint.AttemptLedger(plan.requestFingerprint(), ++attempts, deadline));
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
+    if (!clock.instant().isBefore(deadline)) {
+      throw new AcquisitionException(MD_DEADLINE, "Collection deadline reached");
+    }
+  }
+
+  private void save() throws IOException {
+    checkpoints.save(
+        new Checkpoint(
+            plan.planId(),
+            plan.requestFingerprint(),
+            plan.actualCoverage(),
+            candidateIds,
+            ranges,
+            attempts,
+            deadline,
+            requery ? "REQUERY" : "NONE"));
+  }
+
+  private MinuteQuery query(Target target, String cursor) {
+    return new MinuteQuery(
+        plan.source(),
+        target.candidate().contractId(),
+        target.candidate().ticker(),
+        target.interval().startInclusive(),
+        target.interval().endExclusive(),
+        cursor,
+        deadline);
+  }
+
+  private static String pageId(Target target, int ordinal) {
+    return target.id() + "-" + ordinal;
+  }
+
+  static String key(MinuteBar bar) {
+    return bar.contractId() + "@" + bar.barStart();
+  }
+
+  private void merge(List<MinuteBar> rows) {
+    for (MinuteBar bar : rows) {
+      var previous = bars.putIfAbsent(key(bar), bar);
+      if (previous != null && !previous.equals(bar))
+        throw new M1Exception(M1Exception.Code.M1_KEY_CONFLICT, "Conflicting minute key");
+    }
+  }
+
+  private static AcquisitionException invalidContinuation() {
+    return new AcquisitionException(MD_RESPONSE_INVALID, "Invalid or repeated continuation");
+  }
+
+  private static AcquisitionException invalidCheckpoint() {
+    return new AcquisitionException(
+        MD_CHECKPOINT_INVALID, "Checkpoint page position does not match archive");
+  }
+}
