@@ -177,6 +177,8 @@ public final class CanonicalM1 {
     Objects.requireNonNull(metadata, "metadata");
     Path manifestPath = artifact.resolve(MANIFEST_NAME);
     try {
+      requireNoSymlinks(artifact, artifact);
+      requireNoSymlinks(artifact, manifestPath);
       if (!Files.isDirectory(artifact) || !Files.isRegularFile(manifestPath)) {
         throw new M1Exception(M1Exception.Code.M1_ARTIFACT_INVALID, "missing artifact or manifest");
       }
@@ -201,6 +203,7 @@ public final class CanonicalM1 {
           throw new M1Exception(
               M1Exception.Code.M1_ARTIFACT_INVALID, "missing partition " + relative);
         }
+        requireNoSymlinks(artifact, partition);
         byte[] bytes = Files.readAllBytes(partition);
         String expectedHash = (String) f.get("sha256");
         Object expectedBytes = f.get("bytes");
@@ -261,6 +264,24 @@ public final class CanonicalM1 {
   }
 
   /* ---------- internals ---------- */
+
+  static void requireNoSymlinks(Path root, Path target) {
+    Path absoluteRoot = root.toAbsolutePath().normalize();
+    Path absoluteTarget = target.toAbsolutePath().normalize();
+    if (!absoluteTarget.startsWith(absoluteRoot)) {
+      throw new M1Exception(M1Exception.Code.M1_ARTIFACT_INVALID, "path escapes artifact");
+    }
+    if (Files.isSymbolicLink(absoluteRoot)) {
+      throw new M1Exception(M1Exception.Code.M1_ARTIFACT_INVALID, "symbolic link in artifact");
+    }
+    Path cursor = absoluteRoot;
+    for (Path component : absoluteRoot.relativize(absoluteTarget)) {
+      cursor = cursor.resolve(component);
+      if (Files.isSymbolicLink(cursor)) {
+        throw new M1Exception(M1Exception.Code.M1_ARTIFACT_INVALID, "symbolic link in artifact");
+      }
+    }
+  }
 
   private static boolean verifiedSnapshot(Path artifact, MarketDataMetadata metadata) {
     try {

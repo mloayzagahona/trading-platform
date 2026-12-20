@@ -6,8 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.StandardEnvironment;
@@ -22,7 +25,7 @@ class MarketDataPropertiesTest {
           PREFIX + "instrument-metadata-path", "/data/instruments.yaml",
           PREFIX + "calendar-path", "/data/calendar.yaml",
           PREFIX + "contract-id", "MNQ-SYNTHETIC",
-          PREFIX + "timeframes", java.util.List.of("1m"),
+          PREFIX + "timeframes", List.of("1m"),
           PREFIX + "calendar-revision", "2026-01",
           PREFIX + "results-directory", "/data/results");
 
@@ -112,7 +115,7 @@ class MarketDataPropertiesTest {
   @Test
   void rejectsEmptyTimeframes() {
     Map<String, Object> properties = new HashMap<>(VALID);
-    properties.put(PREFIX + "timeframes", java.util.List.of());
+    properties.put(PREFIX + "timeframes", List.of());
 
     assertDiagnosticContains("at least one timeframe", properties);
   }
@@ -120,7 +123,16 @@ class MarketDataPropertiesTest {
   @Test
   void rejectsUnknownTimeframeLabel() {
     Map<String, Object> properties = new HashMap<>(VALID);
-    properties.put(PREFIX + "timeframes", java.util.List.of("7m"));
+    properties.put(PREFIX + "timeframes", List.of("7m"));
+
+    assertStructuredPropertyFailure("trading.market-data.timeframes", properties);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"30m", "1w"})
+  void rejectsTimeframesUnsupportedByP1(String timeframe) {
+    Map<String, Object> properties = new HashMap<>(VALID);
+    properties.put(PREFIX + "timeframes", List.of(timeframe));
 
     assertStructuredPropertyFailure("trading.market-data.timeframes", properties);
   }
