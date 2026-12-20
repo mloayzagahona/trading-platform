@@ -10,7 +10,7 @@
 
 **Tech Stack:** Java 25, PostgreSQL roles and sessions, Flyway, NIO, Testcontainers, local HTTP stub, monotonic time.
 
-**Spec:** [Design and use cases](../specs/2026-12-18-timescaledb-market-data-poc-design.md#uml-use-case-model), UC-08.2–08.4 and UC-09 (MD-002/003/006/022/023/026/032/033). **Baseline approval:** UC-08.2–08.4 and UC-09 were approved as D6's working spec baseline by the maintainer on 2026-12-20; the design document remains "Draft for approval" for the broader scope, which is out of scope here.
+**Spec:** [Design and use cases](../specs/2026-12-18-timescaledb-market-data-poc-design.md#uml-use-case-model), UC-08.2–08.4 and UC-09 (MD-002/003/006/022/023/026/032/033). **Baseline approval:** UC-08.2–08.4 and UC-09 were approved as D6's working spec baseline by the maintainer on 2026-12-20; the design document remains "Draft for approval" for the broader scope, which is out of scope here. **Specification:** [D6 UML + EARS specification](../specs/2026-12-20-timescaledb-market-data-d6-governance-acceptance-UML-EARS-Specification.md) (`SPEC-MDG-001`, `READY_FOR_REVIEW`).
 
 ## Global Constraints
 
