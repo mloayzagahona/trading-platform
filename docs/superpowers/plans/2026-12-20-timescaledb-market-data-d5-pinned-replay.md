@@ -240,3 +240,36 @@ Use one lossless `ResearchSnapshot` instead of pairing `MarketSnapshot` with a s
 - [x] **Run the final Java gate on the committed code.** Run `./mvnw -B verify` with Docker available. Require `BUILD SUCCESS`, no skipped D5 real-container cases, and the aggregate JaCoCo gate. Inspect the Surefire summaries to distinguish executed cases from skips.
 - [x] **Run the network-disabled acceptance check.** Run `unshare --user --map-current-user --net -- ./mvnw -B -o -pl trading-app -am '-Dtest=SyntheticReplayTest,DatabaseProfileStartupTest#offlineReplayDoesNotCreateOrConnectToDatabase' -Dsurefire.failIfNoSpecifiedTests=false test`. This extends the README smoke with the P0 and P1 probe test. Require both fresh-JVM completions, unchanged synthetic replay output, zero orders, and zero DB/provider probe activity.
 - [x] **Record acceptance.** Do not publish a red commit. If a final gate exposes a D5 defect, repair it, format, and amend the same unpublished commit via a fresh eval commit draft with `amend=True`. Rerun both final gates on the amended revision. Record commands and observed outcomes in the handoff, mark the task boxes, and update the milestone row only when it advances. If recording results changes only Markdown, include that evidence by amending the same local commit, not by adding a second commit. No merge or push is part of this plan.
+
+## Code Review
+
+### 2026-12-20
+
+Summary: 18 findings (13 medium, 5 low), 1 rejected, 0 high. Architecture conformance PASS on module placement/ADRs; findings dominated by evidence/traceability gaps and two edge defects.
+
+**Decision-needed:**
+
+- [ ] [Review][Decision] Failure taxonomy in ResearchReplayRunner — options: (a) new MD_RESEARCH_FAILED category + log suppressed cause; (b) rethrow finer D4 categories, map only environmental failures; (c) keep flattening but always log. Recommended: (a).
+- [ ] [Review][Decision] Competing Dec-19/Dec-20 D5 spec generations ship together — options: (a) mark Dec-19 superseded with banner; (b) delete drafts; (c) reconcile REQ-MDR-014. Recommended: (a).
+- [ ] [Review][Decision] D5 delivered as two commits vs single-commit gate — options: (a) squash into one commit if unpushed; (b) accept and correct plan/progress record. Recommended: (a).
+- [ ] [Review][Decision] Strict-input re-delivery repeats bars — options: (a) deliver only on change; (b) keep as contract and document. Recommended: (b).
+- [ ] [Review][Decision] CSV aggregates lack self-attestation — options: (a) add attestation digests to CSV manifest; (b) rely on parity tests. Recommended: (b).
+- [ ] [Review][Decision] materializeM1 all-or-fail on membership patterns — options: (a) enumerate allowed patterns; (b) keep and document. Recommended: (b) unless fixtures exercise other valid patterns.
+
+**Patch:**
+
+- [ ] [Review][Patch] Exclude raw evidence locators from parity comparison [trading-app/src/main/java/com/melg/trading/app/marketdata/ResearchReplayParity.java:94-100]
+- [ ] [Review][Patch] Extend DatabaseProfileStartupTest with provider call counter [trading-app/src/test/java/com/melg/trading/app/DatabaseProfileStartupTest.java]
+- [ ] [Review][Patch] Fail parity when no strict sample evaluated [trading-app/src/main/java/com/melg/trading/app/marketdata/ResearchReplayParity.java:25-28]
+- [ ] [Review][Patch] Validate replay grant against pinned metadata coverage [trading-backtesting/src/main/java/com/melg/trading/backtesting/PinnedReplayBars.java:45-51]
+- [ ] [Review][Patch] Make derivative pointer replacement durably atomic [trading-market-data/src/main/java/com/melg/trading/marketdata/dataset/DerivativeCsvPointer.java:75-86]
+- [ ] [Review][Patch] Add RunIdentity field mutations to mutationRejectsParity [trading-app/src/test/java/com/melg/trading/app/marketdata/ResearchReplayParityTest.java]
+- [ ] [Review][Patch] Add pointer-manifest digest mismatch test [trading-market-data/src/test/java/com/melg/trading/marketdata/dataset/CanonicalCsvSnapshotRepositoryTest.java]
+- [ ] [Review][Patch] Split >150-line classes [CanonicalCsvSnapshotRepository, CsvSnapshotMaterializer, ResearchReplayParity, CsvSnapshotManifest, ResearchReplayRunner, ReplayRollState, CsvPointerReconciler]
+- [ ] [Review][Patch] Drive traversalFaultClosesRun through real JDBC boundary [trading-app/src/test/java/com/melg/trading/app/marketdata/ResearchReplayRunnerTest.java:220-237]
+- [ ] [Review][Patch] Add expired-grant runner test [trading-app/src/test/java/com/melg/trading/app/marketdata/ResearchReplayRunnerTest.java]
+- [ ] [Review][Patch] Sanitize RuntimeException from authorization callbacks [trading-market-data/src/main/java/com/melg/trading/marketdata/dataset/CanonicalCsvSnapshotRepository.java:79-98]
+
+**Deferred:**
+
+- [x] [Review][Defer] Cross-adapter unknown contract/frame behavior [trading-market-data/src/main/java/com/melg/trading/marketdata/dataset/CsvSnapshotHandle.java] — deferred: maybe-false; settled by a cross-adapter test asserting both handles for an unknown contract/frame.
