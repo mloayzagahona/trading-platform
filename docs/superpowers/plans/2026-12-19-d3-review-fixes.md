@@ -2,7 +2,7 @@
 
 > **For agentic workers:** Use `superpowers:subagent-driven-development` or `superpowers:executing-plans` task-by-task after review. Steps use checkbox (`- [ ]`) syntax.
 
-**Status:** Draft for review. Derived from `prreview/active/d3-consolidated-comparative-review.md` and `prreview/active/d3-review-adjudication.md`.
+**Status:** Implemented and verified in `288b80e` (`fix: address D3 review findings`); accepted exceptions and closeout evidence are recorded below.
 
 **Baseline:** `main` (`3af5257`) → `feature/market` (`4e7514d`).
 
@@ -129,7 +129,7 @@
 **Files:** `RefreshCollection.java`, `RangeFetchLoop.java`, `MassiveHistoricalProvider.java`, `AcquisitionRunner.java`, `AcquisitionPlanner.java`, `ScheduleRules.java`, `HistoricalMarketDataProvider.java`.
 
 - [x] M15 first: replace status strings with enums (`RangeStatus`, `RetryState`, `ApprovalStatus`) and migrate the checkpoint JSON with schema version 2; enum names are wire-compatible.
-- [x] M14: recorded as explicit accepted exceptions with reason (planned alternative in T10): `RefreshCollection` (386), `RangeFetchLoop` (328), `MassiveHistoricalProvider` (312), `AcquisitionRunner` (270), `ScheduleRules` (223), `AcquisitionPlanner` (212). Each is a single cohesive state machine or adapter boundary; splitting them further would separate tightly coupled invariants that share the same transactional/checkpoint protocol, so the maintainability debt is tracked here rather than risking behavior drift in this review-fix change.
+- [x] M14: recorded as explicit accepted exceptions with reason (planned alternative in T10): `RefreshCollection` (386), `RangeFetchLoop` (328), `MassiveHistoricalProvider` (316), `AcquisitionRunner` (270), `ScheduleRules` (223), `AcquisitionPlanner` (212). Each is a single cohesive state machine or adapter boundary; splitting them further would separate tightly coupled invariants that share the same transactional/checkpoint protocol, so the maintainability debt is tracked here rather than risking behavior drift in this review-fix change.
 - [x] M16: split the provider port into `MarketDataMetadataProvider` (discovery/schedules) and `MarketDataPageProvider` (page fetch), consumed narrowly by `AcquisitionPlanner` and `RangeFetchLoop`/`RefreshCollection` while `MassiveHistoricalProvider` remains the single production adapter through the composite SPI.
 - [x] No behavior change: the full `verify` run is the gate, not new tests, unless a split exposes an untested branch.
 
@@ -152,11 +152,20 @@
 
 ## Verification gate
 
-- [ ] `./mvnw spotless:apply` and `./mvnw -B verify` green, working tree clean.
-- [ ] Regression per High: wall jump and booking delay (T1), denied refresh leaves no files (T2), refresh within planner budget (T3), mixed-session products freeze (T4).
-- [ ] D2 tests untouched and green after T8's binding change.
-- [ ] No test derives spacing or sleeps from the clock it measures.
-- [ ] Network-disabled smoke run only if CLI startup changes (it should not).
+- [x] `./mvnw spotless:apply` and `./mvnw -B verify` green; working tree clean at `288b80e`.
+- [x] Regression per High: wall jump and booking delay (T1), denied refresh leaves no files (T2), refresh within planner budget (T3), mixed-session products freeze (T4).
+- [x] D2 tests untouched and green after T8's binding change (`TimescaleM1StagerTest`, `DatabaseReadinessTest`, `TimescaleM1StagerIntegrationTest`).
+- [x] No test derives spacing or sleeps from the clock it measures (`PacedRequestsTest` uses independent wall and monotonic clocks).
+- [x] Network-disabled smoke run not required because CLI startup and replay paths were unchanged.
+
+## Closeout evidence
+
+- **Commit:** `288b80e` (`fix: address D3 review findings`) on `feature/market`, building on `4e7514d`.
+- **Gate:** `./mvnw spotless:apply` followed by `./mvnw -B verify` completed with `BUILD SUCCESS` across all modules; trading-app ran 163 tests with zero failures, including `DatabaseReadinessTest` (17), `TimescaleM1StagerTest` (10), and `TimescaleM1StagerIntegrationTest` (1).
+- **High fixes:** per-product schedule identity/coverage (H1/T4), clipped-range refresh budget (H2/T3), previous-scope authorization before intent (H3/T2), and monotonic pacing with reserve-margin and injected lock sleeper (H4/T1).
+- **Accepted low-item exceptions:** L1 keeps direct construction of package-private single-use state machines (`RefreshCollection`, `RangeFetchLoop`) rather than injecting factories; L4 keeps the conservative 60 s cooldown for missing/unreadable/corrupt pacing history because fresh and unclean starts cannot be distinguished without a dangerous marker bypass. L2, L3, L5, and L6 were fixed.
+- **M14 maintainability exceptions:** `RefreshCollection` (386), `RangeFetchLoop` (328), `MassiveHistoricalProvider` (316), `AcquisitionRunner` (270), `ScheduleRules` (223), and `AcquisitionPlanner` (212) remain above the ~150-line guideline as cohesive state machines/adapters whose invariants share one transactional or checkpoint protocol. M15 enums/checkpoint schema v2 and M16 split provider ports were implemented.
+- **Ownership note:** the D2-owned `MinuteCoverage` edit is annotated in `docs/superpowers/plans/2026-12-19-timescaledb-d3-resumable-collection.md`; refuted V5 and deferred B2 remain out of scope.
 
 ## PR slicing
 

@@ -1,6 +1,53 @@
 # MELG Trading Platform
 
-P0 is a Java 25, backtest-only foundation. To build the six Maven modules and run the verification suite:
+## Concise description
+
+MELG Trading Platform is a local, Java 25, `BACKTEST`-only trading platform for deterministic market-data validation, causal analysis, strategy evaluation, simulated execution, and reproducible reporting. It runs six Maven modules, uses synthetic fixtures for automated checks, and never connects to a broker or places live orders.
+
+## What it does and how
+
+The platform is built as a dependency-inverted pipeline. `trading-core` defines the immutable domain records, enums, and ports; the other modules implement those contracts and compose them in `trading-app`. There is no Spring or transport dependency in the core: `trading-core` stays JDK-only, `trading-market-data` owns market-data preparation and acquisition, `trading-analysis` and `trading-strategies` own the analytical and strategy layers, `trading-backtesting` owns simulated execution and reporting, and `trading-app` is the Spring Boot composition and CLI layer.
+
+A run starts from either committed synthetic CSV/YAML fixtures or an acquisition plan. The offline path reads strict CSV bars, instrument metadata, and dated exchange calendars; validates ticks, OHLC ordering, sessions, and timestamps; aggregates session-aware bars; and publishes snapshots in UTC order. The analysis layer resolves provider capabilities into a dependency plan, executes providers synchronously per snapshot, and validates watermark/availability causality. The strategy layer creates fresh profile instances per run, evaluates enabled TTFM and JadeCap profiles, and arbitrates intents with deterministic priorities. The backtesting layer advances execution, risk, ledger, and reporting phases per snapshot, producing canonical JSON/CSV artifacts and a provenance manifest. The TimescaleDB path adds readiness checks, D2/D3 staging artifacts, D4 dated-bucket mapping with independent Java/SQL parity, causal roll and strict-eligibility derivation, atomic evidence-backed publication with recovery, and published-only pinned snapshot reads. It remains local and explicit through the `timescaledb` profile, which composes D4 adapters by reader/writer role through a fail-closed `SnapshotComposition` boundary.
+
+Every input and output is deterministic: UTC instants drive event ordering, exact decimals replace floating point, file writes use temporary siblings plus atomic moves where durability matters, and configuration is validated before any source is opened. Full verification covers formatting, compilation with Error Prone, unit/integration tests, architecture rules, and aggregate JaCoCo coverage.
+
+## Module map
+
+| Module | Responsibility | README |
+| --- | --- | --- |
+| `trading-core` | JDK-only domain records, value objects, and SPIs | [trading-core/README.md](trading-core/README.md) |
+| `trading-market-data` | CSV/YAML loading, calendars, aggregation, provenance, D4 mapping/reduction/roll/lineage, canonical M1 datasets, and D3 acquisition | [trading-market-data/README.md](trading-market-data/README.md) |
+| `trading-analysis` | Capability registry and TTFM/JadeCap analysis providers | [trading-analysis/README.md](trading-analysis/README.md) |
+| `trading-strategies` | Strategy engine, TTFM/JadeCap profiles, and same-watermark arbitration | [trading-strategies/README.md](trading-strategies/README.md) |
+| `trading-backtesting` | Replay loop, risk, simulated execution, ledger, metrics, and reporting | [trading-backtesting/README.md](trading-backtesting/README.md) |
+| `trading-app` | Spring Boot CLI, configuration, role-scoped D4 composition, snapshot publication and published-only reads, TimescaleDB readiness, and market-data adapters | [trading-app/README.md](trading-app/README.md) |
+
+## Activities
+
+```mermaid
+flowchart TD
+    Input["Synthetic CSV/YAML fixtures<br/>or D3 acquisition artifact"] --> MD["trading-market-data<br/>parse, validate, aggregate, canonicalize"]
+    MD --> CORE["trading-core contracts<br/>immutable records and SPIs"]
+    CORE --> APP["trading-app<br/>composition and CLI"]
+    APP --> Replay["ReplayCoordinator<br/>UTC-ordered snapshots"]
+    Replay --> Analysis["trading-analysis<br/>provider registry + causal results"]
+    Analysis --> Strategies["trading-strategies<br/>TTFM/JadeCap + arbitration"]
+    Strategies --> Backtesting["trading-backtesting<br/>risk, simulated execution, ledger"]
+    Backtesting --> Reports["Reports and manifests<br/>JSON, CSV, SHA-256 provenance"]
+    APP --> DB{"profile=timescaledb"}
+    DB -- "yes" --> Ready["DatabaseReadiness<br/>V001–V006 + role grants"]
+    DB -- "no" --> Replay
+    MD --> Stager["DatasetStager<br/>TimescaleM1Stager"]
+    Stager --> Ready
+    Ready --> Role{"database.role?"}
+    Role -- "writer" --> Publish["D4 preparation + publication<br/>mapping, parity, roll, evidence, pointer"]
+    Role -- "reader" --> Read["D4 published-only reads<br/>pinned snapshot handles"]
+```
+
+## Build and verification
+
+To build the six Maven modules and run the verification suite:
 
 ```sh
 ./mvnw -B verify
@@ -44,7 +91,9 @@ The test starts the Spring Boot CLI twice in fresh JVMs, feeds it one closed `MN
 
 ## Local TimescaleDB readiness
 
-The `timescaledb` profile is a readiness command for the synthetic-only market-data POC. It verifies the local service, schema (migrations V001 and V002), and selected operational role before reporting `DatabaseReady profile=timescaledb`. It does not start replay or ingestion.
+The `timescaledb` profile is a readiness command for the synthetic-only market-data POC. It verifies the local service, schema (migrations V001 through V006), controlled-interface function security, and the selected operational role's narrowed grants before reporting `DatabaseReady profile=timescaledb`. It does not start replay or ingestion.
+
+Under the same profile, Spring exposes only the D4 services for the selected role: the reader composes `TimescaleSnapshotRepository`, while the writer composes aggregate preparation, roll preparation, and `TimescaleSnapshotPublisher`. Trusted dataset/profile scopes, acquisition plans, rights, lineage root, and clock enter through `SnapshotComposition`; absent host inputs fail closed. The readiness CLI output remains unchanged.
 
 Supply the four `MARKET_DATA_DB_{ADMIN,MIGRATOR,READER,WRITER}_PASSWORD` environment variables through your local secret mechanism. Keep them out of shell history and project configuration. Start the pinned service on loopback; the bootstrap SQL initializes roles on an empty local volume. Set `MARKET_DATA_DB_PORT` to override the host port.
 

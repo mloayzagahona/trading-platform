@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+**Status:** Implemented in `4e7514d` on `feature/market`; review fixes and closeout evidence are recorded in `288b80e` and [the D3 review-fix plan](2026-12-19-d3-review-fixes.md).
+
 **Goal:** Implement D3: freeze a deterministic historical acquisition window for NQ/ES/YM/GC M1, collect it from a Massive-compatible provider behind a local test stub, archive raw pages durably, checkpoint progress, resume after crashes, refresh with overlap review, and hand off to the existing D2 staging port — all in a BACKTEST-only POC.
 
 **Architecture:** Core contracts (plan, provider SPI, raw page, exception vocabulary) live JDK-only in `trading-core`; planning, archiving, checkpointing, and the runner live in `trading-market-data`; paced transport against a fixed provider origin lives in `trading-app` (Spring `RestClient` + JDK `com.sun.net.httpserver` stub for tests). Durability ordering is archive-then-checkpoint with atomic `.part` writes; resume replays from the last durably committed verified page and requeries expired cursors within the same pacing budget and deadline.
