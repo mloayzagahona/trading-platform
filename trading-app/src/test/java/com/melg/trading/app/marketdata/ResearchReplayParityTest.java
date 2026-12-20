@@ -11,7 +11,9 @@ import com.melg.trading.analysis.replay.ResearchAnalysis.Sample;
 import com.melg.trading.analysis.replay.ResearchAnalysis.Value;
 import com.melg.trading.app.marketdata.ResearchRunTrace.Event;
 import com.melg.trading.app.marketdata.ResearchRunTrace.Group;
+import com.melg.trading.app.marketdata.ResearchRunTrace.RightsScope;
 import com.melg.trading.app.marketdata.ResearchRunTrace.Roll;
+import com.melg.trading.app.marketdata.ResearchRunTrace.RunIdentity;
 import com.melg.trading.app.marketdata.ResearchRunTrace.Strict;
 import com.melg.trading.core.ReplayRange;
 import com.melg.trading.core.marketdata.BucketBar;
@@ -183,6 +185,110 @@ class ResearchReplayParityTest {
               SnapshotException.class,
               () -> ResearchReplayParity.requireMatch(csv, mutation),
               () -> "mutation index " + mutationIndex);
+      assertEquals("MD_PARITY_MISMATCH", failure.category());
+    }
+  }
+
+  @Test
+  void eachFrozenIdentitySettingRejectsParityIndependently() throws Exception {
+    Matched matched = matched(base);
+    ResearchReplayResult csv = matched.csv();
+    ResearchReplayResult db = matched.db();
+    RunIdentity original = db.trace().identity();
+    RightsScope rights = original.rights();
+    List<RunIdentity> identities =
+        List.of(
+            new RunIdentity(
+                new ReplayRange(original.range().start().plusSeconds(60), original.range().end()),
+                original.warmupFrom(),
+                original.rules(),
+                original.sourceIdentity(),
+                rights,
+                original.calendars(),
+                original.rollPolicyDigest(),
+                original.numericPolicy()),
+            new RunIdentity(
+                original.range(),
+                original.warmupFrom().plusSeconds(60),
+                original.rules(),
+                original.sourceIdentity(),
+                rights,
+                original.calendars(),
+                original.rollPolicyDigest(),
+                original.numericPolicy()),
+            new RunIdentity(
+                original.range(),
+                original.warmupFrom(),
+                Map.of(MarketFrame.M1, new Rule(0, 1)),
+                original.sourceIdentity(),
+                rights,
+                original.calendars(),
+                original.rollPolicyDigest(),
+                original.numericPolicy()),
+            new RunIdentity(
+                original.range(),
+                original.warmupFrom(),
+                original.rules(),
+                original.sourceIdentity() + "-changed",
+                rights,
+                original.calendars(),
+                original.rollPolicyDigest(),
+                original.numericPolicy()),
+            new RunIdentity(
+                original.range(),
+                original.warmupFrom(),
+                original.rules(),
+                original.sourceIdentity(),
+                new RightsScope(
+                    rights.reference(),
+                    rights.source(),
+                    rights.account() + "-changed",
+                    rights.validFrom(),
+                    rights.validUntil()),
+                original.calendars(),
+                original.rollPolicyDigest(),
+                original.numericPolicy()),
+            new RunIdentity(
+                original.range(),
+                original.warmupFrom(),
+                original.rules(),
+                original.sourceIdentity(),
+                rights,
+                List.of(),
+                original.rollPolicyDigest(),
+                original.numericPolicy()),
+            new RunIdentity(
+                original.range(),
+                original.warmupFrom(),
+                original.rules(),
+                original.sourceIdentity(),
+                rights,
+                original.calendars(),
+                original.rollPolicyDigest() + "-changed",
+                original.numericPolicy()),
+            new RunIdentity(
+                original.range(),
+                original.warmupFrom(),
+                original.rules(),
+                original.sourceIdentity(),
+                rights,
+                original.calendars(),
+                original.rollPolicyDigest(),
+                original.numericPolicy() + "-changed"));
+
+    for (int index = 0; index < identities.size(); index++) {
+      RunIdentity changed = identities.get(index);
+      ResearchReplayResult mutation =
+          withTrace(
+              db,
+              new ResearchRunTrace(
+                  changed, db.trace().events(), db.trace().finalizedEmptyBuckets()));
+      int setting = index;
+      SnapshotException failure =
+          assertThrows(
+              SnapshotException.class,
+              () -> ResearchReplayParity.requireMatch(csv, mutation),
+              () -> "identity setting " + setting);
       assertEquals("MD_PARITY_MISMATCH", failure.category());
     }
   }

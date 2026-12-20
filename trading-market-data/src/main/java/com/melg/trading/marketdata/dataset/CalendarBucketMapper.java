@@ -3,6 +3,7 @@ package com.melg.trading.marketdata.dataset;
 import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
 import com.melg.trading.core.marketdata.BucketMapping;
 import com.melg.trading.core.marketdata.BucketMapping.Definition;
+import com.melg.trading.core.marketdata.BucketMapping.Key;
 import com.melg.trading.core.marketdata.BucketMapping.Membership;
 import com.melg.trading.core.marketdata.CalendarDefinition;
 import com.melg.trading.core.marketdata.MarketDataMetadata;
@@ -82,9 +83,13 @@ public final class CalendarBucketMapper {
   }
 
   private static Comparator<Definition> definitionOrder() {
-    return Comparator.comparing((Definition definition) -> definition.key().contractId())
-        .thenComparing(definition -> definition.key().frame().ordinal())
-        .thenComparing(definition -> definition.key().start());
+    return Comparator.comparing(Definition::key, keyOrder());
+  }
+
+  static Comparator<Key> keyOrder() {
+    return Comparator.comparing(Key::contractId)
+        .thenComparing(key -> key.frame().ordinal())
+        .thenComparing(Key::start);
   }
 
   private static Comparator<Membership> membershipOrder() {

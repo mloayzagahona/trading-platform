@@ -31,6 +31,7 @@ import com.melg.trading.marketdata.acquisition.D4LineageVerifier;
 import com.melg.trading.marketdata.acquisition.RawPageArchive;
 import com.melg.trading.marketdata.dataset.CanonicalCsvSnapshotRepository;
 import com.melg.trading.marketdata.dataset.CanonicalM1;
+import com.melg.trading.marketdata.dataset.DerivativeCsvPointer;
 import com.melg.trading.marketdata.governance.EntitlementGate;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
 import java.math.BigDecimal;
@@ -584,13 +585,7 @@ final class D5SyntheticSnapshots {
     Files.write(generation.resolve("snapshot.json"), manifestBytes);
     String manifestDigest = sha256Hex(manifestBytes);
     if (writePointer) {
-      Map<String, Object> pointer = new LinkedHashMap<>();
-      pointer.put("schemaVersion", 1);
-      pointer.put("datasetId", csvId.value());
-      pointer.put("manifestDigest", manifestDigest);
-      Path pointerPath = root.resolve("profiles").resolve(profile).resolve("current.json");
-      Files.createDirectories(pointerPath.getParent());
-      Files.write(pointerPath, JSON.writeValueAsBytes(pointer));
+      new DerivativeCsvPointer(root).replace(profile, csvId, manifestDigest);
     }
     return manifestDigest;
   }

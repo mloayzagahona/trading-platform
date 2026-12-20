@@ -36,13 +36,13 @@ class DerivativeCsvPointerTest {
     DerivativeCsvPointer pointer = new DerivativeCsvPointer(root);
 
     assertTrue(pointer.replace(PROFILE, TARGET_A, DIGEST_A));
-    CsvSnapshotManifest.Pointer first = readPointer();
+    CsvSnapshotPointerCodec.Pointer first = readPointer();
     assertEquals(TARGET_A, first.datasetId());
     assertEquals(DIGEST_A, first.manifestDigest());
 
     assertFalse(pointer.replace(PROFILE, TARGET_A, DIGEST_A));
     assertTrue(pointer.replace(PROFILE, TARGET_B, DIGEST_B));
-    CsvSnapshotManifest.Pointer second = readPointer();
+    CsvSnapshotPointerCodec.Pointer second = readPointer();
     assertEquals(TARGET_B, second.datasetId());
     assertEquals(DIGEST_B, second.manifestDigest());
     try (Stream<Path> files = Files.list(pointerPath().getParent())) {
@@ -157,14 +157,14 @@ class DerivativeCsvPointerTest {
               }
             });
     assertTrue(staged.await(5, TimeUnit.SECONDS));
-    CsvSnapshotManifest.Pointer before = readPointer();
+    CsvSnapshotPointerCodec.Pointer before = readPointer();
     assertEquals(TARGET_A, before.datasetId());
     assertEquals(DIGEST_A, before.manifestDigest());
     release.countDown();
     thread.join(Duration.ofSeconds(5));
     assertFalse(thread.isAlive());
     assertNull(failure.get());
-    CsvSnapshotManifest.Pointer after = readPointer();
+    CsvSnapshotPointerCodec.Pointer after = readPointer();
     assertEquals(TARGET_B, after.datasetId());
     assertEquals(DIGEST_B, after.manifestDigest());
   }
@@ -184,8 +184,8 @@ class DerivativeCsvPointerTest {
             .category());
   }
 
-  private CsvSnapshotManifest.Pointer readPointer() throws Exception {
-    return CsvSnapshotManifest.parsePointer(Files.readAllBytes(pointerPath()));
+  private CsvSnapshotPointerCodec.Pointer readPointer() throws Exception {
+    return CsvSnapshotPointerCodec.parse(Files.readAllBytes(pointerPath()));
   }
 
   private Path pointerPath() {

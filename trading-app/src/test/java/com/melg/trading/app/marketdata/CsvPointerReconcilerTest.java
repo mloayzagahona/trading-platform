@@ -34,6 +34,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterAll;
@@ -135,6 +138,71 @@ class CsvPointerReconcilerTest {
     assertEquals("MD_PUBLICATION_CONFLICT", conflict.category());
     assertEquals(fixtureB.csvId(), currentCsvId(fixtureB));
     assertEquals(fixtureB.dbId(), currentDbId(dbBoth, profile));
+  }
+
+  @Test
+  void overlappingReconcilersDoNotPublishOlderBinding() throws Exception {
+    String profile = profile();
+    Path root = base.resolve("csv");
+    D5SyntheticSnapshots fixtureA = D5SyntheticSnapshots.create(DATABASE, root, profile);
+    Files.deleteIfExists(pointerPath(fixtureA));
+    CountDownLatch aAtStore = new CountDownLatch(1);
+    CountDownLatch releaseA = new CountDownLatch(1);
+    CsvPointerReconciler reconcilerA =
+        reconciler(
+            dbRepository(fixtureA, Set.of(fixtureA.dbId())),
+            fixtureA.csvAdapter(),
+            root,
+            (profileId, target) -> {
+              aAtStore.countDown();
+              try {
+                if (!releaseA.await(20, TimeUnit.SECONDS)) {
+                  throw new AssertionError("writer A was not released");
+                }
+              } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError(exception);
+              }
+            });
+    try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+      var writeA =
+          workers.submit(() ->
+              reconcilerA.reconcile(
+                  profile, fixtureA.dbId(), fixtureA.dbContentDigest(), fixtureA.csvId()));
+      assertTrue(aAtStore.await(20, TimeUnit.SECONDS));
+
+      D5SyntheticSnapshots fixtureB = D5SyntheticSnapshots.create(DATABASE, root, profile);
+      Files.deleteIfExists(pointerPath(fixtureB));
+      CountDownLatch bStarted = new CountDownLatch(1);
+      CountDownLatch bFinished = new CountDownLatch(1);
+      CsvPointerReconciler reconcilerB =
+          reconciler(
+              dbRepository(fixtureA, Set.of(fixtureA.dbId(), fixtureB.dbId())),
+              fixtureB.csvAdapter(),
+              root,
+              (profileId, target) -> {});
+      var writeB =
+          workers.submit(() -> {
+            bStarted.countDown();
+            try {
+              return reconcilerB.reconcile(
+                  profile, fixtureB.dbId(), fixtureB.dbContentDigest(), fixtureB.csvId());
+            } finally {
+              bFinished.countDown();
+            }
+          });
+      boolean bCompletedBeforeA;
+      try {
+        assertTrue(bStarted.await(20, TimeUnit.SECONDS));
+        bCompletedBeforeA = bFinished.await(2, TimeUnit.SECONDS);
+      } finally {
+        releaseA.countDown();
+      }
+      assertEquals(CsvPointerReconciler.Outcome.UPDATED, writeA.get(20, TimeUnit.SECONDS));
+      assertEquals(CsvPointerReconciler.Outcome.UPDATED, writeB.get(20, TimeUnit.SECONDS));
+      assertFalse(bCompletedBeforeA);
+      assertEquals(fixtureB.csvId(), currentCsvId(fixtureB));
+    }
   }
 
   @Test

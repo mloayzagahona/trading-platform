@@ -10,7 +10,6 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Objects;
-import java.util.TreeMap;
 import java.util.stream.Stream;
 
 /** Immutable in-memory snapshot handle produced from a verified CSV generation. */
@@ -71,9 +70,5 @@ final class CsvSnapshotHandle implements SnapshotHandle {
   @Override
   public void close() {
     closed = true;
-  }
-
-  static NavigableMap<Instant, SnapshotBar> orderedBars() {
-    return new TreeMap<>();
   }
 }

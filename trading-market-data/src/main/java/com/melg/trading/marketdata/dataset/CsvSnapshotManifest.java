@@ -103,20 +103,6 @@ record CsvSnapshotManifest(
     }
   }
 
-  static Pointer parsePointer(byte[] bytes) {
-    try {
-      JsonNode root = CanonicalM1.JSON.readTree(bytes);
-      if (root == null || !root.isObject() || integer(root, "schemaVersion") != SCHEMA_VERSION) {
-        throw corrupt("pointer schema is invalid");
-      }
-      return new Pointer(new DatasetId(text(root, "datasetId")), text(root, "manifestDigest"));
-    } catch (SnapshotException exception) {
-      throw exception;
-    } catch (RuntimeException exception) {
-      throw corrupt("pointer is invalid");
-    }
-  }
-
   static byte[] manifestBytes(CsvSnapshotManifest manifest) {
     Map<String, Object> payload = new LinkedHashMap<>();
     payload.put("schemaVersion", SCHEMA_VERSION);
@@ -142,25 +128,8 @@ record CsvSnapshotManifest(
     return CanonicalM1.JSON.writeValueAsBytes(payload);
   }
 
-  static byte[] pointerBytes(DatasetId datasetId, String manifestDigest) {
-    Map<String, Object> payload = new LinkedHashMap<>();
-    payload.put("schemaVersion", SCHEMA_VERSION);
-    payload.put("datasetId", datasetId.value());
-    payload.put("manifestDigest", manifestDigest);
-    return CanonicalM1.JSON.writeValueAsBytes(payload);
-  }
-
   static String digest(byte[] bytes) {
     return CanonicalM1.hex(CanonicalM1.sha256(bytes));
-  }
-
-  record Pointer(DatasetId datasetId, String manifestDigest) {
-    Pointer {
-      if (datasetId == null || datasetId.value() == null || datasetId.value().isBlank()) {
-        throw corrupt("pointer dataset is missing");
-      }
-      characters("manifestDigest", manifestDigest);
-    }
   }
 
   record DatabaseBinding(DatasetId datasetId, String contentDigest) {

@@ -1,5 +1,7 @@
 # D5 — Pinned CSV and TimescaleDB replay: UML + EARS specification
 
+> **Superseded.** Use the [December 20 D5 specification](2026-12-20-timescaledb-market-data-d5-pinned-replay-UML-EARS-Specification.md) for current requirements. The status and decisions below record the December 19 review draft.
+
 ## 0. Document metadata
 
 | Field | Value |

@@ -51,9 +51,9 @@ public final class ReferenceCandleReducer {
       results.add(new Result(reduceBucket(definition, memberships, observedByBucket)));
     }
     results.sort(
-        Comparator.comparing((Result result) -> result.bucket().definition().key().contractId())
-            .thenComparing(result -> result.bucket().definition().key().frame().ordinal())
-            .thenComparing(result -> result.bucket().definition().key().start()));
+        Comparator.comparing(
+            (Result result) -> result.bucket().definition().key(),
+            CalendarBucketMapper.keyOrder()));
     return results.stream().map(Result::bucket).toList();
   }
 

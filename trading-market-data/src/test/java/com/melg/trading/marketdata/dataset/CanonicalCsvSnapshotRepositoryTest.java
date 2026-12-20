@@ -199,7 +199,7 @@ class CanonicalCsvSnapshotRepositoryTest {
   private static void writePointer(Path root, String profile, DatasetId id) throws Exception {
     Path pointer = root.resolve("profiles").resolve(profile).resolve("current.json");
     Files.createDirectories(pointer.getParent());
-    Files.write(pointer, CsvSnapshotManifest.pointerBytes(id, manifestDigest(root, id)));
+    Files.write(pointer, CsvSnapshotPointerCodec.bytes(id, manifestDigest(root, id)));
   }
 
   private static Inputs inputs(
@@ -293,6 +293,63 @@ class CanonicalCsvSnapshotRepositoryTest {
   }
 
   @Test
+  void forgedPointerDigestRejectsCurrentButNotExplicitGeneration() throws Exception {
+    DatasetId id = new DatasetId("valid-generation");
+    CalendarDefinition calendar = calendar(START, END);
+    writeGeneration(
+        base,
+        id,
+        PROFILE,
+        List.of(minute(T1430, "20000.25"), minute(T1431, "20000.50"), minute(T1432, "20000.75")),
+        calendar,
+        START,
+        END,
+        Optional.empty());
+    writePointer(base, PROFILE, id);
+    Path pointer = base.resolve("profiles").resolve(PROFILE).resolve("current.json");
+    Files.write(pointer, CsvSnapshotPointerCodec.bytes(id, "f".repeat(64)));
+    CanonicalCsvSnapshotRepository repository =
+        new CanonicalCsvSnapshotRepository(
+            base, profile -> {}, ignored -> inputs(PROFILE, START, END, List.of(calendar)));
+
+    SnapshotException failure =
+        assertThrows(SnapshotException.class, () -> repository.openCurrent(PROFILE));
+    assertEquals("MD_SNAPSHOT_CORRUPT", failure.category());
+    try (SnapshotHandle pin = repository.open(id)) {
+      assertEquals(id, pin.id());
+      assertEquals(3, starts(pin.find(CONTRACT, MarketFrame.M1, START, END)).size());
+    }
+  }
+
+  @Test
+  void crossProfilePointerRejectsEvenWithBothGrants() throws Exception {
+    String otherProfile = "other-profile";
+    DatasetId id = new DatasetId("other-generation");
+    CalendarDefinition calendar = calendar(START, END);
+    writeGeneration(
+        base,
+        id,
+        otherProfile,
+        List.of(minute(T1430, "20000.25"), minute(T1431, "20000.50"), minute(T1432, "20000.75")),
+        calendar,
+        START,
+        END,
+        Optional.empty());
+    writePointer(base, PROFILE, id);
+    Map<DatasetId, Inputs> grants = Map.of(id, inputs(otherProfile, START, END, List.of(calendar)));
+    CanonicalCsvSnapshotRepository repository =
+        new CanonicalCsvSnapshotRepository(base, profile -> {}, grants::get);
+
+    SnapshotException mismatch =
+        assertThrows(SnapshotException.class, () -> repository.openCurrent(PROFILE));
+    assertEquals("MD_SNAPSHOT_CORRUPT", mismatch.category());
+    try (SnapshotHandle explicit = repository.open(id)) {
+      assertEquals(id, explicit.id());
+      assertEquals(otherProfile, explicit.metadata().profileId());
+    }
+  }
+
+  @Test
   void readsStartInclusiveEndExclusive() throws Exception {
     CalendarDefinition calendar = calendar(START, END);
     DatasetId id = new DatasetId("first-generation");
@@ -338,6 +395,11 @@ class CanonicalCsvSnapshotRepositoryTest {
       pin.metadata().definitions().forEach(item -> frames.add(item.key().frame()));
       pin.metadata().m1Definitions().forEach(item -> frames.add(item.key().frame()));
       assertEquals(EnumSet.allOf(MarketFrame.class), frames);
+      assertEquals(POLICY_DIGEST, pin.metadata().policyDigest());
+      assertEquals(RIGHTS_REFERENCE, pin.metadata().rightsReference());
+      assertEquals(SOURCE, pin.metadata().sourceIdentity());
+      assertNull(pin.metadata().contentDigest());
+      assertNull(pin.metadata().lineageKind());
       SnapshotMetadata.BucketSummary empty =
           pin.metadata().m1Definitions().stream()
               .filter(item -> item.key().start().equals(T1431))
@@ -348,6 +410,13 @@ class CanonicalCsvSnapshotRepositoryTest {
       assertEquals(1, empty.coverage().verifiedNoTradeMinutes());
       assertEquals(2, starts(pin.find(CONTRACT, MarketFrame.M1, START, END)).size());
       assertTrue(starts(pin.find(CONTRACT, MarketFrame.M1, T1431, T1432)).isEmpty());
+      SnapshotBar aggregate =
+          pin.find(CONTRACT, MarketFrame.M5, START, END).findFirst().orElseThrow();
+      assertEquals(0, new BigDecimal("20000.00").compareTo(aggregate.open()));
+      assertEquals(0, new BigDecimal("20001.00").compareTo(aggregate.high()));
+      assertEquals(0, new BigDecimal("19999.75").compareTo(aggregate.low()));
+      assertEquals(0, new BigDecimal("20000.75").compareTo(aggregate.close()));
+      assertEquals(200L, aggregate.volume());
       SnapshotBar first =
           pin.find(CONTRACT, MarketFrame.M1, T1430, T1431).findFirst().orElseThrow();
       assertNull(first.dollarVolume());
@@ -408,8 +477,7 @@ class CanonicalCsvSnapshotRepositoryTest {
     Path pointer = base.resolve("profiles").resolve(PROFILE).resolve("current.json");
     Files.createDirectories(pointer.getParent());
     Files.write(
-        pointer,
-        CsvSnapshotManifest.pointerBytes(new DatasetId("nested/generation"), "a".repeat(64)));
+        pointer, CsvSnapshotPointerCodec.bytes(new DatasetId("nested/generation"), "a".repeat(64)));
     AtomicBoolean datasetAsked = new AtomicBoolean();
     CanonicalCsvSnapshotRepository repository =
         new CanonicalCsvSnapshotRepository(
@@ -451,6 +519,44 @@ class CanonicalCsvSnapshotRepositoryTest {
     SnapshotException datasetException =
         assertThrows(SnapshotException.class, () -> datasetDenied.open(new DatasetId("missing")));
     assertEquals("DATA_ACCESS_DENIED", datasetException.category());
+  }
+
+  @Test
+  void unexpectedProfileCallbackFailureIsSanitizedBeforePointerRead() {
+    CanonicalCsvSnapshotRepository repository =
+        new CanonicalCsvSnapshotRepository(
+            base,
+            profile -> {
+              throw new IllegalStateException("protected-profile-sentinel");
+            },
+            ignored -> {
+              throw new AssertionError("dataset grant must follow the profile grant");
+            });
+
+    SnapshotException failure =
+        assertThrows(SnapshotException.class, () -> repository.openCurrent(PROFILE));
+
+    assertEquals("DATA_ACCESS_DENIED", failure.category());
+    assertFalse(failure.getMessage().contains("protected-profile-sentinel"));
+    assertNull(failure.getCause());
+  }
+
+  @Test
+  void unexpectedDatasetCallbackFailureIsSanitizedBeforeGenerationRead() {
+    CanonicalCsvSnapshotRepository repository =
+        new CanonicalCsvSnapshotRepository(
+            base,
+            profile -> {},
+            ignored -> {
+              throw new IllegalStateException("protected-dataset-sentinel");
+            });
+
+    SnapshotException failure =
+        assertThrows(SnapshotException.class, () -> repository.open(new DatasetId("missing")));
+
+    assertEquals("DATA_ACCESS_DENIED", failure.category());
+    assertFalse(failure.getMessage().contains("protected-dataset-sentinel"));
+    assertNull(failure.getCause());
   }
 
   @Test

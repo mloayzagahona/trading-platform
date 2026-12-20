@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.melg.trading.analysis.replay.ResearchAnalysis.Rule;
 import com.melg.trading.backtesting.PinnedSnapshotReplay;
 import com.melg.trading.core.ReplayRange;
+import com.melg.trading.core.marketdata.AccessScope;
 import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
 import com.melg.trading.core.marketdata.BucketBar;
 import com.melg.trading.core.marketdata.BucketMapping.Key;
@@ -24,15 +25,25 @@ import com.melg.trading.core.marketdata.SnapshotMetadata;
 import com.melg.trading.core.marketdata.SnapshotMetadata.BucketSummary;
 import com.melg.trading.core.marketdata.SnapshotRepository;
 import com.melg.trading.core.marketdata.StrictEligibility;
+import com.melg.trading.marketdata.governance.EntitlementEvidence;
+import com.melg.trading.marketdata.governance.EntitlementGate;
+import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
 import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.postgresql.ds.PGSimpleDataSource;
 
 class ResearchReplayRunnerTest {
   private static final String PROFILE = "profile";
@@ -214,6 +225,60 @@ class ResearchReplayRunnerTest {
     assertEquals("DATA_ACCESS_DENIED", failure.category());
     assertEquals(0, handle.finds.get());
     assertTrue(handle.closed);
+  }
+
+  @Test
+  void expiredGrantAtExclusiveBoundaryDeniesBeforeDatabaseRead() {
+    Instant expiresAt = T1436.plusSeconds(1);
+    AtomicInteger connections = new AtomicInteger();
+    PGSimpleDataSource source =
+        new PGSimpleDataSource() {
+          @Override
+          public Connection getConnection() throws SQLException {
+            connections.incrementAndGet();
+            throw new SQLException("protected connection must not be opened");
+          }
+        };
+    EntitlementEvidence evidence =
+        new EntitlementEvidence(
+            "approval",
+            "synthetic-account",
+            "synthetic-source",
+            Set.of(AccessScope.Operation.REPLAY),
+            Set.of(DB_ID.value()),
+            null,
+            T1430.minusSeconds(60),
+            expiresAt,
+            true);
+    SnapshotAccess access =
+        new SnapshotAccess(
+            id ->
+                new AccessScope(
+                    AccessScope.Operation.REPLAY,
+                    id.value(),
+                    "synthetic-source",
+                    "synthetic-account",
+                    id.value(),
+                    null),
+            new EntitlementGate(ignored -> Origin.LICENSED, (scope, now) -> Optional.of(evidence)),
+            Clock.fixed(expiresAt, ZoneOffset.UTC));
+    ResearchReplayRunner runner =
+        new ResearchReplayRunner(
+            Map.of(
+                ResearchReplayRunner.Store.TIMESCALEDB,
+                () -> new TimescaleSnapshotRepository(source, access)),
+            (store, id) -> new PlannedRange(T1430, T1436),
+            new PinnedSnapshotReplay());
+
+    SnapshotException failure =
+        assertThrows(
+            SnapshotException.class,
+            () ->
+                runner.run(
+                    request(ResearchReplayRunner.Store.TIMESCALEDB), new RecordingInspector()));
+
+    assertEquals("DATA_ACCESS_DENIED", failure.category());
+    assertEquals(0, connections.get());
   }
 
   @Test

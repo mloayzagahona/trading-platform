@@ -7,7 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.melg.trading.analysis.replay.ResearchAnalysis.Rule;
 import com.melg.trading.app.DatabaseReadiness;
+import com.melg.trading.backtesting.PinnedSnapshotReplay;
+import com.melg.trading.core.ReplayRange;
 import com.melg.trading.core.marketdata.AccessScope;
 import com.melg.trading.core.marketdata.AccessScope.Operation;
 import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
@@ -22,6 +25,7 @@ import com.melg.trading.core.marketdata.MarketFrame;
 import com.melg.trading.core.marketdata.PublicationEvidence;
 import com.melg.trading.core.marketdata.Quality;
 import com.melg.trading.core.marketdata.RawPage;
+import com.melg.trading.core.marketdata.ResearchSnapshot;
 import com.melg.trading.core.marketdata.RollDecision;
 import com.melg.trading.core.marketdata.RollPolicy;
 import com.melg.trading.core.marketdata.RollPolicy.Candidate;
@@ -31,6 +35,7 @@ import com.melg.trading.core.marketdata.SnapshotException;
 import com.melg.trading.core.marketdata.SnapshotHandle;
 import com.melg.trading.core.marketdata.SnapshotMetadata;
 import com.melg.trading.core.marketdata.SnapshotMetadata.BucketSummary;
+import com.melg.trading.core.marketdata.SnapshotRepository;
 import com.melg.trading.core.marketdata.StagedDataset;
 import com.melg.trading.marketdata.acquisition.AcquisitionCheckpoint;
 import com.melg.trading.marketdata.acquisition.AcquisitionLifecycle;
@@ -1285,6 +1290,76 @@ class TimescaleSnapshotRepositoryTest {
       assertTrue(faulty.barsStatementClosed, "statement must close on cursor failure");
       assertTrue(faulty.barsResultSetClosed, "result set must close on cursor failure");
     }
+  }
+
+  @Test
+  void jdbcTraversalFaultFailsResearchRunAndClosesPin() throws Exception {
+    D5SyntheticSnapshots fixture =
+        D5SyntheticSnapshots.create(DATABASE, base.resolve("csv"), "profile-" + UUID.randomUUID());
+    SnapshotMetadata metadata;
+    try (SnapshotHandle original = fixture.dbRepository().open(fixture.dbId())) {
+      metadata = original.metadata();
+    }
+    FaultyDataSource faulty = new FaultyDataSource(DATABASE.readerSource());
+    faulty.injectFailure();
+    TimescaleSnapshotHandle pin = new TimescaleSnapshotHandle(faulty, fixture.dbId(), metadata);
+    SnapshotRepository selected =
+        new SnapshotRepository() {
+          @Override
+          public SnapshotHandle openCurrent(String profileId) {
+            throw new AssertionError("explicit run must not resolve current");
+          }
+
+          @Override
+          public SnapshotHandle open(DatasetId id) {
+            assertEquals(fixture.dbId(), id);
+            return pin;
+          }
+        };
+    ResearchReplayRunner runner =
+        new ResearchReplayRunner(
+            Map.of(ResearchReplayRunner.Store.TIMESCALEDB, () -> selected),
+            (store, id) -> fixture.coverage(),
+            new PinnedSnapshotReplay());
+    var request =
+        new ResearchReplayRunner.Request(
+            ResearchReplayRunner.Store.TIMESCALEDB,
+            new ResearchReplayRunner.Explicit(fixture.dbId()),
+            new ReplayRange(D5SyntheticSnapshots.START, D5SyntheticSnapshots.END),
+            D5SyntheticSnapshots.SESSION_START,
+            Map.of(MarketFrame.M1, new Rule(0, 1)));
+    AtomicInteger delivered = new AtomicInteger();
+    ResearchReplayRunner.Inspector inspector =
+        new ResearchReplayRunner.Inspector() {
+          @Override
+          public void onRoll(RollDecision roll) {}
+
+          @Override
+          public void onSnapshot(ResearchSnapshot group) {
+            delivered.incrementAndGet();
+          }
+        };
+
+    SnapshotException failure =
+        assertThrows(SnapshotException.class, () -> runner.run(request, inspector));
+
+    assertEquals("MD_SNAPSHOT_UNAVAILABLE", failure.category());
+    assertEquals(0, delivered.get());
+    assertTrue(faulty.barsConnectionClosed);
+    assertTrue(faulty.barsStatementClosed);
+    assertTrue(faulty.barsResultSetClosed);
+    assertEquals(0, faulty.openConnections.get());
+    assertEquals(
+        "MD_RANGE_INVALID",
+        assertThrows(
+                SnapshotException.class,
+                () ->
+                    pin.find(
+                        D5SyntheticSnapshots.ES_U,
+                        MarketFrame.M1,
+                        D5SyntheticSnapshots.SESSION_START,
+                        D5SyntheticSnapshots.END))
+            .category());
   }
 
   @Test

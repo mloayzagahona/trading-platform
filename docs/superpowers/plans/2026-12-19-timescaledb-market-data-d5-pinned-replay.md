@@ -1,5 +1,7 @@
 # D5 — Pinned CSV and TimescaleDB Replay Implementation Plan
 
+> **Superseded.** Use the [December 20 D5 implementation plan](2026-12-20-timescaledb-market-data-d5-pinned-replay.md) for current tasks. The status and tasks below record the December 19 plan.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans task-by-task after review. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Status:** Reconciled with [SPEC-MDR-001](../specs/2026-12-19-timescaledb-market-data-d5-pinned-replay-UML-EARS-Specification.md) for review. Implementation has not started. This plan supersedes the [December 18 draft](2026-12-18-timescaledb-d5-pinned-replay.md).

@@ -524,7 +524,10 @@ class PinnedSnapshotReplayTest {
         metadata(
             List.of(summary(futureM5)),
             List.of(summary(before), summary(afterRoll), summary(afterEnd)),
-            List.of(roll("ES", null, "ESZ6", T1430), roll("ES", "ESZ6", null, T1433)),
+            List.of(
+                roll("ES", null, "ESZ6", T1430),
+                roll("ES", "ESZ6", null, T1433),
+                roll("ES", null, "ESZ6", T1436)),
             List.of(tick("ES", "ESZ6")));
     FakeHandle handle = new FakeHandle(metadata, List.of(before, afterRoll, afterEnd, futureM5));
     RecordingSink sink = new RecordingSink();
@@ -537,6 +540,7 @@ class PinnedSnapshotReplayTest {
         sink);
 
     assertFalse(sink.closeTimes.contains(T1436));
+    assertEquals(List.of(T1433), sink.rollTimes);
     assertTrue(strictInput(sink, T1431, "ES", MarketFrame.M1).isPresent());
     assertTrue(strictInput(sink, T1431, "ES", MarketFrame.M5).isEmpty());
     assertTrue(strictInput(sink, T1435, "ES", MarketFrame.M1).isEmpty());

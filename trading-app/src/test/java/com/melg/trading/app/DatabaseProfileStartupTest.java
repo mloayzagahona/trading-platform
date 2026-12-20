@@ -6,6 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.melg.trading.core.marketdata.HistoricalMarketDataProvider;
+import com.melg.trading.core.marketdata.HistoricalMarketDataProvider.DiscoveryQuery;
+import com.melg.trading.core.marketdata.HistoricalMarketDataProvider.MinuteQuery;
+import com.melg.trading.core.marketdata.HistoricalMarketDataProvider.ScheduleQuery;
+import com.melg.trading.core.marketdata.RawPage;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.net.InetAddress;
@@ -81,11 +86,12 @@ class DatabaseProfileStartupTest {
             }
             : new String[] {FIXTURE};
     var probe = new DatabaseProbe();
+    var provider = new ProviderProbe();
     var output = new ByteArrayOutputStream();
     PrintStream original = System.out;
     try (var captured = new PrintStream(output, true, StandardCharsets.UTF_8)) {
       System.setOut(captured);
-      try (var ignored = applicationWith(probe).run(arguments)) {
+      try (var ignored = applicationWith(probe, provider).run(arguments)) {
         // Spring Boot runs the fixture before returning the context.
       } finally {
         System.setOut(original);
@@ -97,6 +103,7 @@ class DatabaseProfileStartupTest {
     assertEquals(csv, Files.isRegularFile(logs.resolve("manifest.json")));
     assertEquals(0, probe.creations);
     assertEquals(0, probe.connections);
+    assertEquals(0, provider.calls);
   }
 
   @Test
@@ -119,14 +126,48 @@ class DatabaseProfileStartupTest {
   }
 
   private static SpringApplication applicationWith(DatabaseProbe probe) {
+    return applicationWith(probe, null);
+  }
+
+  private static SpringApplication applicationWith(DatabaseProbe probe, ProviderProbe provider) {
     var application = TradingApplication.application();
-    application.addInitializers((GenericApplicationContext context) ->
+    application.addInitializers((GenericApplicationContext context) -> {
+      context.registerBean(
+          "databaseProbe",
+          DatabaseDataSourceFactory.class,
+          () -> probe,
+          definition -> definition.setPrimary(true));
+      if (provider != null) {
         context.registerBean(
-            "databaseProbe",
-            DatabaseDataSourceFactory.class,
-            () -> probe,
-            definition -> definition.setPrimary(true)));
+            "providerProbe",
+            HistoricalMarketDataProvider.class,
+            () -> provider,
+            definition -> definition.setPrimary(true));
+      }
+    });
     return application;
+  }
+
+  private static final class ProviderProbe implements HistoricalMarketDataProvider {
+    private int calls;
+
+    @Override
+    public RawPage discover(DiscoveryQuery query) {
+      calls++;
+      throw new AssertionError("offline replay must not discover provider data");
+    }
+
+    @Override
+    public RawPage schedules(ScheduleQuery query) {
+      calls++;
+      throw new AssertionError("offline replay must not fetch provider schedules");
+    }
+
+    @Override
+    public RawPage fetch(MinuteQuery query) {
+      calls++;
+      throw new AssertionError("offline replay must not fetch provider pages");
+    }
   }
 
   private static final class DatabaseProbe implements DatabaseDataSourceFactory {

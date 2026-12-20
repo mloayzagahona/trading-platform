@@ -2,22 +2,12 @@ package com.melg.trading.app.marketdata;
 
 import com.melg.trading.analysis.replay.ResearchAnalysis;
 import com.melg.trading.analysis.replay.ResearchAnalysis.Rule;
-import com.melg.trading.analysis.replay.ResearchAnalysis.Value;
-import com.melg.trading.app.marketdata.ResearchRunTrace.Event;
-import com.melg.trading.app.marketdata.ResearchRunTrace.Group;
-import com.melg.trading.app.marketdata.ResearchRunTrace.RightsScope;
-import com.melg.trading.app.marketdata.ResearchRunTrace.Roll;
-import com.melg.trading.app.marketdata.ResearchRunTrace.RunIdentity;
-import com.melg.trading.app.marketdata.ResearchRunTrace.Strict;
 import com.melg.trading.backtesting.PinnedSnapshotReplay;
 import com.melg.trading.core.ReplayRange;
 import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
 import com.melg.trading.core.marketdata.DataAccessDeniedException;
 import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.MarketFrame;
-import com.melg.trading.core.marketdata.ResearchReplaySink;
-import com.melg.trading.core.marketdata.ResearchReplaySink.RootSeed;
-import com.melg.trading.core.marketdata.ResearchReplaySink.StrictInput;
 import com.melg.trading.core.marketdata.ResearchSnapshot;
 import com.melg.trading.core.marketdata.RollDecision;
 import com.melg.trading.core.marketdata.SnapshotException;
@@ -25,9 +15,6 @@ import com.melg.trading.core.marketdata.SnapshotHandle;
 import com.melg.trading.core.marketdata.SnapshotMetadata;
 import com.melg.trading.core.marketdata.SnapshotRepository;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.BiFunction;
@@ -106,50 +93,21 @@ public final class ResearchReplayRunner {
         if (coverage == null) {
           throw new SnapshotException("DATA_ACCESS_DENIED", "REPLAY dataset authorization denied");
         }
-        ResearchAnalysis analysis = new ResearchAnalysis(request.rules());
-        List<Event> events = new ArrayList<>();
-        List<Value> values = new ArrayList<>();
-        ResearchReplaySink sink =
-            new ResearchReplaySink() {
-              @Override
-              public void onRoll(RollDecision roll) {
-                events.add(new Roll(roll));
-                inspector.onRoll(roll);
-              }
-
-              @Override
-              public void onReset(RootSeed seed) {
-                analysis.reset(seed);
-              }
-
-              @Override
-              public void onSnapshot(ResearchSnapshot group) {
-                events.add(new Group(group));
-                inspector.onSnapshot(group);
-              }
-
-              @Override
-              public void onStrict(Instant asOf, List<StrictInput> inputs) {
-                events.add(new Strict(asOf, inputs));
-                values.addAll(analysis.accept(asOf, inputs));
-              }
-            };
+        ResearchReplayObservation observation =
+            new ResearchReplayObservation(new ResearchAnalysis(request.rules()), inspector);
         Map<MarketFrame, Integer> warmupCounts =
             request.rules().entrySet().stream()
                 .collect(
                     Collectors.toUnmodifiableMap(
                         Map.Entry::getKey, entry -> entry.getValue().warmupBars()));
-        replay.replay(handle, request.range(), request.warmupFrom(), warmupCounts, coverage, sink);
+        replay.replay(
+            handle, request.range(), request.warmupFrom(), warmupCounts, coverage, observation);
         SnapshotMetadata metadata = handle.metadata();
         if (metadata.m1LogicalDigest() == null || metadata.m1LogicalDigest().isBlank()) {
           throw new SnapshotException("MD_SNAPSHOT_INVALID", "M1 logical digest is missing");
         }
-        ResearchRunTrace trace =
-            new ResearchRunTrace(
-                identity(request, metadata),
-                events,
-                finalizedEmptyBuckets(metadata, request.range()));
-        return new ResearchReplayResult(metadata.m1LogicalDigest(), trace, values);
+        ResearchRunTrace trace = ResearchTraceAssembly.assemble(request, metadata, observation);
+        return new ResearchReplayResult(metadata.m1LogicalDigest(), trace, observation.values());
       }
     } catch (SnapshotException exception) {
       throw exception;
@@ -168,52 +126,5 @@ public final class ResearchReplayRunner {
       return repository.open(explicit.datasetId());
     }
     throw new IllegalArgumentException("unsupported pin");
-  }
-
-  private static RunIdentity identity(Request request, SnapshotMetadata metadata) {
-    List<SnapshotMetadata.CalendarInfo> calendars =
-        metadata.calendars().stream()
-            .sorted(Comparator.comparing(SnapshotMetadata.CalendarInfo::root))
-            .toList();
-    RightsScope rights =
-        new RightsScope(
-            metadata.rightsReference(),
-            metadata.rightsSource(),
-            metadata.rightsAccount(),
-            metadata.rightsValidFrom(),
-            metadata.rightsValidUntil());
-    return new RunIdentity(
-        request.range(),
-        request.warmupFrom(),
-        request.rules(),
-        metadata.sourceIdentity(),
-        rights,
-        calendars,
-        metadata.policyDigest(),
-        NUMERIC_POLICY);
-  }
-
-  private static List<SnapshotMetadata.BucketSummary> finalizedEmptyBuckets(
-      SnapshotMetadata metadata, ReplayRange range) {
-    List<SnapshotMetadata.BucketSummary> empty = new ArrayList<>();
-    for (SnapshotMetadata.BucketSummary summary : metadata.definitions()) {
-      if (!summary.hasCandle()
-          && summary.actualEnd().isAfter(range.start())
-          && !summary.actualEnd().isAfter(range.end())) {
-        empty.add(summary);
-      }
-    }
-    for (SnapshotMetadata.BucketSummary summary : metadata.m1Definitions()) {
-      if (!summary.hasCandle()
-          && summary.actualEnd().isAfter(range.start())
-          && !summary.actualEnd().isAfter(range.end())) {
-        empty.add(summary);
-      }
-    }
-    empty.sort(
-        Comparator.comparing((SnapshotMetadata.BucketSummary item) -> item.key().contractId())
-            .thenComparingInt(item -> item.key().frame().ordinal())
-            .thenComparing(item -> item.key().start()));
-    return List.copyOf(empty);
   }
 }

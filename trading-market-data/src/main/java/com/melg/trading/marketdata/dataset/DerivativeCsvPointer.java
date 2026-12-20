@@ -11,8 +11,12 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
 
 /** Atomic writer for the derivative CSV profile pointer. */
 public final class DerivativeCsvPointer {
@@ -25,6 +29,7 @@ public final class DerivativeCsvPointer {
       (source, target) ->
           Files.move(
               source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+  private static final Map<LockKey, ReentrantLock> PROFILE_LOCKS = new ConcurrentHashMap<>();
 
   private final Path root;
   private final AtomicMove move;
@@ -40,17 +45,32 @@ public final class DerivativeCsvPointer {
     this.beforeMove = Objects.requireNonNull(beforeMove, "beforeMove");
   }
 
-  public boolean replace(String profileId, DatasetId csvTargetId, String manifestDigest) {
-    if (!safeComponent(profileId)) {
+  public <T> T withProfileLock(String profileId, Supplier<T> action) {
+    if (!CsvSnapshotPointerCodec.safeComponent(profileId)) {
       throw new SnapshotException("MD_PROFILE_INVALID", "profile is required");
     }
-    if (csvTargetId == null || !safeComponent(csvTargetId.value())) {
+    Objects.requireNonNull(action, "action");
+    ReentrantLock lock =
+        PROFILE_LOCKS.computeIfAbsent(new LockKey(root, profileId), _ -> new ReentrantLock());
+    lock.lock();
+    try {
+      return action.get();
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  public boolean replace(String profileId, DatasetId csvTargetId, String manifestDigest) {
+    if (!CsvSnapshotPointerCodec.safeComponent(profileId)) {
+      throw new SnapshotException("MD_PROFILE_INVALID", "profile is required");
+    }
+    if (csvTargetId == null || !CsvSnapshotPointerCodec.safeComponent(csvTargetId.value())) {
       throw new SnapshotException("MD_SNAPSHOT_INVALID", "snapshot identity is missing");
     }
     if (manifestDigest == null || manifestDigest.isBlank()) {
       throw new SnapshotException("MD_SNAPSHOT_INVALID", "manifest digest is required");
     }
-    byte[] pointerBytes = CsvSnapshotManifest.pointerBytes(csvTargetId, manifestDigest);
+    byte[] pointerBytes = CsvSnapshotPointerCodec.bytes(csvTargetId, manifestDigest);
     Path profileDir = root.resolve("profiles").resolve(profileId);
     Path pointerPath = profileDir.resolve("current.json");
     requireLayout(pointerPath);
@@ -59,8 +79,8 @@ public final class DerivativeCsvPointer {
         if (!Files.isRegularFile(pointerPath, LinkOption.NOFOLLOW_LINKS)) {
           throw corrupt();
         }
-        CsvSnapshotManifest.Pointer current =
-            CsvSnapshotManifest.parsePointer(Files.readAllBytes(pointerPath));
+        CsvSnapshotPointerCodec.Pointer current =
+            CsvSnapshotPointerCodec.parse(Files.readAllBytes(pointerPath));
         if (current.datasetId().equals(csvTargetId)
             && current.manifestDigest().equals(manifestDigest)) {
           return false;
@@ -136,17 +156,9 @@ public final class DerivativeCsvPointer {
     }
   }
 
-  private static boolean safeComponent(String value) {
-    return value != null
-        && !value.isBlank()
-        && !value.equals(".")
-        && !value.equals("..")
-        && value.indexOf('/') < 0
-        && value.indexOf('\\') < 0
-        && value.indexOf('\0') < 0;
-  }
-
   private static SnapshotException corrupt() {
     return new SnapshotException("MD_SNAPSHOT_CORRUPT", "snapshot pointer is corrupt");
   }
+
+  private record LockKey(Path root, String profileId) {}
 }
