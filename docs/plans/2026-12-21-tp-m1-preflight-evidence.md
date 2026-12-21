@@ -102,9 +102,9 @@ TP-M1.3's `effective-config.yaml` + config hash must record exactly this, and th
 
 **G1 rights confirmation — RECORDED 2026-12-21 (U1).** Maintainer written confirmation relies on the Massive Individuals Terms of Service (2026-11-24) and Massive Market Data Terms of Service (2026-11-03, §§1, 4.3, 5, 8, 9), covering non-display backtesting and local storage of licensed raw data, canonical data, derived aggregates, backups, and recovery copies for `MNQZ6`/`MNQ` M1 data for September–December 2026. Massive is the contracted data provider; there is no direct CME account (CME source terms referenced by Massive are flow-down conditions, not a separate CME agreement). Databento is an optional independent provider, deferred per D-R7. Retention/purge controls: track every copy, temporary file, log, and backup; purge affected copies when access or license ends or rights are revoked; retain only authorized copies while rights remain valid; no redistribution, external sharing, or AI/ML training. Terms reference `MASSIVE-TOS-2026-11-24/2026-11-03` is recorded in every dataset manifest rights field (D-R5). Maintainer gave explicit go-ahead for TP-M1.1 under D-R11 on 2026-12-21. API probes were **not** license evidence. If rights are later denied → TP-M1 halts at `SYNTHETIC_ONLY` (R02/R4), no silent scope change.
 
-## 4. Task 4 — dated CME calendar (Sep–Dec 2026): partial, OPEN
+## 4. Task 4 — dated CME calendar (Sep–Dec 2026): resolved, CLOSED
 
-### 4.1 Acquisition attempt log (all blocked from the agent environment)
+### 4.1 Acquisition attempt log (direct CME access unavailable; resolved via Massive)
 
 | Source | Attempt | Outcome |
 |---|---|---|
@@ -113,7 +113,7 @@ TP-M1.3's `effective-config.yaml` + config hash must record exactly this, and th
 | DuckDuckGo HTML | search | HTTP 202, no parseable results |
 | Bing RSS (generic + `site:cmegroup.com`) | search | only irrelevant hits (generic US-holiday sites) |
 
-The authoritative dated schedule could not be obtained programmatically. **Maintainer action required:** supply the dated CME schedule (or authorize a user-provided `data/licensed/calendar.yaml` per the repo convention).
+Direct CME retrieval was unavailable from this environment; that limitation is not a pending action. The dated schedule was resolved through the contracted Massive provider (`GET /futures/v1/schedules`) and pinned locally, so no direct CME account or direct CME pull is required. Databento is optional and deferred per D-R7. See [calendar provenance evidence](2026-12-21-tp-m1-calendar-provenance-evidence.md) for the sanitized probe summary, query parameters, pinned hash, and exact reproducible commands.
 
 ### 4.2 Empirical vendor evidence (MNQZ6 1-min, Nov 24–27 UTC; counts and boundaries only)
 
@@ -136,7 +136,7 @@ The authoritative dated schedule could not be obtained programmatically. **Maint
 
 ### 4.4 Status and carry-forward
 
-- **Calendar pinned 2026-12-21 (U2, D04):** local `data/licensed/calendar.yaml` (`id: CME`, `version: CME-MNQ-2026-12-21`, SHA-256 `d4dba0e79604ab87464a2561aaf8e5dd6c912d24676d92effb9b044f1264d860`; 85 sessions across 2026-09-01–2026-12-31). Live Massive `GET /futures/v1/schedules` probe returned 518 records / 259 distinct events across the same 85 session dates and matched all 85 pinned intervals with 0 UTC differences after deduplication. It reproduces the Thanksgiving 2,295-minute (1,140 + 1,155) grouping, the Nov 1 DST offset change, the Sep 7 Labor Day combined session, and the Dec 24/25 Christmas schedule. See [G1 readiness evidence §2](2026-12-21-tp-m1-g1-readiness-evidence.md) for the policy and sources. TP-M1.2 still reconciles vendor label anomalies against this pinned file with discrepancy evidence.
+- **Calendar pinned 2026-12-21 (U2, D04):** local `data/licensed/calendar.yaml` (`id: CME`, `version: CME-MNQ-2026-12-21`, SHA-256 `d4dba0e79604ab87464a2561aaf8e5dd6c912d24676d92effb9b044f1264d860`; 85 sessions across 2026-09-01–2026-12-31). Live Massive `GET /futures/v1/schedules` probe returned 518 records / 259 distinct events across the same 85 session dates and matched all 85 pinned intervals with 0 UTC differences after deduplication. It reproduces the Thanksgiving 2,295-minute (1,140 + 1,155) grouping, the Nov 1 DST offset change, the Sep 7 Labor Day combined session, and the Dec 24/25 Christmas schedule. See [calendar provenance evidence](2026-12-21-tp-m1-calendar-provenance-evidence.md) for the sanitized probe record and exact reproducible commands, and [G1 readiness evidence §2](2026-12-21-tp-m1-g1-readiness-evidence.md) for the policy and sources. TP-M1.2 still reconciles vendor label anomalies against this pinned file with discrepancy evidence.
 - D04 governs throughout: **pinned calendar supersedes vendor session labels**; vendor labels are never treated as authoritative, and anomalies are never assumed to be errors or holidays without calendar evidence.
 
 ## 5. Task 5 — MNQZ6 contract identity (D03/D06)
@@ -195,7 +195,7 @@ Also recorded: **D03** contract identity resolved by §5 probes; **D04** calenda
 **Closed items:**
 
 1. **G1 written rights confirmation** — recorded 2026-12-21 (U1, §3); explicit TP-M1.1 go-ahead recorded under D-R11.
-2. **Authoritative dated CME Sep–Dec 2026 schedule** — pinned 2026-12-21 (U2, §4.4; SHA-256 `d4dba0e79604ab87464a2561aaf8e5dd6c912d24676d92effb9b044f1264d860`).
+2. **Authoritative dated CME Sep–Dec 2026 schedule** — pinned 2026-12-21 (U2, §4.4; SHA-256 `d4dba0e79604ab87464a2561aaf8e5dd6c912d24676d92effb9b044f1264d860`; [calendar provenance evidence](2026-12-21-tp-m1-calendar-provenance-evidence.md)).
 3. **TimescaleDB startup + `MARKET_DATA_DB_*` password export** — completed 2026-12-21 (U3, §6; migrations V001–V007 current; readiness CLI reader/writer pass).
 
 **G1 closure:** all G1 threshold components are recorded in [2026-12-21-tp-m1-g1-readiness-evidence.md](2026-12-21-tp-m1-g1-readiness-evidence.md). **No TP-M1.0/G1 open items remain.**
