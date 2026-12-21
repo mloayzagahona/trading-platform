@@ -136,7 +136,7 @@ The authoritative dated schedule could not be obtained programmatically. **Maint
 
 ### 4.4 Status and carry-forward
 
-- **Calendar pinned 2026-12-21 (U2, D04):** local `data/licensed/calendar.yaml` (`id: CME`, `version: CME-MNQ-2026-12-21`, SHA-256 `261b1fda5ba76cff08f22afd51b00a3009e0653a18b2cf212e9061345e01e88a`; 85 sessions across 2026-09-01–2026-12-31). It reproduces the Thanksgiving 2,295-minute (1,140 + 1,155) grouping, the Nov 1 DST offset change, the Sep 7 Labor Day combined session, and the Dec 24/25 Christmas schedule. See [G1 readiness evidence §2](2026-12-21-tp-m1-g1-readiness-evidence.md) for the policy and sources. TP-M1.2 still reconciles label anomalies against this pinned file with discrepancy evidence.
+- **Calendar pinned 2026-12-21 (U2, D04):** local `data/licensed/calendar.yaml` (`id: CME`, `version: CME-MNQ-2026-12-21`, SHA-256 `d4dba0e79604ab87464a2561aaf8e5dd6c912d24676d92effb9b044f1264d860`; 85 sessions across 2026-09-01–2026-12-31). Live Massive `GET /futures/v1/schedules` probe returned 518 records / 259 distinct events across the same 85 session dates and matched all 85 pinned intervals with 0 UTC differences after deduplication. It reproduces the Thanksgiving 2,295-minute (1,140 + 1,155) grouping, the Nov 1 DST offset change, the Sep 7 Labor Day combined session, and the Dec 24/25 Christmas schedule. See [G1 readiness evidence §2](2026-12-21-tp-m1-g1-readiness-evidence.md) for the policy and sources. TP-M1.2 still reconciles vendor label anomalies against this pinned file with discrepancy evidence.
 - D04 governs throughout: **pinned calendar supersedes vendor session labels**; vendor labels are never treated as authoritative, and anomalies are never assumed to be errors or holidays without calendar evidence.
 
 ## 5. Task 5 — MNQZ6 contract identity (D03/D06)
@@ -195,7 +195,7 @@ Also recorded: **D03** contract identity resolved by §5 probes; **D04** calenda
 **Closed items:**
 
 1. **G1 written rights confirmation** — recorded 2026-12-21 (U1, §3); explicit TP-M1.1 go-ahead recorded under D-R11.
-2. **Authoritative dated CME Sep–Dec 2026 schedule** — pinned 2026-12-21 (U2, §4.4; SHA-256 `261b1fda5ba76cff08f22afd51b00a3009e0653a18b2cf212e9061345e01e88a`).
+2. **Authoritative dated CME Sep–Dec 2026 schedule** — pinned 2026-12-21 (U2, §4.4; SHA-256 `d4dba0e79604ab87464a2561aaf8e5dd6c912d24676d92effb9b044f1264d860`).
 3. **TimescaleDB startup + `MARKET_DATA_DB_*` password export** — completed 2026-12-21 (U3, §6; migrations V001–V007 current; readiness CLI reader/writer pass).
 
 **G1 closure:** all G1 threshold components are recorded in [2026-12-21-tp-m1-g1-readiness-evidence.md](2026-12-21-tp-m1-g1-readiness-evidence.md). **No TP-M1.0/G1 open items remain.**

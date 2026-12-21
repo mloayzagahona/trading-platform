@@ -26,8 +26,8 @@ Recorded 2026-12-21 in [preflight evidence §3](2026-12-21-tp-m1-preflight-evide
 Pinned local calendar file: `data/licensed/calendar.yaml` (gitignored under `data/licensed/`; never committed with licensed data).
 
 - **Calendar identity:** `id: CME`, `version: CME-MNQ-2026-12-21`, timezone `America/New_York`.
-- **SHA-256:** `261b1fda5ba76cff08f22afd51b00a3009e0653a18b2cf212e9061345e01e88a`.
-- **Scope:** 85 dated trading sessions from 2026-09-01 through 2026-12-31; closed trade dates `2026-09-07`, `2026-11-26`, `2026-12-25`.
+- **SHA-256:** `d4dba0e79604ab87464a2561aaf8e5dd6c912d24676d92effb9b044f1264d860`.
+- **Scope:** 85 dated trading sessions from 2026-09-01 through 2026-12-31; no trading session on `2026-09-07`, `2026-11-26`, or `2026-12-25`; `closedDates` records only the full-day closure `2026-12-25`.
 - **Session rules:** Sunday–Friday CME Globex equity-index schedule; each trading date opens the prior calendar day at 18:00 ET (Monday opens Sunday 18:00 ET) and closes 17:00 ET; daily maintenance break is 17:00–18:00 ET between sessions.
 - **DST:** explicit offset-bearing intervals; Monday 2026-11-02 opens Sunday 2026-11-01 at 18:00 EST (`-05:00`), while sessions before 2026-11-01 carry EDT (`-04:00`).
 - **Holiday/early-close reconciliations:**
@@ -35,8 +35,8 @@ Pinned local calendar file: `data/licensed/calendar.yaml` (gitignored under `dat
   - **Thanksgiving:** no 2026-11-26 trade date; session `2026-11-27` combines Wednesday 2026-11-25 18:00 EST → Thursday 2026-11-26 13:00 EST and Thursday 2026-11-26 18:00 EST → Friday 2026-11-27 13:15 EST. `CalendarLoader` validation produced **2,295 trading minutes**, reproducing the preflight vendor group (1,140 + 1,155).
   - **Christmas:** 2026-12-24 early close 13:15 ET; 2026-12-25 closed; 2026-12-28 opens Sunday 2026-12-27 18:00 EST.
   - **Columbus Day (2026-10-12)** and **Veterans Day (2026-11-11)** remain normal trading sessions.
-- **Source basis:** CME Group Holiday and Trading Hours (`cmegroup.com/tools-information/holiday-calendar.html`, `cmegroup.com/trading-hours.html`) and 2026 CME clearing advisories (Labor Day, Thanksgiving, Christmas), corroborated by published CME holiday schedule summaries accessed 2026-12-21. CME notes holiday hours are subject to change; the pinned version/hash above is authoritative for this milestone and must be reconfirmed before any later extension.
-- **Validation:** loaded successfully with `CalendarLoader.load` (85 sessions, 3 closed dates); `TradingDateBounds` test coverage verifies DST, early closes, and naive-midnight partiality.
+- **Source basis:** verified live against Massive `GET /futures/v1/schedules?product_code=MNQ&session_end_date.gte=2026-09-01&session_end_date.lte=2026-12-31&limit=1000&sort=session_end_date.asc` on 2026-12-21 (HTTP 200, status `OK`): 518 raw records, 259 distinct `(session_end_date, event, timestamp)` events across exactly 85 session dates (`pre_open`/`open`/`close`), with duplicate records collapsed. Mapping `open` → next `pre_open`/`close` across all 85 dates produced **0 differences** from the pinned calendar intervals in UTC. CME direct pages remain blocked by Akamai HTTP 403 from this environment; Massive schedules endpoint is the live reference source. CME notes holiday hours are subject to change; the pinned version/hash above is authoritative for this milestone and must be reconfirmed before any later extension.
+- **Validation:** loaded successfully with `CalendarLoader.load` (85 sessions, 1 closed date); `TradingDateBounds` test coverage verifies DST, early closes, and naive-midnight partiality.
 
 ## 3. Approved metadata policy (D03/D06)
 
