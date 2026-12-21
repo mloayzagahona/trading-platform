@@ -13,13 +13,13 @@
 
 Recorded 2026-12-21 in [preflight evidence §3](2026-12-21-tp-m1-preflight-evidence.md):
 
-- **Terms reference:** `MASSIVE-TOS-2026-11-24/2026-11-03+CME-ADDENDUM-2026-06` — Massive Individuals Terms of Service (2026-11-24), Massive Market Data Terms of Service (2026-11-03, §§1, 4.3, 5, 8, 9), and CME Subscriber Addendum (June 2026).
+- **Terms reference:** `MASSIVE-TOS-2026-11-24/2026-11-03` — Massive Individuals Terms of Service (2026-11-24) and Massive Market Data Terms of Service (2026-11-03, §§1, 4.3, 5, 8, 9). Massive is the contracted provider; there is no direct CME account (CME source terms referenced by Massive are flow-down conditions, not a separate CME agreement). Databento is the optional independent provider, deferred per D-R7.
 - **Scope:** `MNQZ6` / `MNQ` M1 historical data, September–December 2026.
 - **Permitted operations confirmed:** non-display backtesting, local storage of licensed raw data, canonical data, derived aggregates, backups, and recovery copies.
 - **Retention/purge controls:** track every copy, temporary file, log, and backup; purge affected copies when access or license ends or rights are revoked; retain only authorized copies while rights remain valid; no redistribution, external sharing, or AI/ML training.
 - **Manifest rule:** the same terms reference is recorded in every dataset manifest rights field (`rights_reference`, `rights_source`, `rights_account` in D4 publication metadata).
 - **API probes are not license evidence.** If rights are later denied, TP-M1 halts at `SYNTHETIC_ONLY` per R02/R4.
-- **Maintainer approval:** recorded 2026-12-21 (maintainer instruction to treat approvals as granted; explicit TP-M1.1 go-ahead recorded under D-R11).
+- **Maintainer approval:** recorded 2026-12-21 (maintainer instruction to treat approvals as granted; explicit TP-M1.1 go-ahead recorded under D-R11). No CME account action is required; any account-specific written confirmation must come from Massive (or Databento if that provider is later authorized).
 
 ## 2. Approved calendar policy (U2, D04)
 
