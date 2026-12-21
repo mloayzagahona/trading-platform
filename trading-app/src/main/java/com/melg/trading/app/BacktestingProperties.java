@@ -22,7 +22,8 @@ record BacktestingProperties(
     String limitFillPolicy,
     String endOfDataPolicy,
     String conflictPolicy,
-    String maxRiskPerTrade) {
+    String maxRiskPerTrade,
+    String evaluationStart) {
   static final String PREFIX = "trading.backtesting";
   private static final List<String> KNOWN_KEYS =
       List.of(
@@ -38,7 +39,8 @@ record BacktestingProperties(
           "limit-fill-policy",
           "end-of-data-policy",
           "conflict-policy",
-          "max-risk-per-trade");
+          "max-risk-per-trade",
+          "evaluation-start");
 
   BacktestingProperties {
     requirePositiveMoney(initialCapital, "initial-capital");
@@ -58,6 +60,11 @@ record BacktestingProperties(
       requirePositiveMoney(maxRiskPerTrade, "max-risk-per-trade");
     } else {
       maxRiskPerTrade = null;
+    }
+    if (evaluationStart != null && !evaluationStart.isBlank()) {
+      requireEvaluationStart(evaluationStart);
+    } else {
+      evaluationStart = null;
     }
   }
 
@@ -86,10 +93,26 @@ record BacktestingProperties(
           limitFillPolicy,
           endOfDataPolicy,
           conflictPolicy,
-          maxRiskPerTrade == null ? null : decimal(maxRiskPerTrade, "max-risk-per-trade"));
+          maxRiskPerTrade == null ? null : decimal(maxRiskPerTrade, "max-risk-per-trade"),
+          evaluationStart == null ? null : requireEvaluationStart(evaluationStart));
     } catch (IllegalArgumentException e) {
       throw MarketDataInputException.forProperty(PREFIX, e.getMessage());
     }
+  }
+
+  private static java.time.Instant requireEvaluationStart(String value) {
+    java.time.Instant instant;
+    try {
+      instant = java.time.OffsetDateTime.parse(value).toInstant();
+    } catch (RuntimeException e) {
+      throw MarketDataInputException.forProperty(
+          PREFIX + ".evaluation-start", "must be an offset-bearing ISO-8601 instant: " + value);
+    }
+    if (instant.getEpochSecond() % 60 != 0) {
+      throw MarketDataInputException.forProperty(
+          PREFIX + ".evaluation-start", "must be minute-aligned UTC: " + value);
+    }
+    return instant;
   }
 
   private static void requirePositiveMoney(String value, String property) {

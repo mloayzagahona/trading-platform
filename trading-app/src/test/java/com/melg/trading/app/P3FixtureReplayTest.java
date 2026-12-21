@@ -7,12 +7,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.melg.trading.analysis.ttfm.TtfmDetectorProvider;
 import com.melg.trading.core.analysis.AnalysisProviderFactory;
 import com.melg.trading.core.strategy.Direction;
+import com.melg.trading.core.strategy.EvidenceClassification;
 import com.melg.trading.core.strategy.ProfileEvaluation;
 import com.melg.trading.core.strategy.StrategyEvaluationBatch;
 import com.melg.trading.core.strategy.StrategyEvaluationListener;
 import com.melg.trading.core.strategy.StrategyProviderFactory;
 import com.melg.trading.core.strategy.TradeIntent;
 import com.melg.trading.core.strategy.TradingSessionCalendar;
+import com.melg.trading.core.strategy.TtfmCapabilities;
 import com.melg.trading.strategies.TtfmProfileConfig;
 import com.melg.trading.strategies.TtfmStrategyProvider;
 import java.math.BigDecimal;
@@ -20,6 +22,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -68,6 +71,63 @@ class P3FixtureReplayTest {
             .anyMatch(e ->
                 e.classification() == com.melg.trading.core.strategy.EvidenceClassification.MATCH
                     && e.availableAt().equals(Instant.parse("2026-03-09T13:45:00Z"))));
+  }
+
+  @Test
+  void warmupBoundaryPreservesCausalBiasWithZeroWarmupEntriesAndNoFutureLeakage() {
+    Instant boundary = Instant.parse("2026-03-09T14:00:00Z");
+    Instant end = Instant.parse("2026-03-09T14:05:00Z");
+    var batches = P3ReplayHarness.replay("bars.csv", end, Map.of(), Map.of(), boundary);
+
+    var first = evaluation(batches.getFirst());
+    assertTrue(
+        first.outcome().evidence().stream()
+            .anyMatch(e ->
+                e.capabilityId().equals(TtfmCapabilities.BIAS)
+                    && e.classification() == EvidenceClassification.INSUFFICIENT_HISTORY));
+    var warmupBatches =
+        batches.stream().filter(batch -> batch.watermark().isBefore(boundary)).toList();
+    assertTrue(
+        warmupBatches.stream()
+            .allMatch(batch ->
+                evaluation(batch).outcome().intents().isEmpty()
+                    && evaluation(batch).outcome().protectiveRequests().isEmpty()
+                    && evaluation(batch).outcome().targetModifications().isEmpty()));
+
+    var atBoundary =
+        evaluation(
+            batches.stream()
+                .filter(batch -> batch.watermark().equals(boundary))
+                .findFirst()
+                .orElseThrow());
+    assertEquals(1, atBoundary.outcome().intents().size());
+    assertEquals(Direction.LONG, atBoundary.outcome().intents().getFirst().direction());
+    assertTrue(
+        atBoundary.outcome().evidence().stream()
+            .anyMatch(e ->
+                e.capabilityId().equals(TtfmCapabilities.BIAS)
+                    && e.classification() == EvidenceClassification.MATCH));
+
+    var perturbed =
+        P3ReplayHarness.replay(
+            "bars.csv",
+            end,
+            Map.of(
+                Instant.parse("2026-03-09T14:02:00Z"),
+                bar -> P3ReplayHarness.withHigh(bar, "21600.00")),
+            Map.of(),
+            boundary);
+    var prefix =
+        batches.stream()
+            .filter(batch -> !batch.watermark().isAfter(boundary))
+            .map(batch -> evaluation(batch).outcome())
+            .toList();
+    var perturbedPrefix =
+        perturbed.stream()
+            .filter(batch -> !batch.watermark().isAfter(boundary))
+            .map(batch -> evaluation(batch).outcome())
+            .toList();
+    assertEquals(prefix, perturbedPrefix);
   }
 
   @Test

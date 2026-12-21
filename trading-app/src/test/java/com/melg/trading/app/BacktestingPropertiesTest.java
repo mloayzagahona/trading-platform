@@ -39,6 +39,7 @@ class BacktestingPropertiesTest {
             "STRICT_TRADE_THROUGH",
             "MARK_OPEN_AND_FLAG",
             "REJECT_OPPOSING",
+            null,
             null);
     var core = properties.toConfiguration();
     assertEquals(new BigDecimal("10000.00"), core.initialCapital());
@@ -65,7 +66,8 @@ class BacktestingPropertiesTest {
                 "STRICT_TRADE_THROUGH",
                 "MARK_OPEN_AND_FLAG",
                 "REJECT_OPPOSING",
-                "0.00"));
+                "0.00",
+                null));
   }
 
   @Test

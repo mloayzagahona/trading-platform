@@ -89,19 +89,21 @@ final class TtfmStrategyInstance implements StrategyInstance {
 
     countBars(snapshot);
     trackSessionM1(snapshot);
-    processReports(input.executionReports());
-    checkExpiry();
+    if (!input.warmup()) {
+      processReports(input.executionReports());
+      checkExpiry();
+    }
     Optional<TradingSessionCalendar.SessionWindow> sessionWindow =
         calendar.sessionFor(snapshot.watermark());
     boolean flattenDeadline = isFlattenDeadline(snapshot.watermark(), sessionWindow);
-    if (flattenDeadline) {
+    if (!input.warmup() && flattenDeadline) {
       handleFlattenDeadline(sessionWindow);
     }
 
     applyEvidence(input.evidence());
     promoteSessionStart(snapshot.watermark(), sessionWindow);
 
-    if (!flattenDeadline && state == StrategyState.PROFILE_MONITORING) {
+    if (!input.warmup() && !flattenDeadline && state == StrategyState.PROFILE_MONITORING) {
       evaluateEntry(snapshot.watermark(), sessionWindow);
     }
 

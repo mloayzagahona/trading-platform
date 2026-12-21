@@ -23,12 +23,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.melg.trading.core.strategy.EvidenceClassification;
 import com.melg.trading.core.strategy.ExecutionReportType;
 import com.melg.trading.core.strategy.ProtectiveAction;
 import com.melg.trading.core.strategy.StrategyDecision;
 import com.melg.trading.core.strategy.StrategyOutcome;
 import com.melg.trading.core.strategy.StrategyState;
 import com.melg.trading.core.strategy.TradeIntent;
+import com.melg.trading.core.strategy.TtfmCapabilities;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -36,6 +38,85 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class TtfmStrategyInstanceTest {
+  @Test
+  void insufficientDailyLookbackReportsNotReadyAndBlocksEntry() {
+    var instance = instance();
+    var evidence = new ArrayList<>(TtfmStrategyTestSupport.standardEvidence(DECISION));
+    evidence.removeIf(e -> e.capabilityId().equals(TtfmCapabilities.BIAS));
+
+    var outcome = instance.onSnapshot(input(DECISION, evidence, List.of(), "101.00"));
+
+    assertTrue(outcome.intents().isEmpty());
+    assertTrue(outcome.protectiveRequests().isEmpty());
+    assertTrue(
+        outcome.decisions().stream().noneMatch(d -> d.nextState() == StrategyState.ENTRY_ARMED));
+    assertTrue(
+        outcome.evidence().stream()
+            .anyMatch(e ->
+                e.capabilityId().equals(TtfmCapabilities.BIAS)
+                    && e.classification() == EvidenceClassification.INSUFFICIENT_HISTORY));
+  }
+
+  @Test
+  void warmupSuppressesEntriesAndPreservesCausalStateAtBoundary() {
+    var instance = instance();
+    var biasWarmup =
+        instance.onSnapshot(
+            input(BIAS_AVAILABLE, List.of(bias(BIAS_AVAILABLE)), List.of(), "101.00", true));
+    assertTrue(biasWarmup.intents().isEmpty());
+    assertTrue(
+        biasWarmup.decisions().stream()
+            .anyMatch(d -> d.nextState() == StrategyState.BIAS_CONFIRMED));
+    var sessionBoundaryWarmup =
+        instance.onSnapshot(input(WARM, List.of(bias(WARM)), List.of(), "101.00", true));
+    assertTrue(
+        sessionBoundaryWarmup.decisions().stream()
+            .anyMatch(d -> d.nextState() == StrategyState.WICK_MONITORING));
+    var warmupEvidence =
+        List.of(
+            bias(DECISION),
+            wick(DECISION),
+            context(DECISION),
+            cisd(DECISION, "101.50", "100.00"),
+            alignment(DECISION, EXPIRY.toString()),
+            objective(DECISION, "106.00"));
+    var warmupDecision =
+        instance.onSnapshot(input(DECISION, warmupEvidence, List.of(), "101.00", true));
+    assertTrue(warmupDecision.intents().isEmpty());
+    assertTrue(warmupDecision.protectiveRequests().isEmpty());
+    assertTrue(warmupDecision.targetModifications().isEmpty());
+    assertTrue(
+        warmupDecision.decisions().stream()
+            .noneMatch(d -> d.nextState() == StrategyState.ENTRY_ARMED));
+    assertTrue(
+        warmupDecision.decisions().stream()
+            .anyMatch(d -> d.nextState() == StrategyState.PROFILE_MONITORING));
+
+    Instant boundary = Instant.parse("2026-03-09T10:01:00Z");
+    var boundaryEvidence =
+        List.of(
+            bias(boundary),
+            wick(boundary),
+            context(boundary),
+            cisd(boundary, "101.50", "100.00"),
+            alignment(boundary, EXPIRY.toString()),
+            objective(boundary, "106.00"));
+    var boundaryOutcome =
+        instance.onSnapshot(input(boundary, boundaryEvidence, List.of(), "101.00"));
+    assertEquals(1, boundaryOutcome.intents().size());
+    TradeIntent intent = boundaryOutcome.intents().getFirst();
+    assertEquals(boundary, intent.availableAt());
+    assertTrue(intent.evidenceIds().contains(TtfmStrategyTestSupport.BIAS_ID));
+    assertTrue(
+        boundaryOutcome.decisions().stream()
+            .anyMatch(d -> d.nextState() == StrategyState.ENTRY_ARMED));
+    assertTrue(
+        boundaryOutcome.evidence().stream()
+            .anyMatch(e ->
+                e.capabilityId().equals(TtfmCapabilities.BIAS)
+                    && e.classification() == EvidenceClassification.MATCH));
+  }
+
   @Test
   void missingProtectedSwingContextPreventsEntryAuthorization() {
     var instance = instance();

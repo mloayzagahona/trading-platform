@@ -1,6 +1,7 @@
 package com.melg.trading.core.backtesting;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Objects;
 
 /** Validated immutable P4 backtesting configuration and its path-free canonical identity. */
@@ -17,7 +18,8 @@ public record BacktestConfiguration(
     String limitFillPolicy,
     String endOfDataPolicy,
     String conflictPolicy,
-    BigDecimal maxRiskPerTrade) {
+    BigDecimal maxRiskPerTrade,
+    Instant evaluationStart) {
   public static final String TRADE_PRICE_PROXY = "TRADE_PRICE_PROXY";
   public static final String STOP_FIRST = "STOP_FIRST";
   public static final String STRICT_TRADE_THROUGH = "STRICT_TRADE_THROUGH";
@@ -54,23 +56,56 @@ public record BacktestConfiguration(
     }
   }
 
+  public BacktestConfiguration(
+      BigDecimal initialCapital,
+      int quantity,
+      int maxPositionsPerInstrument,
+      int maxPendingEntriesPerInstrument,
+      BigDecimal feePerContractPerSide,
+      int slippageTicksPerMarketOrStopFill,
+      int spreadTicks,
+      String priceReference,
+      String ambiguousExitPolicy,
+      String limitFillPolicy,
+      String endOfDataPolicy,
+      String conflictPolicy,
+      BigDecimal maxRiskPerTrade) {
+    this(
+        initialCapital,
+        quantity,
+        maxPositionsPerInstrument,
+        maxPendingEntriesPerInstrument,
+        feePerContractPerSide,
+        slippageTicksPerMarketOrStopFill,
+        spreadTicks,
+        priceReference,
+        ambiguousExitPolicy,
+        limitFillPolicy,
+        endOfDataPolicy,
+        conflictPolicy,
+        maxRiskPerTrade,
+        null);
+  }
+
   /** Deterministic path-free rendering of the semantic configuration. */
   public String canonicalText() {
-    return String.join(
-        "\n",
-        "ambiguousExitPolicy=" + ambiguousExitPolicy,
-        "conflictPolicy=" + conflictPolicy,
-        "endOfDataPolicy=" + endOfDataPolicy,
-        "feePerContractPerSide=" + money(feePerContractPerSide),
-        "initialCapital=" + money(initialCapital),
-        "limitFillPolicy=" + limitFillPolicy,
-        "maxPendingEntriesPerInstrument=" + maxPendingEntriesPerInstrument,
-        "maxPositionsPerInstrument=" + maxPositionsPerInstrument,
-        "maxRiskPerTrade=" + (maxRiskPerTrade == null ? "<none>" : money(maxRiskPerTrade)),
-        "priceReference=" + priceReference,
-        "quantity=" + quantity,
-        "slippageTicksPerMarketOrStopFill=" + slippageTicksPerMarketOrStopFill,
-        "spreadTicks=" + spreadTicks);
+    String text =
+        String.join(
+            "\n",
+            "ambiguousExitPolicy=" + ambiguousExitPolicy,
+            "conflictPolicy=" + conflictPolicy,
+            "endOfDataPolicy=" + endOfDataPolicy,
+            "feePerContractPerSide=" + money(feePerContractPerSide),
+            "initialCapital=" + money(initialCapital),
+            "limitFillPolicy=" + limitFillPolicy,
+            "maxPendingEntriesPerInstrument=" + maxPendingEntriesPerInstrument,
+            "maxPositionsPerInstrument=" + maxPositionsPerInstrument,
+            "maxRiskPerTrade=" + (maxRiskPerTrade == null ? "<none>" : money(maxRiskPerTrade)),
+            "priceReference=" + priceReference,
+            "quantity=" + quantity,
+            "slippageTicksPerMarketOrStopFill=" + slippageTicksPerMarketOrStopFill,
+            "spreadTicks=" + spreadTicks);
+    return evaluationStart == null ? text : text + "\nevaluationStart=" + evaluationStart;
   }
 
   private static String money(BigDecimal value) {

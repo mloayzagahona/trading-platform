@@ -18,4 +18,16 @@ public interface BacktestEvaluationPort {
   /** Evaluates enabled strategies with queued reports and the live exposure view. */
   StrategyEvaluationBatch evaluateStrategies(
       AnalysisBatch analysis, List<ExecutionReport> reports, Set<String> exposedContracts);
+
+  /**
+   * Evaluates strategies while identifying warmup snapshots. Warmup still advances causal state,
+   * but it cannot submit entries, protective requests, or target modifications.
+   */
+  default StrategyEvaluationBatch evaluateStrategies(
+      AnalysisBatch analysis,
+      List<ExecutionReport> reports,
+      Set<String> exposedContracts,
+      boolean warmup) {
+    return evaluateStrategies(analysis, reports, exposedContracts);
+  }
 }

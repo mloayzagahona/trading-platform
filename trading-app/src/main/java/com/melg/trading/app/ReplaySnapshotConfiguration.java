@@ -87,6 +87,15 @@ class ReplaySnapshotConfiguration {
         @Override
         public StrategyEvaluationBatch evaluateStrategies(
             AnalysisBatch batch, List<ExecutionReport> reports, Set<String> exposedContracts) {
+          return evaluateStrategies(batch, reports, exposedContracts, false);
+        }
+
+        @Override
+        public StrategyEvaluationBatch evaluateStrategies(
+            AnalysisBatch batch,
+            List<ExecutionReport> reports,
+            Set<String> exposedContracts,
+            boolean warmup) {
           if (evaluator == null) {
             return new StrategyEvaluationBatch(
                 batch.snapshot().watermark(),
@@ -95,7 +104,8 @@ class ReplaySnapshotConfiguration {
                 List.of());
           }
           var input =
-              new StrategyInput(batch.snapshot(), batch.results(), batch.evidence(), reports);
+              new StrategyInput(
+                  batch.snapshot(), batch.results(), batch.evidence(), reports, warmup);
           return evaluator.evaluate(input, exposedContracts);
         }
       };

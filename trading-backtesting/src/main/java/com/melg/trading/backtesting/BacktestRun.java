@@ -26,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /** Per-run phase loop invoked synchronously for each P1 market snapshot. */
@@ -68,6 +69,11 @@ final class BacktestRun implements MarketSnapshotListener {
     try {
       CandleBar interval = singleMinuteBar(snapshot);
       evaluationPort.onSnapshot(snapshot);
+      if (warmupActive(watermark)) {
+        AnalysisBatch analysis = evaluationPort.analyze(snapshot);
+        evaluationPort.evaluateStrategies(analysis, List.of(), Set.of(), true);
+        return;
+      }
       List<ExecutionReport> currentReports = new ArrayList<>(pendingFeedback);
       pendingFeedback.clear();
       currentReports.addAll(simulator.processInterval(interval, watermark));
@@ -119,6 +125,11 @@ final class BacktestRun implements MarketSnapshotListener {
     if (lastWatermark != null) {
       simulator.finish(lastWatermark);
     }
+  }
+
+  private boolean warmupActive(Instant watermark) {
+    Instant evaluationStart = request.configuration().evaluationStart();
+    return evaluationStart != null && watermark.isBefore(evaluationStart);
   }
 
   TradingLedger ledger() {

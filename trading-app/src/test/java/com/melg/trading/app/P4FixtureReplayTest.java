@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -151,6 +152,67 @@ class P4FixtureReplayTest {
     assertEquals(1, resultsJson.get("closedTradeCount").asInt());
     assertEquals(2, resultsJson.get("fillCount").asInt());
     assertEquals(0, resultsJson.get("rejectedSignalCount").asInt());
+  }
+
+  @Test
+  void warmupBoundaryEmitsNoWarmupOrdersOrLedgerAndPreservesCausalBias() throws Exception {
+    Path parent = Files.createDirectories(results.resolve("warmup"));
+    Instant boundary = Instant.parse("2026-03-09T14:00:00Z");
+    String[] base = p4Args(parent, "2026-03-09T14:02:00Z");
+    String[] args = java.util.Arrays.copyOf(base, base.length + 1);
+    args[base.length] = "--trading.backtesting.evaluation-start=" + boundary;
+    try (var context = TradingApplication.application().run(args)) {
+      assertTrue(context.isActive());
+    }
+    Path runDir = parent.resolve("run-0001");
+    var mapper = JsonMapper.builder().build();
+    List<String> events = Files.readAllLines(runDir.resolve("events.jsonl"));
+    assertFalse(events.isEmpty());
+    boolean armedAtBoundary = false;
+    for (String line : events) {
+      JsonNode event = mapper.readTree(line);
+      Instant watermark = Instant.parse(event.get("watermarkUtc").asString());
+      assertFalse(watermark.isBefore(boundary), line);
+      if (watermark.equals(boundary)
+          && event.get("type").asString().equals("STRATEGY_DECISION")
+          && event.get("detail").asString().contains("ENTRY_ARMED")) {
+        armedAtBoundary = true;
+      }
+    }
+    assertTrue(armedAtBoundary, events.toString());
+
+    List<String> signals = Files.readAllLines(runDir.resolve("signals.csv"));
+    assertEquals(2, signals.size());
+    assertEquals(boundary.toString(), csvValue(runDir.resolve("signals.csv"), 0, "watermark_utc"));
+    assertTrue(signals.get(1).contains("21500.00"), signals.get(1));
+    assertTrue(signals.get(1).contains("21498.00"), signals.get(1));
+    assertTrue(signals.get(1).contains("21504.00"), signals.get(1));
+
+    Path equity = runDir.resolve("equity-curve.csv");
+    int equityRows = Files.readAllLines(equity).size() - 1;
+    assertTrue(equityRows >= 1);
+    assertEquals(boundary.toString(), csvValue(equity, 0, "watermark_utc"));
+    for (int row = 0; row < equityRows; row++) {
+      assertFalse(Instant.parse(csvValue(equity, row, "watermark_utc")).isBefore(boundary));
+    }
+    Path orders = runDir.resolve("orders.csv");
+    for (int row = 0; row < Files.readAllLines(orders).size() - 1; row++) {
+      assertFalse(Instant.parse(csvValue(orders, row, "submitted_at_utc")).isBefore(boundary));
+    }
+    Path fills = runDir.resolve("fills.csv");
+    for (int row = 0; row < Files.readAllLines(fills).size() - 1; row++) {
+      assertFalse(Instant.parse(csvValue(fills, row, "watermark_utc")).isBefore(boundary));
+    }
+    Path trades = runDir.resolve("trades.csv");
+    for (int row = 0; row < Files.readAllLines(trades).size() - 1; row++) {
+      assertFalse(Instant.parse(csvValue(trades, row, "entry_watermark_utc")).isBefore(boundary));
+    }
+
+    JsonNode resultsJson =
+        mapper.readTree(Files.readString(runDir.resolve("backtest-results.json")));
+    assertEquals(1, resultsJson.get("signalCount").asInt());
+    assertEquals(1, resultsJson.get("closedTradeCount").asInt());
+    assertDecimal(resultsJson.get("netPnl"), "-4.30");
   }
 
   @Test

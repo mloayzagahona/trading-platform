@@ -11,7 +11,8 @@ public record StrategyInput(
     MarketSnapshot snapshot,
     List<AnalysisResult> analysisResults,
     List<EvidenceResult> evidence,
-    List<ExecutionReport> executionReports) {
+    List<ExecutionReport> executionReports,
+    boolean warmup) {
   public StrategyInput {
     Objects.requireNonNull(snapshot, "snapshot");
     Objects.requireNonNull(analysisResults, "analysisResults");
@@ -20,5 +21,13 @@ public record StrategyInput(
     analysisResults = List.copyOf(analysisResults);
     evidence = List.copyOf(evidence);
     executionReports = List.copyOf(executionReports);
+  }
+
+  public StrategyInput(
+      MarketSnapshot snapshot,
+      List<AnalysisResult> analysisResults,
+      List<EvidenceResult> evidence,
+      List<ExecutionReport> executionReports) {
+    this(snapshot, analysisResults, evidence, executionReports, false);
   }
 }

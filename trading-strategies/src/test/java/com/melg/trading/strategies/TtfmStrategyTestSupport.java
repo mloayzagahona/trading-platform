@@ -297,6 +297,15 @@ final class TtfmStrategyTestSupport {
       List<EvidenceResult> evidence,
       List<ExecutionReport> reports,
       String m1High) {
+    return input(watermark, evidence, reports, m1High, false);
+  }
+
+  static StrategyInput input(
+      Instant watermark,
+      List<EvidenceResult> evidence,
+      List<ExecutionReport> reports,
+      String m1High,
+      boolean warmup) {
     var end = watermark;
     var start = watermark.minusSeconds(60);
     var m1 =
@@ -314,7 +323,7 @@ final class TtfmStrategyTestSupport {
             1,
             false);
     var snapshot = new MarketSnapshot(end, List.of(new BarClosed(m1)), end);
-    return new StrategyInput(snapshot, List.of(), evidence, reports);
+    return new StrategyInput(snapshot, List.of(), evidence, reports, warmup);
   }
 
   static StrategyInput biasOnlyInput(Instant watermark, EvidenceResult evidence) {

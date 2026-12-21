@@ -51,14 +51,42 @@ final class P3ReplayHarness {
       Instant end,
       Map<Instant, UnaryOperator<CandleBar>> overrides,
       Map<Instant, List<ExecutionReport>> reportsByWatermark,
+      Instant evaluationStart) {
+    return replay(
+        csvName, end, overrides, reportsByWatermark, List.of(), List.of(PROFILE), evaluationStart);
+  }
+
+  static List<StrategyEvaluationBatch> replay(
+      String csvName,
+      Instant end,
+      Map<Instant, UnaryOperator<CandleBar>> overrides,
+      Map<Instant, List<ExecutionReport>> reportsByWatermark,
       List<com.melg.trading.core.strategy.StrategyProviderFactory> extraStrategies,
       List<String> enabledProfileIds) {
+    return replay(
+        csvName, end, overrides, reportsByWatermark, extraStrategies, enabledProfileIds, null);
+  }
+
+  private static List<StrategyEvaluationBatch> replay(
+      String csvName,
+      Instant end,
+      Map<Instant, UnaryOperator<CandleBar>> overrides,
+      Map<Instant, List<ExecutionReport>> reportsByWatermark,
+      List<com.melg.trading.core.strategy.StrategyProviderFactory> extraStrategies,
+      List<String> enabledProfileIds,
+      Instant evaluationStart) {
     var calendar = new P3FixtureSessionCalendar(FIXTURE.resolve("calendar.yaml"));
     var strategyFactories = new ArrayList<com.melg.trading.core.strategy.StrategyProviderFactory>();
     strategyFactories.add(new TtfmStrategyProvider(TtfmProfileConfig.defaults(PROFILE), calendar));
     strategyFactories.addAll(extraStrategies);
     return replayWithStrategyFactories(
-        csvName, end, overrides, reportsByWatermark, strategyFactories, enabledProfileIds);
+        csvName,
+        end,
+        overrides,
+        reportsByWatermark,
+        strategyFactories,
+        enabledProfileIds,
+        evaluationStart);
   }
 
   static List<StrategyEvaluationBatch> replayWithStrategyFactories(
@@ -67,7 +95,7 @@ final class P3ReplayHarness {
       List<com.melg.trading.core.strategy.StrategyProviderFactory> strategyFactories,
       List<String> enabledProfileIds) {
     return replayWithStrategyFactories(
-        csvName, end, Map.of(), Map.of(), strategyFactories, enabledProfileIds);
+        csvName, end, Map.of(), Map.of(), strategyFactories, enabledProfileIds, null);
   }
 
   private static List<StrategyEvaluationBatch> replayWithStrategyFactories(
@@ -76,7 +104,8 @@ final class P3ReplayHarness {
       Map<Instant, UnaryOperator<CandleBar>> overrides,
       Map<Instant, List<ExecutionReport>> reportsByWatermark,
       List<com.melg.trading.core.strategy.StrategyProviderFactory> strategyFactories,
-      List<String> enabledProfileIds) {
+      List<String> enabledProfileIds,
+      Instant evaluationStart) {
     var calendar = new P3FixtureSessionCalendar(FIXTURE.resolve("calendar.yaml"));
     var yaml = CalendarLoader.load(FIXTURE.resolve("calendar.yaml"));
     BarSource source =
@@ -125,7 +154,10 @@ final class P3ReplayHarness {
           lastWatermark = snapshot.watermark();
           var batch = consumer.process(snapshot);
           var reports = reportsByWatermark.getOrDefault(snapshot.watermark(), List.of());
-          var input = new StrategyInput(snapshot, batch.results(), batch.evidence(), reports);
+          boolean warmup =
+              evaluationStart != null && snapshot.watermark().isBefore(evaluationStart);
+          var input =
+              new StrategyInput(snapshot, batch.results(), batch.evidence(), reports, warmup);
           batches.add(engine.evaluate(input, Set.of()));
         }
       }
