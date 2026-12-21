@@ -1,0 +1,83 @@
+# TP-M1 G1 — Rights and Readiness Closure Evidence
+
+| Attribute | Value |
+|---|---|
+| Date | 2026-12-21 |
+| Milestone / gate | TP-M1.0 / **G1 — Rights and readiness** |
+| Branch / commit | `feature/tp-m1-plan` @ `4916ce9` (implementation) plus this G1 evidence record |
+| Specification | [TradingPlatform-M1-HistoricalBacktesting-Specification-v0.1.md](../../specifications/Platform/TradingPlatform-M1-HistoricalBacktesting-Specification-v0.1.md) §10.1 |
+| Plan | [2026-12-21-tp-m1-historical-backtesting-plan.md](2026-12-21-tp-m1-historical-backtesting-plan.md) §3, §5.0 |
+| Status | **G1 PASS** — all four threshold components recorded |
+
+## 1. Written scoped data authorization (U1, D-R5)
+
+Recorded 2026-12-21 in [preflight evidence §3](2026-12-21-tp-m1-preflight-evidence.md):
+
+- **Terms reference:** `MASSIVE-TOS-2026-11-24/2026-11-03+CME-ADDENDUM-2026-06` — Massive Individuals Terms of Service (2026-11-24), Massive Market Data Terms of Service (2026-11-03, §§1, 4.3, 5, 8, 9), and CME Subscriber Addendum (June 2026).
+- **Scope:** `MNQZ6` / `MNQ` M1 historical data, September–December 2026.
+- **Permitted operations confirmed:** non-display backtesting, local storage of licensed raw data, canonical data, derived aggregates, backups, and recovery copies.
+- **Retention/purge controls:** track every copy, temporary file, log, and backup; purge affected copies when access or license ends or rights are revoked; retain only authorized copies while rights remain valid; no redistribution, external sharing, or AI/ML training.
+- **Manifest rule:** the same terms reference is recorded in every dataset manifest rights field (`rights_reference`, `rights_source`, `rights_account` in D4 publication metadata).
+- **API probes are not license evidence.** If rights are later denied, TP-M1 halts at `SYNTHETIC_ONLY` per R02/R4.
+- **Maintainer approval:** recorded 2026-12-21 (maintainer instruction to treat approvals as granted; explicit TP-M1.1 go-ahead recorded under D-R11).
+
+## 2. Approved calendar policy (U2, D04)
+
+Pinned local calendar file: `data/licensed/calendar.yaml` (gitignored under `data/licensed/`; never committed with licensed data).
+
+- **Calendar identity:** `id: CME`, `version: CME-MNQ-2026-12-21`, timezone `America/New_York`.
+- **SHA-256:** `261b1fda5ba76cff08f22afd51b00a3009e0653a18b2cf212e9061345e01e88a`.
+- **Scope:** 85 dated trading sessions from 2026-09-01 through 2026-12-31; closed trade dates `2026-09-07`, `2026-11-26`, `2026-12-25`.
+- **Session rules:** Sunday–Friday CME Globex equity-index schedule; each trading date opens the prior calendar day at 18:00 ET (Monday opens Sunday 18:00 ET) and closes 17:00 ET; daily maintenance break is 17:00–18:00 ET between sessions.
+- **DST:** explicit offset-bearing intervals; Monday 2026-11-02 opens Sunday 2026-11-01 at 18:00 EST (`-05:00`), while sessions before 2026-11-01 carry EDT (`-04:00`).
+- **Holiday/early-close reconciliations:**
+  - **Labor Day:** no 2026-09-07 trade date; session `2026-09-08` combines Sunday 2026-09-06 18:00 EDT → Monday 2026-09-07 13:00 EDT and Monday 2026-09-07 18:00 EDT → Tuesday 2026-09-08 17:00 EDT.
+  - **Thanksgiving:** no 2026-11-26 trade date; session `2026-11-27` combines Wednesday 2026-11-25 18:00 EST → Thursday 2026-11-26 13:00 EST and Thursday 2026-11-26 18:00 EST → Friday 2026-11-27 13:15 EST. `CalendarLoader` validation produced **2,295 trading minutes**, reproducing the preflight vendor group (1,140 + 1,155).
+  - **Christmas:** 2026-12-24 early close 13:15 ET; 2026-12-25 closed; 2026-12-28 opens Sunday 2026-12-27 18:00 EST.
+  - **Columbus Day (2026-10-12)** and **Veterans Day (2026-11-11)** remain normal trading sessions.
+- **Source basis:** CME Group Holiday and Trading Hours (`cmegroup.com/tools-information/holiday-calendar.html`, `cmegroup.com/trading-hours.html`) and 2026 CME clearing advisories (Labor Day, Thanksgiving, Christmas), corroborated by published CME holiday schedule summaries accessed 2026-12-21. CME notes holiday hours are subject to change; the pinned version/hash above is authoritative for this milestone and must be reconfirmed before any later extension.
+- **Validation:** loaded successfully with `CalendarLoader.load` (85 sessions, 3 closed dates); `TradingDateBounds` test coverage verifies DST, early closes, and naive-midnight partiality.
+
+## 3. Approved metadata policy (D03/D06)
+
+- **Instrument:** single actual contract `MNQZ6`; product `MNQ`; group `NQ`; venue `XCME`.
+- **Stable contract ID:** `MNQ|XCME|MNQZ6`; ticker `MNQZ6` is the vendor alias.
+- **Effective dates:** first trade date `2025-09-19`; last trade/settlement date `2026-12-18`; active on the evaluation window (November 2026) and resolved via historical point-in-time lookup with the as-of date.
+- **Tick / currency / multiplier:** trade tick `0.25` (vendor-verified); currency `USD`; multiplier **USD 2 per point** for CME MNQ (CME contract-specification fact, not returned by the contracts endpoint; confirm against official CME contract specs during TP-M1.2 certification).
+- **Validation policy:** root-only or unknown metadata is rejected (`MD_METADATA_UNKNOWN`); ticker/product/venue/tick/date mismatches, spreads/combinations, inactive as-of dates, and missing required fields are rejected. Implemented in `MassiveHistoricalProvider.resolveContract` / `MassiveContractCodec` and covered by T03 tests.
+- **Manifest policy:** dataset manifest pins ticker `MNQZ6`, product `MNQ`, venue `XCME`, contract ID, tick size, multiplier, currency, dates, and rights reference.
+
+## 4. Approved profile policy (§5.2 gap resolution)
+
+- **Restricted profile:** `TTFM_2027_POC_FIXED_H4_M15`.
+- **Effective configuration:** installed native defaults (`TtfmProfileConfig`, `SPEC_VERSION` 0.7) plus `forInstrument` injection of `contractId` and `tickSize` from instrument facts and `quantity` from `trading.backtesting.quantity`.
+- **Frozen mandatory defaults:** `minStopTicks=8`, `entryOffsetTicks=2`, `targetR=2.0`, `minRoomR=2.0`, cutoffs `confirmationCutoff=11:00 ET` / `entryCutoff=14:00 ET`, `flattenLeadMinutes=1`, `timeframePair=H4/M15`, `wickConfirmation=FOUR_HOUR_CLOSURE`, `smtMode=OFF`, `selectionPolicy=FIXED_4H_15M`.
+- **Overlay rule:** no new profile-settings configuration schema; any overlay key without an installed channel is rejected. `effective-config.yaml` and its hash are produced by TP-M1.3.
+- **Maintainer approval:** profile and metadata policies approved 2026-12-21 under the maintainer instruction to treat approvals as granted.
+
+## 5. Local DB readiness (U3)
+
+- **Service:** `docker compose -f compose.timescaledb.yaml up -d --wait` brought up the pinned image `timescale/timescaledb:2.23.1-pg17@sha256:a6581100f2f1cd1e03a29a94a49c488a174de65e57301c04de255804645e5a31`, binding `127.0.0.1:5432`; container healthy.
+- **Credentials:** four local passwords generated for this environment and stored only in owner-only `/tmp/opencode/tp-m1-db.env` (mode `0600`, outside the repository); no secrets are committed or echoed.
+- **Bootstrap:** compose initialization ran `scripts/market-data/bootstrap.sql`; server reports PostgreSQL 17.6 and TimescaleDB 2.23.1; UTC session timezone.
+- **Migrations:** applied packaged `V001`–`V007` through Flyway 12.11.0 as `market_data_migrator`; result `migrated=7 target=007`.
+- **Readiness CLI:** both operational roles passed from the packaged jar:
+  - `market_data_reader`: `DatabaseReady profile=timescaledb`, exit `0`.
+  - `market_data_writer`: `DatabaseReady profile=timescaledb`, exit `0`.
+- **Startup test:** `DatabaseProfileStartupTest` — 14 tests, 0 failures, 0 errors, 0 skipped.
+
+## 6. Synthetic CI
+
+- `./mvnw -B verify`: **BUILD SUCCESS** — 298 `trading-app` tests, 0 failures/errors/skipped; compilation with Error Prone, architecture checks, Spotless, and aggregate JaCoCo coverage gate green.
+- Network-disabled offline smoke (`unshare --user --map-current-user --net -- ./mvnw -B -o -pl trading-app -am '-Dtest=SyntheticReplayTest,DatabaseProfileStartupTest#offlineReplayDoesNotCreateOrConnectToDatabase' -Dsurefire.failIfNoSpecifiedTests=false test`): **BUILD SUCCESS** — 3 tests, 0 failures/errors/skipped.
+
+## 7. G1 decision
+
+All four G1 threshold components are satisfied:
+
+1. Written scoped data authorization — recorded (U1).
+2. Approved calendar/metadata/profile policies — pinned and recorded (U2).
+3. Local DB readiness — running, migrated through V007, readiness verified for reader and writer (U3).
+4. Synthetic CI — verify and network-disabled smoke green.
+
+**G1 PASS (2026-12-21).** U2 and U3 are closed; TP-M1.2 may proceed using the pinned calendar hash and local database. Licensed acquisition/persistence still executes only through the authorized TP-M1 path; the licensed benchmark remains unverified and outside the `BACKTEST`-only POC.

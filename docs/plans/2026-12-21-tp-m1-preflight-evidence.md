@@ -136,7 +136,7 @@ The authoritative dated schedule could not be obtained programmatically. **Maint
 
 ### 4.4 Status and carry-forward
 
-- **Calendar hash pin (D04) deferred**: no calendar file exists yet to hash. TP-M1.2 creates the pinned calendar YAML (format reference: `data/synthetic/holiday-closures/calendar.yaml`, `data/synthetic/dst-transition/calendar.yaml` — 7 synthetic fixtures present), computes and records its hash, then reconciles **all** label anomalies: the Thanksgiving grouping (reproduced here), the Nov 11–12 short groups and Nov 1 DST transition (carried forward from spec §2.1; not probed in preflight to keep probe scope minimal), and the 13:15 ET Nov 27 close anomaly.
+- **Calendar pinned 2026-12-21 (U2, D04):** local `data/licensed/calendar.yaml` (`id: CME`, `version: CME-MNQ-2026-12-21`, SHA-256 `261b1fda5ba76cff08f22afd51b00a3009e0653a18b2cf212e9061345e01e88a`; 85 sessions across 2026-09-01–2026-12-31). It reproduces the Thanksgiving 2,295-minute (1,140 + 1,155) grouping, the Nov 1 DST offset change, the Sep 7 Labor Day combined session, and the Dec 24/25 Christmas schedule. See [G1 readiness evidence §2](2026-12-21-tp-m1-g1-readiness-evidence.md) for the policy and sources. TP-M1.2 still reconciles label anomalies against this pinned file with discrepancy evidence.
 - D04 governs throughout: **pinned calendar supersedes vendor session labels**; vendor labels are never treated as authoritative, and anomalies are never assumed to be errors or holidays without calendar evidence.
 
 ## 5. Task 5 — MNQZ6 contract identity (D03/D06)
@@ -171,12 +171,7 @@ unshare --user --map-current-user --net -- ./mvnw -B -o -pl trading-app -am \
 
 Result: `Tests run: 1, Failures: 0, Errors: 0, Skipped: 0` — `BUILD SUCCESS`, exit 0.
 
-**TimescaleDB readiness — BLOCKED (user action).**
-
-- Docker daemon running (v29.10.1); `compose.timescaledb.yaml` present.
-- TimescaleDB container not started; `MARKET_DATA_DB_ADMIN_PASSWORD`, `MARKET_DATA_DB_MIGRATOR_PASSWORD`, `MARKET_DATA_DB_READER_PASSWORD`, `MARKET_DATA_DB_WRITER_PASSWORD` not exported (`MARKET_DATA_DB_PORT` optional).
-
-**Unblock steps:** export the four `MARKET_DATA_DB_*` passwords → `docker compose -f compose.timescaledb.yaml up -d --wait` → then verify migrations-current and run `DatabaseProfileStartupTest` / `TimescaleM1StagerIntegrationTest`. "Migrations current" is **not** claimed until that check has actually run.
+**TimescaleDB readiness — PASS (U3, 2026-12-21).** Pinned compose service started healthy on loopback; four local passwords generated and held only in owner-only `/tmp/opencode/tp-m1-db.env` (outside the repository). Flyway 12.11.0 applied packaged migrations `V001`–`V007` as `market_data_migrator` (`migrated=7 target=007`); packaged readiness CLI reported `DatabaseReady profile=timescaledb` (exit 0) for both `market_data_reader` and `market_data_writer`; `DatabaseProfileStartupTest` passed 14/14. See [G1 readiness evidence §5](2026-12-21-tp-m1-g1-readiness-evidence.md).
 
 ## 7. Task 7 — decision records (D01, D05, D06)
 
@@ -186,7 +181,7 @@ Result: `Tests run: 1, Failures: 0, Errors: 0, Skipped: 0` — `BUILD SUCCESS`, 
 | D05 | Reviewed native rule definitions | **REQUESTED.** `native-rule-coverage.csv` (implemented / excluded / not-applicable + justification) frozen from installed P3 code + archived fixtures at TP-M1.4 task 2; maintainer review required (D-R8). G3 real-label half stays PENDING meanwhile (D-R3/D-R4). |
 | D06 | Cost model | **SETTLED (plan level).** `POC_BASE` — fees / slippage / spread from `trading.backtesting` properties (`fee-per-contract-per-side`, `slippage-ticks-per-market-or-stop-fill`, `spread-ticks`). No broker-cost claims (R3); stressed-cost arms E11–E12 remain pre-registered optional named diagnostics only. |
 
-Also recorded: **D03** contract identity resolved by §5 probes; **D04** calendar pin OPEN by §4; **D09** unchanged — evaluation dates and effective profile freeze before inspecting any evaluation trade (TP-M1.5).
+Also recorded: **D03** contract identity resolved by §5 probes; **D04** calendar pinned 2026-12-21 (see G1 readiness evidence §2); **D09** unchanged — evaluation dates and effective profile freeze before inspecting any evaluation trade (TP-M1.5).
 
 ## 8. TP-M1.0 exit assessment
 
@@ -200,13 +195,10 @@ Also recorded: **D03** contract identity resolved by §5 probes; **D04** calenda
 **Closed items:**
 
 1. **G1 written rights confirmation** — recorded 2026-12-21 (U1, §3); explicit TP-M1.1 go-ahead recorded under D-R11.
+2. **Authoritative dated CME Sep–Dec 2026 schedule** — pinned 2026-12-21 (U2, §4.4; SHA-256 `261b1fda5ba76cff08f22afd51b00a3009e0653a18b2cf212e9061345e01e88a`).
+3. **TimescaleDB startup + `MARKET_DATA_DB_*` password export** — completed 2026-12-21 (U3, §6; migrations V001–V007 current; readiness CLI reader/writer pass).
 
-**Open items — maintainer/user actions:**
-
-1. **Authoritative dated CME Sep–Dec 2026 schedule** (or authorization of a user-supplied `data/licensed/calendar.yaml`) — TP-M1.2 hard dependency; hash pin deferred with it (U2).
-2. **TimescaleDB startup + `MARKET_DATA_DB_*` password export** — TP-M1.2/TP-M1.3 hard dependency (U3).
-
-U1 was recorded before TP-M1.1 execution; U2 and U3 remain open for their dependent packages.
+**G1 closure:** all G1 threshold components are recorded in [2026-12-21-tp-m1-g1-readiness-evidence.md](2026-12-21-tp-m1-g1-readiness-evidence.md). **No TP-M1.0/G1 open items remain.**
 
 ## 9. Reproducibility notes
 
