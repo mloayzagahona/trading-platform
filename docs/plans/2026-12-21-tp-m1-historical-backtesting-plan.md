@@ -117,7 +117,7 @@ Decomposition rules: a subtask is the smallest unit carrying its own test cycle 
 **TP-M1.4 — Fixtures and rule coverage (4.1–4.3 synthetic-only: no G1 needed; 4.4 user-gated)**
 
 - [x] **4.1** Synthetic oracle suite with exact §8.1 numbers — buy continuation stop 20000, protection 19990, gap-through entry 20000.25, target 20020.75, stop exit 19989.50; gross −21.50, fees 0.80, spread ledger 0.50, net −22.80 — plus T21/T22 ambiguity cases, T23 ledger accounting — deliverable: oracle suite green (`TpM1SyntheticOracleTest` plus existing simulator/ambiguity/ledger tests)
-- [ ] **4.2** `native-rule-coverage.csv` from installed P3 code + archived fixtures; freeze CISD interleaving, objective precedence, EQ/4H-wick context definitions with algorithm version — deliverable: coverage map → **maintainer review (D-R8)**
+- [x] **4.2** `native-rule-coverage.csv` from installed P3 code + archived fixtures; freeze CISD interleaving, objective precedence, EQ/4H-wick context definitions with algorithm version — deliverable: coverage map → **maintainer review (D-R8)** — generated at `docs/plans/2026-12-21-tp-m1-native-rule-coverage.csv`; D-R8 review pending
 - [ ] **4.3** Rule fixtures T18–T20 (bias/wick/alignment) + lifecycle T24 — verify: T18–T20, T24
 - [ ] **4.4** Real-label sourcing workstream (user supplies verified annotated MNQ/MNQZ6 examples; ≥14-day blind relabel before any source-fidelity claim, D-R3/D-R4) — deliverable: G3 real half resolves
 
