@@ -12,9 +12,14 @@ import java.time.Instant;
 /** JDBC adapter over the migrator-owned published-only reader interface. */
 final class ControlledSnapshotSql {
   static SnapshotException readFailure(SQLException failure, String reason) {
-    return "MD006".equals(failure.getSQLState())
-        ? new SnapshotException("DATA_ACCESS_DENIED", "snapshot access suspended")
-        : new SnapshotException("MD_SNAPSHOT_UNAVAILABLE", reason);
+    if ("MD006".equals(failure.getSQLState())) {
+      return new SnapshotException("DATA_ACCESS_DENIED", "snapshot access suspended");
+    }
+    if ("MD007".equals(failure.getSQLState())) {
+      return new SnapshotException(
+          "MD_SNAPSHOT_UNAVAILABLE", "snapshot reads require read committed isolation");
+    }
+    return new SnapshotException("MD_SNAPSHOT_UNAVAILABLE", reason);
   }
 
   String currentSnapshotId(Connection connection, String profileId) throws SQLException {

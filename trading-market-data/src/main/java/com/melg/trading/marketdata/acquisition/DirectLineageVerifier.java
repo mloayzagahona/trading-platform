@@ -26,12 +26,16 @@ final class DirectLineageVerifier {
       AcquisitionPlan plan,
       StagedDataset staged,
       LineageFiles.StageReceipt receipt,
-      String receiptDigest)
+      String receiptDigest,
+      Runnable requireAccess)
       throws IOException {
+    requireAccess.run();
     verifyArtifactDigest(acquisitionRoot, plan, staged);
     Checkpoint checkpoint = LineageCheckpoints.requireCheckpoint(acquisitionRoot, plan.planId());
     LineageCheckpoints.verifyShape(checkpoint, plan);
-    Map<String, MinuteBar> replayed = verifyDirectPages(acquisitionRoot, plan);
+    requireAccess.run();
+    Map<String, MinuteBar> replayed = verifyDirectPages(acquisitionRoot, plan, requireAccess);
+    requireAccess.run();
     verifyReplayedDigest(acquisitionRoot, plan, staged, replayed);
     String manifestDigest = LineageCheckpoints.digest(checkpoint);
     return new PublicationEvidence.Lineage(
@@ -68,7 +72,7 @@ final class DirectLineageVerifier {
   }
 
   private static Map<String, MinuteBar> verifyDirectPages(
-      Path acquisitionRoot, AcquisitionPlan plan) throws IOException {
+      Path acquisitionRoot, AcquisitionPlan plan, Runnable requireAccess) throws IOException {
     RawPageArchive archive = new RawPageArchive(acquisitionRoot);
     AcquisitionCheckpoint checkpoints = new AcquisitionCheckpoint(acquisitionRoot);
     RangeFetchLoop replay =
@@ -78,7 +82,9 @@ final class DirectLineageVerifier {
             checkpoints,
             plan,
             plan.windowEnd(),
-            Clock.fixed(plan.asOf(), ZoneOffset.UTC));
+            Clock.fixed(plan.asOf(), ZoneOffset.UTC),
+            null,
+            requireAccess);
     return replay.replayComplete();
   }
 

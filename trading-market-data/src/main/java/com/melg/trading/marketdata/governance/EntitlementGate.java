@@ -11,7 +11,7 @@ import java.time.Instant;
 import java.util.Objects;
 
 /** Authorizes exactly one scope without calling a protected collaborator. */
-public final class EntitlementGate implements DataAccessGate {
+public final class EntitlementGate implements DataAccessGate, LicensedAccessGate {
   private final InputOriginVerifier origins;
   private final EntitlementLookup evidence;
   private final RevocationGate revocations;
@@ -29,6 +29,26 @@ public final class EntitlementGate implements DataAccessGate {
 
   @Override
   public void require(AccessScope scope, Instant now) {
+    Origin origin = requireOrigin(scope, now);
+    if (origin == Origin.SYNTHETIC) {
+      return;
+    }
+    if (origin != Origin.LICENSED) {
+      throw new DataAccessDeniedException(Reason.UNVERIFIED_ORIGIN);
+    }
+    requireCovered(scope, now);
+  }
+
+  @Override
+  public void requireLicensed(AccessScope scope, Instant now) {
+    Origin origin = requireOrigin(scope, now);
+    if (origin != Origin.LICENSED) {
+      throw new DataAccessDeniedException(Reason.UNVERIFIED_ORIGIN);
+    }
+    requireCovered(scope, now);
+  }
+
+  private Origin requireOrigin(AccessScope scope, Instant now) {
     if (scope == null
         || now == null
         || scope.operation() == null
@@ -41,13 +61,10 @@ public final class EntitlementGate implements DataAccessGate {
     if (scope.datasetId() != null && revocations != RevocationGate.NONE) {
       revocations.requireActive(new DatasetId(scope.datasetId()));
     }
-    Origin origin = verifiedOrigin(scope);
-    if (origin == Origin.SYNTHETIC) {
-      return;
-    }
-    if (origin != Origin.LICENSED) {
-      throw new DataAccessDeniedException(Reason.UNVERIFIED_ORIGIN);
-    }
+    return verifiedOrigin(scope);
+  }
+
+  private void requireCovered(AccessScope scope, Instant now) {
     if (!hasValue(scope.account()) || !covered(scope, now)) {
       throw new DataAccessDeniedException(Reason.UNCOVERED_SCOPE);
     }

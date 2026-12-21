@@ -35,6 +35,7 @@ final class ResearchReplayObservation implements ResearchReplaySink {
   @Override
   public void onReset(RootSeed seed) {
     analysis.reset(seed);
+    inspector.onReset(seed);
   }
 
   @Override
@@ -47,6 +48,7 @@ final class ResearchReplayObservation implements ResearchReplaySink {
   public void onStrict(Instant asOf, List<StrictInput> inputs) {
     events.add(new Strict(asOf, inputs));
     values.addAll(analysis.accept(asOf, inputs));
+    inspector.onStrict(asOf);
   }
 
   List<Event> events() {

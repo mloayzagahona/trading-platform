@@ -21,6 +21,7 @@ import com.melg.trading.core.marketdata.MarketFrame;
 import com.melg.trading.core.marketdata.MinuteBar;
 import com.melg.trading.core.marketdata.PublicationEvidence.Rights;
 import com.melg.trading.core.marketdata.Quality;
+import com.melg.trading.core.marketdata.RevocationGate;
 import com.melg.trading.core.marketdata.RollPolicy;
 import com.melg.trading.core.marketdata.RollPolicy.Candidate;
 import com.melg.trading.core.marketdata.RollPolicy.CutoffKind;
@@ -539,6 +540,41 @@ class CanonicalCsvSnapshotRepositoryTest {
     assertEquals("DATA_ACCESS_DENIED", failure.category());
     assertFalse(failure.getMessage().contains("protected-profile-sentinel"));
     assertNull(failure.getCause());
+  }
+
+  @Test
+  void revokedDatasetIsDeniedBeforeHostCallback() throws Exception {
+    CalendarDefinition calendar = calendar(START, END);
+    DatasetId id = new DatasetId("revoked-generation");
+    writeGeneration(
+        base,
+        id,
+        PROFILE,
+        List.of(minute(T1430, "20000.25"), minute(T1431, "20000.50"), minute(T1432, "20000.75")),
+        calendar,
+        START,
+        END,
+        Optional.empty());
+    Inputs inputs = inputs(PROFILE, START, END, List.of(calendar));
+    AtomicBoolean callback = new AtomicBoolean();
+    RevocationGate revoked =
+        dataset -> {
+          throw new DataAccessDeniedException(Reason.REVOKED);
+        };
+    CanonicalCsvSnapshotRepository repository =
+        new CanonicalCsvSnapshotRepository(
+            base,
+            profile -> {},
+            ignored -> {
+              callback.set(true);
+              return inputs;
+            },
+            revoked);
+
+    SnapshotException failure = assertThrows(SnapshotException.class, () -> repository.open(id));
+
+    assertEquals("DATA_ACCESS_DENIED", failure.category());
+    assertFalse(callback.get());
   }
 
   @Test

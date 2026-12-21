@@ -1,7 +1,9 @@
 package com.melg.trading.app.marketdata;
 
+import com.melg.trading.core.marketdata.AccessScope;
 import com.melg.trading.core.marketdata.DataAccessDeniedException;
 import com.melg.trading.core.marketdata.DataAccessDeniedException.Reason;
+import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.RevocationCoordinator;
 import com.melg.trading.core.marketdata.RevocationScope;
 import com.melg.trading.marketdata.governance.PurgeEvidence;
@@ -42,11 +44,17 @@ public final class DatasetPurgeCommand {
     this.clock = Objects.requireNonNull(clock, "clock");
   }
 
-  public PurgeEvidence terminate(RevocationScope scope, Instant effectiveAt) {
-    if (scope == null || effectiveAt == null || effectiveAt.isAfter(clock.instant())) {
+  public PurgeEvidence terminate(AccessScope authorization, Instant effectiveAt) {
+    if (authorization == null
+        || effectiveAt == null
+        || authorization.datasetId() == null
+        || authorization.datasetId().isBlank()
+        || effectiveAt.isAfter(clock.instant())) {
       throw new DataAccessDeniedException(Reason.INVALID_REQUEST);
     }
-    revocations.suspend(scope, effectiveAt);
+    RevocationScope scope = new RevocationScope(new DatasetId(authorization.datasetId()));
+    revocations.suspend(authorization, effectiveAt);
+    revocations.requireDurablyEffective(scope.datasetId());
     PurgeInventory copies;
     try {
       copies = Objects.requireNonNull(inventory.inspect(scope));

@@ -1,5 +1,6 @@
 package com.melg.trading.app.marketdata;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -31,6 +32,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -41,7 +43,16 @@ class DatasetPurgeCommandTest {
   private static final AccessScope ACCESS =
       new AccessScope(
           Operation.STORE, "request", "source", "account", SCOPE.datasetId().value(), null);
-  private final RevocationCoordinator revocations = new RevocationCoordinator(CLOCK);
+  private static final List<Location> COMPLETE_LOCATIONS =
+      List.of(
+          new Location("database-copy", Kind.DATABASE, false, Set.of()),
+          new Location("aggregate-copy", Kind.AGGREGATE, false, Set.of()),
+          new Location("archive-copy", Kind.ARCHIVE, false, Set.of()),
+          new Location("cache-copy", Kind.CACHE, false, Set.of()),
+          new Location("derived-copy", Kind.DERIVED, false, Set.of()),
+          new Location("recovery-copy", Kind.RECOVERY, false, Set.of()));
+  private final RevocationCoordinator revocations =
+      new RevocationCoordinator(CLOCK, (scope, effectiveAt) -> {}, (scope, now) -> {});
   @TempDir Path root;
 
   @Test
@@ -49,23 +60,17 @@ class DatasetPurgeCommandTest {
       throws Exception {
     Path copy = Files.writeString(root.resolve("archive"), "row-value-sentinel");
     var command =
-        new DatasetPurgeCommand(
-            revocations,
-            scope -> {
-              assertEquals(SCOPE, scope);
-              assertSuspended();
-              return new PurgeInventory(
-                  List.of(new Location("copy-a", Kind.ARCHIVE, false, Set.of())));
-            },
-            location -> {
-              assertSuspended();
-              Files.deleteIfExists(copy);
-            },
-            CLOCK);
+        completeCommand(location -> {
+          assertSuspended();
+          if (location.kind() == Kind.ARCHIVE) {
+            Files.deleteIfExists(copy);
+          }
+        });
     for (int repetition = 0; repetition < 2; repetition++) {
-      var evidence = command.terminate(SCOPE, NOW);
+      var evidence = command.terminate(ACCESS, NOW);
       assertTrue(evidence.complete());
-      assertEquals(Outcome.REMOVED, evidence.locations().getFirst().outcome());
+      assertTrue(evidence.locations().stream().allMatch(row -> row.outcome() == Outcome.REMOVED));
+      assertEquals(COMPLETE_LOCATIONS.size(), evidence.locations().size());
       assertEquals(NOW, evidence.recordedAt());
       assertFalse(evidence.recoverableCopyRemains());
       assertFalse(Files.exists(copy));
@@ -75,32 +80,51 @@ class DatasetPurgeCommandTest {
 
   @Test
   void sharedArtifactsAreEvaluatedForRemainingAuthorizedReferences() {
+    var shared =
+        new Location("shared-cache", Kind.CACHE, true, Set.of("authorized-reference-sentinel"));
+    var locations =
+        COMPLETE_LOCATIONS.stream()
+            .map(location -> location.kind() == Kind.CACHE ? shared : location)
+            .toList();
     var evidence =
         command(
-                new Location(
-                    "shared-cache", Kind.CACHE, true, Set.of("authorized-reference-sentinel")),
+                new PurgeInventory(locations),
                 location -> {
-                  throw new AssertionError("purged authorized references");
+                  if (location.locationId().equals("shared-cache")) {
+                    throw new AssertionError("purged authorized references");
+                  }
                 })
-            .terminate(SCOPE, NOW);
+            .terminate(ACCESS, NOW);
     assertFalse(evidence.complete());
-    assertEquals(Outcome.BINDING_EXCEPTION, evidence.locations().getFirst().outcome());
+    var exception =
+        evidence.locations().stream()
+            .filter(row -> row.locationId().equals("shared-cache"))
+            .findFirst()
+            .orElseThrow();
+    assertEquals(Outcome.BINDING_EXCEPTION, exception.outcome());
     assertFalse(evidence.toString().contains("sentinel"));
   }
 
   @Test
   void recoverableWalOrBackupBlocksRealData() {
     var evidence =
-        command(
-                new Location("recovery", Kind.RECOVERY, false, Set.of()),
+        completeCommand(
                 location -> {
-                  throw new IllegalStateException(
-                      "credential-sentinel /private/path-sentinel row-value-sentinel");
+                  if (location.kind() == Kind.RECOVERY) {
+                    throw new IllegalStateException(
+                        "credential-sentinel /private/path-sentinel row-value-sentinel");
+                  }
                 })
-            .terminate(SCOPE, NOW);
+            .terminate(ACCESS, NOW);
+    assertFalse(evidence.complete());
     assertTrue(evidence.recoverableCopyRemains());
-    assertEquals(Outcome.FAILED, evidence.locations().getFirst().outcome());
-    assertEquals("PURGE_ACTION_FAILED", evidence.locations().getFirst().failureCategory());
+    var failure =
+        evidence.locations().stream()
+            .filter(row -> row.kind() == Kind.RECOVERY)
+            .findFirst()
+            .orElseThrow();
+    assertEquals(Outcome.FAILED, failure.outcome());
+    assertEquals("PURGE_ACTION_FAILED", failure.failureCategory());
     assertFalse(evidence.toString().contains("sentinel"));
     assertThrows(
         DataAccessDeniedException.class,
@@ -111,9 +135,8 @@ class DatasetPurgeCommandTest {
 
   @Test
   void readinessRequiresExactVerifiedApprovalAndCompleteEvidence() {
-    var evidence =
-        command(new Location("copy", Kind.DERIVED, false, Set.of()), location -> {})
-            .terminate(SCOPE, NOW);
+    var evidence = completeCommand(location -> {}).terminate(ACCESS, NOW);
+    assertTrue(evidence.complete());
     for (var approval :
         List.of(
             Optional.<EntitlementEvidence>empty(),
@@ -142,11 +165,24 @@ class DatasetPurgeCommandTest {
   }
 
   @Test
+  void readinessDeniesEvidenceMissingTrackedLocationKind() {
+    var missingKind =
+        COMPLETE_LOCATIONS.stream().filter(location -> location.kind() != Kind.RECOVERY).toList();
+    var evidence = command(new PurgeInventory(missingKind), location -> {}).terminate(ACCESS, NOW);
+    assertFalse(evidence.complete());
+    assertTrue(evidence.recoverableCopyRemains());
+    var authorized = readiness(approval(SCOPE.datasetId().value(), NOW.plusSeconds(1), true));
+    assertThrows(DataAccessDeniedException.class, () -> authorized.require(ACCESS, evidence, NOW));
+  }
+
+  @Test
   void completePurgeForDifferentDatasetDoesNotGrantReadiness() {
     var different = new RevocationScope(new DatasetId("protected-dataset-sentinel"));
-    var evidence =
-        command(new Location("copy", Kind.DERIVED, false, Set.of()), location -> {})
-            .terminate(different, NOW);
+    var differentAccess =
+        new AccessScope(
+            Operation.STORE, "request", "source", "account", different.datasetId().value(), null);
+    var evidence = completeCommand(location -> {}).terminate(differentAccess, NOW);
+    assertTrue(evidence.complete());
     var authorized = readiness(approval(SCOPE.datasetId().value(), NOW.plusSeconds(1), true));
     assertThrows(DataAccessDeniedException.class, () -> authorized.require(ACCESS, evidence, NOW));
     assertFalse(evidence.toString().contains("protected-dataset-sentinel"));
@@ -155,24 +191,127 @@ class DatasetPurgeCommandTest {
   @Test
   void futureTerminationDoesNotDeleteBeforeSuspension() {
     var command =
-        command(
-            new Location("copy", Kind.DATABASE, false, Set.of()),
-            location -> {
-              throw new AssertionError("deleted before suspension");
-            });
+        completeCommand(location -> {
+          throw new AssertionError("deleted before suspension");
+        });
     assertThrows(
-        DataAccessDeniedException.class, () -> command.terminate(SCOPE, NOW.plusSeconds(1)));
+        DataAccessDeniedException.class, () -> command.terminate(ACCESS, NOW.plusSeconds(1)));
     revocations.requireActive(SCOPE.datasetId());
   }
 
-  private DatasetPurgeCommand command(Location location, PurgeAction action) {
+  @Test
+  void purgeRequiresAuthorityConfirmedEffectiveRevocation() {
+    var unconfirmed =
+        new RevocationCoordinator(
+            CLOCK, (scope, effectiveAt) -> {}, (scope, now) -> {}, dataset -> false);
+    var inspected = new AtomicInteger();
+    var purged = new AtomicInteger();
+    var command =
+        new DatasetPurgeCommand(
+            unconfirmed,
+            scope -> {
+              inspected.incrementAndGet();
+              return new PurgeInventory(COMPLETE_LOCATIONS);
+            },
+            location -> purged.incrementAndGet(),
+            CLOCK);
+    assertThrows(DataAccessDeniedException.class, () -> command.terminate(ACCESS, NOW));
+    assertEquals(0, inspected.get());
+    assertEquals(0, purged.get());
+
+    var failingAuthority =
+        new RevocationCoordinator(
+            CLOCK,
+            (scope, effectiveAt) -> {},
+            (scope, now) -> {},
+            dataset -> {
+              throw new IllegalStateException("credential-sentinel");
+            });
+    var failingCommand =
+        new DatasetPurgeCommand(
+            failingAuthority,
+            scope -> {
+              inspected.incrementAndGet();
+              return new PurgeInventory(COMPLETE_LOCATIONS);
+            },
+            location -> purged.incrementAndGet(),
+            CLOCK);
+    DataAccessDeniedException denied =
+        assertThrows(DataAccessDeniedException.class, () -> failingCommand.terminate(ACCESS, NOW));
+    assertFalse(denied.getMessage().contains("sentinel"));
+    assertEquals(0, inspected.get());
+    assertEquals(0, purged.get());
+  }
+
+  @Test
+  void unauthorizedTerminationHasNoInventoryOrPurgeSideEffect() {
+    var denial = new DataAccessDeniedException(Reason.INVALID_REQUEST);
+    var coordinator =
+        new RevocationCoordinator(
+            CLOCK,
+            (scope, effectiveAt) -> {
+              throw new AssertionError("unauthorized suspension reached database access");
+            },
+            (scope, now) -> {
+              throw denial;
+            });
+    var inspected = new AtomicInteger();
+    var purged = new AtomicInteger();
+    var command =
+        new DatasetPurgeCommand(
+            coordinator,
+            scope -> {
+              inspected.incrementAndGet();
+              return new PurgeInventory(List.of());
+            },
+            location -> purged.incrementAndGet(),
+            CLOCK);
+    assertSame(
+        denial,
+        assertThrows(DataAccessDeniedException.class, () -> command.terminate(ACCESS, NOW)));
+    assertEquals(0, inspected.get());
+    assertEquals(0, purged.get());
+    assertDoesNotThrow(() -> coordinator.requireActive(SCOPE.datasetId()));
+  }
+
+  @Test
+  void readinessRejectsSyntheticOriginEvenWithCompletePurgeEvidence() {
+    var evidence = completeCommand(location -> {}).terminate(ACCESS, NOW);
+    assertTrue(evidence.complete());
+    var synthetic =
+        new EntitlementGate(
+            scope -> Origin.SYNTHETIC,
+            (scope, now) -> {
+              throw new AssertionError("synthetic path accessed licensed evidence");
+            });
+    var denied =
+        assertThrows(
+            DataAccessDeniedException.class,
+            () -> new RealDataReadiness(synthetic).require(ACCESS, evidence, NOW));
+    assertFalse(denied.getMessage().contains("sentinel"));
+  }
+
+  private DatasetPurgeCommand completeCommand(PurgeAction action) {
+    return command(new PurgeInventory(COMPLETE_LOCATIONS), action);
+  }
+
+  private DatasetPurgeCommand command(PurgeInventory inventory, PurgeAction action) {
     return new DatasetPurgeCommand(
-        revocations, scope -> new PurgeInventory(List.of(location)), action, CLOCK);
+        revocations,
+        scope -> {
+          assertSuspended(scope.datasetId());
+          return inventory;
+        },
+        action,
+        CLOCK);
   }
 
   private void assertSuspended() {
-    assertThrows(
-        DataAccessDeniedException.class, () -> revocations.requireActive(SCOPE.datasetId()));
+    assertSuspended(SCOPE.datasetId());
+  }
+
+  private void assertSuspended(DatasetId datasetId) {
+    assertThrows(DataAccessDeniedException.class, () -> revocations.requireActive(datasetId));
   }
 
   private static RealDataReadiness readiness(Optional<EntitlementEvidence> approval) {

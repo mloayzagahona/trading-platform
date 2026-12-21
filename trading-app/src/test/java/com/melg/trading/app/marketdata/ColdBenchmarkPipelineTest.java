@@ -35,7 +35,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TimeZone;
@@ -74,11 +73,29 @@ class ColdBenchmarkPipelineTest {
     var time = new ColdSyntheticProvider.Time();
     var provider = new ColdSyntheticProvider(root.resolve("pacing"), time);
     var calls = new AtomicInteger();
+    var gate = new EntitlementGate(scope -> Origin.SYNTHETIC, (scope, at) -> Optional.empty());
+    var scope =
+        new AccessScope(
+            AccessScope.Operation.ACQUIRE,
+            PROFILE,
+            SOURCE,
+            ACCOUNT,
+            null,
+            new AccessScope.PlannedRange(
+                ColdSyntheticProvider.range(ColdSyntheticProvider.FIRST).startInclusive(),
+                ColdSyntheticProvider.END));
     var result =
-        new ColdBenchmarkRunner(time, time::nanoTime)
+        new ColdBenchmarkRunner(
+                time,
+                time::nanoTime,
+                gate,
+                gate,
+                (authorization, attemptStarts) -> false,
+                (authorization, dataset) -> confirmedCommit(dataset))
             .run(
                 new Request(
                     Kind.SYNTHETIC,
+                    scope,
                     deadline -> {
                       calls.incrementAndGet();
                       return assertDoesNotThrow(() -> execute(provider, time, deadline));
@@ -137,9 +154,7 @@ class ColdBenchmarkPipelineTest {
         var attempts = provider.attempts();
         Instant from = ColdSyntheticProvider.range(ColdSyntheticProvider.FIRST).startInclusive();
         return new ExecutionOutcome(
-            attempts.size(),
-            paced(attempts),
-            false,
+            attempts,
             ColdCoverageEvidence.read(evidence, committed, from),
             committed.value(),
             "committed");
@@ -221,14 +236,11 @@ class ColdBenchmarkPipelineTest {
     }
   }
 
-  private static boolean paced(List<Instant> attempts) {
-    for (int index = 1; index < attempts.size(); index++) {
-      Instant start = attempts.get(index);
-      if (start.isBefore(attempts.get(index - 1).plusSeconds(15))
-          || (index >= 4 && start.isBefore(attempts.get(index - 4).plusSeconds(60)))) {
-        return false;
-      }
+  private static boolean confirmedCommit(DatasetId dataset) {
+    try (var reader = DATABASE.readerSource().getConnection()) {
+      return dataset.value().equals(new ControlledSnapshotSql().currentSnapshotId(reader, PROFILE));
+    } catch (SQLException exception) {
+      return false;
     }
-    return true;
   }
 }

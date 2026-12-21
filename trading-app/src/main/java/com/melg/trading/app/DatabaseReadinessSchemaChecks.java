@@ -78,11 +78,35 @@ final class DatabaseReadinessSchemaChecks {
       """
       SELECT to_regclass('market_data.access_revocation') IS NOT NULL
              AND to_regprocedure('market_data.access_revoked(uuid,timestamptz)') IS NOT NULL
+             AND to_regprocedure('market_data.dataset_suspended(uuid)') IS NOT NULL
              AND to_regprocedure('market_data.revoke_access(uuid,timestamptz)') IS NOT NULL
              AND to_regprocedure('market_data.drain_revoked_readers(uuid)') IS NOT NULL
              AND to_regprocedure('market_data.scheduled_reader_drain(integer,jsonb)') IS NOT NULL
              AND to_regprocedure('market_data.snapshot_assert_active(uuid)') IS NOT NULL
              AND to_regprocedure('market_data.restore_reader_access(uuid)') IS NOT NULL
              AND to_regprocedure('market_data.snapshot_assert_integrity(uuid)') IS NOT NULL
+             AND (SELECT count(*)
+                  FROM pg_attribute a
+                  JOIN pg_class c ON c.oid = a.attrelid
+                  JOIN pg_namespace n ON n.oid = c.relnamespace
+                  WHERE n.nspname = 'market_data'
+                    AND c.relname = 'access_revocation'
+                    AND a.attnum > 0
+                    AND NOT a.attisdropped
+                    AND ((a.attname = 'dataset_id'
+                          AND a.atttypid = 'uuid'::regtype
+                          AND a.attnotnull)
+                         OR (a.attname = 'effective_at'
+                             AND a.atttypid = 'timestamptz'::regtype
+                             AND a.attnotnull)
+                         OR (a.attname = 'recorded_at'
+                             AND a.atttypid = 'timestamptz'::regtype
+                             AND a.attnotnull)
+                         OR (a.attname = 'drain_job'
+                             AND a.atttypid = 'int4'::regtype
+                             AND NOT a.attnotnull)
+                         OR (a.attname = 'reader_blocked'
+                             AND a.atttypid = 'bool'::regtype
+                             AND a.attnotnull))) = 5
       """;
 }

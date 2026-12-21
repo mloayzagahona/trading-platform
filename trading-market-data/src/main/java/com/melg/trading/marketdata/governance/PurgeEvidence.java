@@ -3,6 +3,7 @@ package com.melg.trading.marketdata.governance;
 import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.marketdata.governance.PurgeInventory.Kind;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 
@@ -37,8 +38,17 @@ public record PurgeEvidence(
   }
 
   public boolean complete() {
-    return !locations.isEmpty()
-        && locations.stream().allMatch(row -> row.outcome() == Outcome.REMOVED);
+    if (locations.isEmpty()) {
+      return false;
+    }
+    EnumSet<Kind> covered = EnumSet.noneOf(Kind.class);
+    for (LocationResult row : locations) {
+      if (row.outcome() != Outcome.REMOVED) {
+        return false;
+      }
+      covered.add(row.kind());
+    }
+    return covered.equals(EnumSet.allOf(Kind.class));
   }
 
   public boolean recoverableCopyRemains() {

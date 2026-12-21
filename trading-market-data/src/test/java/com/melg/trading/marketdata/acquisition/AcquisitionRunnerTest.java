@@ -63,7 +63,9 @@ class AcquisitionRunnerTest {
 
   @Test
   void suspensionDiscardsInFlightProviderPageBeforeArchivingOrStaging() throws IOException {
-    var revocations = new RevocationCoordinator(Clock.fixed(END, ZoneOffset.UTC));
+    var revocations =
+        new RevocationCoordinator(
+            Clock.fixed(END, ZoneOffset.UTC), (scope, effectiveAt) -> {}, (scope, now) -> {});
     fixture.gate =
         new EntitlementGate(
             scope -> Origin.SYNTHETIC,
@@ -73,7 +75,10 @@ class AcquisitionRunnerTest {
             revocations);
     fixture.reply =
         query -> {
-          revocations.suspend(new RevocationScope(ID), END);
+          revocations.suspend(
+              new AccessScope(
+                  AccessScope.Operation.STORE, "governance", "source", "account", ID.value(), null),
+              END);
           return page(query, range(0, 4), null);
         };
 

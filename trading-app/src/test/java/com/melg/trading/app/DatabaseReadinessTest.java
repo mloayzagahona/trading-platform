@@ -266,6 +266,20 @@ class DatabaseReadinessTest {
         "ALTER TABLE market_data.access_revocation RENAME TO revocation_backup",
         "ALTER TABLE market_data.revocation_backup RENAME TO access_revocation",
         "DB_SCHEMA");
+    for (String column :
+        new String[] {"effective_at", "recorded_at", "drain_job", "reader_blocked"}) {
+      assertTamperRejected(
+          "ALTER TABLE market_data.access_revocation RENAME COLUMN "
+              + column
+              + " TO "
+              + column
+              + "_backup",
+          "ALTER TABLE market_data.access_revocation RENAME COLUMN "
+              + column
+              + "_backup TO "
+              + column,
+          "DB_SCHEMA");
+    }
     assertTamperRejected(
         "REVOKE pg_signal_backend FROM market_data_migrator",
         "GRANT pg_signal_backend TO market_data_migrator",
@@ -276,6 +290,13 @@ class DatabaseReadinessTest {
           "GRANT" + executeGrant + " TO " + grantee,
           "REVOKE" + executeGrant + " FROM " + grantee,
           "DB_ROLE");
+    }
+    String drainGrant = " EXECUTE ON FUNCTION market_data.drain_revoked_readers(uuid)";
+    execute("GRANT" + drainGrant + " TO " + WRITER);
+    try {
+      assertRejected(start(WRITER, DATABASE), "DB_ROLE");
+    } finally {
+      execute("REVOKE" + drainGrant + " FROM " + WRITER);
     }
     assertTamperRejected(
         "GRANT SELECT (dataset_id) ON market_data.access_revocation TO market_data_reader",

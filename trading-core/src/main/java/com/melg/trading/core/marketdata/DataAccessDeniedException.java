@@ -6,7 +6,8 @@ public final class DataAccessDeniedException extends RuntimeException {
     INVALID_REQUEST("request scope is incomplete or ambiguous"),
     UNVERIFIED_ORIGIN("input origin could not be verified"),
     UNCOVERED_SCOPE("current entitlement and retention evidence do not cover the request"),
-    REVOKED("dataset access is suspended");
+    REVOKED("dataset access is suspended"),
+    NOT_EFFECTIVE("dataset revocation is not yet effective");
 
     private final String description;
 

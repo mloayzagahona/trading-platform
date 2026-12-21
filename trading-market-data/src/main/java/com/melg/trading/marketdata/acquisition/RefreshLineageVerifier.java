@@ -20,8 +20,10 @@ final class RefreshLineageVerifier {
       AcquisitionPlan plan,
       StagedDataset staged,
       LineageFiles.StageReceipt receipt,
-      String receiptDigest)
+      String receiptDigest,
+      Runnable requireAccess)
       throws IOException {
+    requireAccess.run();
     String refreshId = RevisionEvidence.refreshId(plan, staged.id());
     Optional<RefreshCollection.Intent> intentOptional =
         AcquisitionFiles.readRecord(
@@ -43,9 +45,11 @@ final class RefreshLineageVerifier {
         || previousReceipt.direct() != previous.direct()) {
       throw LineageFiles.invalid("previous collection receipt does not match refresh intent");
     }
+    requireAccess.run();
     StoredPageVerifier.verifyPrevious(acquisitionRoot, intent, previous);
     String previousReceiptDigest =
         LineageFiles.fileDigest(LineageFiles.receiptPath(acquisitionRoot, intent.previousPlanId()));
+    requireAccess.run();
     Revision revision = resolveRevision(acquisitionRoot, refreshId, intent, plan, staged, receipt);
     RefreshCollection.Intent fingerprintIntent =
         intent.unchangedDigest() == null
@@ -66,9 +70,11 @@ final class RefreshLineageVerifier {
             .equals(LineageCheckpoints.sortedCandidateIds(plan))) {
       throw LineageFiles.invalid("refresh fetch checkpoint does not match the frozen plan");
     }
+    requireAccess.run();
     String manifestDigest =
         RefreshPageVerifier.verify(
             acquisitionRoot, plan, refreshFingerprint, refreshId, refreshCheckpoint);
+    requireAccess.run();
     return new PublicationEvidence.Lineage(
         PublicationEvidence.LineageKind.REFRESH,
         plan.planId(),

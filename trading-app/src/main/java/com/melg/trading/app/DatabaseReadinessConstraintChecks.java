@@ -49,14 +49,11 @@ final class DatabaseReadinessConstraintChecks {
       """;
   static final String V007_CONSTRAINT_CHECK =
       """
-      SELECT count(*) = 2
+      SELECT count(*) = 1
       FROM pg_constraint
       WHERE conrelid = 'market_data.access_revocation'::regclass AND convalidated
-        AND ((conname = 'access_revocation_pkey' AND contype = 'p'
-              AND pg_get_constraintdef(oid) = 'PRIMARY KEY (dataset_id)')
-             OR (conname = 'access_revocation_dataset_id_fkey' AND contype = 'f'
-                 AND confrelid = 'market_data.dataset_generation'::regclass
-                 AND pg_get_constraintdef(oid) LIKE 'FOREIGN KEY (dataset_id)%'))
+        AND conname = 'access_revocation_pkey' AND contype = 'p'
+        AND pg_get_constraintdef(oid) = 'PRIMARY KEY (dataset_id)'
       """;
   static final String CONTROLLED_FUNCTION_SECURITY_CHECK =
       """
@@ -93,6 +90,7 @@ final class DatabaseReadinessConstraintChecks {
         ('market_data.snapshot_assert_published(uuid)'),
         ('market_data.snapshot_assert_integrity(uuid)'),
         ('market_data.access_revoked(uuid,timestamptz)'),
+        ('market_data.dataset_suspended(uuid)'),
         ('market_data.revoke_access(uuid,timestamptz)'),
         ('market_data.drain_revoked_readers(uuid)'),
         ('market_data.scheduled_reader_drain(integer,jsonb)'),

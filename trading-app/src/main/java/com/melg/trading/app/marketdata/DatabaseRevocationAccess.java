@@ -1,5 +1,6 @@
 package com.melg.trading.app.marketdata;
 
+import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.RevocationCoordinator;
 import com.melg.trading.core.marketdata.RevocationScope;
 import com.melg.trading.core.marketdata.SnapshotException;
@@ -10,32 +11,51 @@ import java.util.Objects;
 import javax.sql.DataSource;
 
 /** Invokes controlled revocation operations using the local writer role. */
-public final class DatabaseRevocationAccess implements RevocationCoordinator.Access {
-  private final DataSource writer;
+public final class DatabaseRevocationAccess
+    implements RevocationCoordinator.Access, RevocationCoordinator.RevocationLookup {
+  private final DataSource database;
 
-  public DatabaseRevocationAccess(DataSource writer) {
-    this.writer = Objects.requireNonNull(writer, "writer");
+  public DatabaseRevocationAccess(DataSource database) {
+    this.database = Objects.requireNonNull(database, "database");
+  }
+
+  @Override
+  public boolean isRevoked(DatasetId datasetId) {
+    try (var connection = database.getConnection();
+        var statement =
+            connection.prepareStatement("SELECT market_data.dataset_suspended(?::uuid)")) {
+      statement.setString(1, datasetId.value());
+      try (var result = statement.executeQuery()) {
+        if (!result.next()) {
+          throw unavailable();
+        }
+        return result.getBoolean(1);
+      }
+    } catch (SQLException exception) {
+      throw unavailable();
+    }
   }
 
   @Override
   public void suspend(RevocationScope scope, Instant effectiveAt) {
-    boolean due =
+    boolean drained =
         execute(
             "SELECT market_data.revoke_access(?::uuid, ?::timestamptz)",
             scope,
             Objects.requireNonNull(effectiveAt, "effectiveAt"));
-    if (due && !execute("SELECT market_data.drain_revoked_readers(?::uuid)", scope, null)) {
+    if (!drained) {
       throw new SnapshotException(
-          "DATA_ACCESS_DENIED", "database reader sessions require draining");
+          "DATA_ACCESS_DENIED", "database reader sessions require draining before restoration");
     }
   }
 
+  /** Restores shared reader-role login after draining; never clears a dataset revocation. */
   public boolean restoreUnaffectedAccess(RevocationScope scope) {
     return execute("SELECT market_data.restore_reader_access(?::uuid)", scope, null);
   }
 
   private boolean execute(String sql, RevocationScope scope, Instant effectiveAt) {
-    try (var connection = writer.getConnection();
+    try (var connection = database.getConnection();
         var statement = connection.prepareStatement(sql)) {
       statement.setString(1, scope.datasetId().value());
       if (effectiveAt != null) {

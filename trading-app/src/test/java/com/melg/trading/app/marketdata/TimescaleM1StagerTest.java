@@ -10,11 +10,13 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 import com.melg.trading.app.DatabaseReadiness;
 import com.melg.trading.core.Timeframe;
+import com.melg.trading.core.marketdata.AccessScope;
 import com.melg.trading.core.marketdata.CoverageAssessment;
 import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.MarketDataMetadata;
 import com.melg.trading.core.marketdata.MinuteBar;
 import com.melg.trading.core.marketdata.Quality;
+import com.melg.trading.core.marketdata.RevocationCoordinator;
 import com.melg.trading.core.marketdata.StagingResult;
 import com.melg.trading.core.marketdata.StagingResult.Status;
 import com.melg.trading.marketdata.dataset.CanonicalM1;
@@ -26,6 +28,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -74,6 +77,7 @@ class TimescaleM1StagerTest {
   private static final String ID_PUB = "aaaa0000-0000-0000-0000-000000000010";
   private static final String ID_ZERO_ROW = "aaaa0000-0000-0000-0000-000000000011";
   private static final String ID_INGRESS = "aaaa0000-0000-0000-0000-000000000012";
+  private static final String ID_REVOKED = "aaaa0000-0000-0000-0000-000000000013";
   private static final String MIGRATOR = "market_data_migrator";
   private static final CoverageAssessment EXPECTED_COVERAGE = new CoverageAssessment(3, 2, 0, 1, 0);
 
@@ -508,6 +512,42 @@ class TimescaleM1StagerTest {
     assertEquals(1, metadataRowCount(id));
     assertEquals(1, attestationRowCount(id));
     assertEquals(1, generationState(id));
+  }
+
+  @Test
+  void revocationDuringCopyRollsBackStagedRows() throws Exception {
+    String id = ID_REVOKED;
+    Path artifact = base.resolve("snapshots").resolve(GENERATION_A);
+    writeArtifact(artifact, bars());
+    var coordinator =
+        new RevocationCoordinator(
+            Clock.systemUTC(), (scope, effectiveAt) -> {}, (scope, now) -> {});
+    var authorization =
+        new AccessScope(
+            AccessScope.Operation.STORE,
+            "governance",
+            "synthetic-source",
+            "synthetic-account",
+            id,
+            null);
+    var gate =
+        new EntitlementGate(
+            scope -> Origin.SYNTHETIC, (scope, now) -> Optional.empty(), coordinator);
+    var stager =
+        new TimescaleM1Stager(
+            metadata(),
+            writerSource(),
+            gate,
+            new DatabaseReadiness(writerSource(), WRITER),
+            () -> coordinator.suspend(authorization, Instant.EPOCH),
+            () -> {});
+
+    StagingResult result = stager.stage(new DatasetId(id), artifact);
+
+    assertEquals(Status.REJECTED, result.status(), () -> String.valueOf(result));
+    assertEquals("DATA_ACCESS_DENIED", result.category());
+    assertEquals(0, generationState(id));
+    assertEquals(0, candleRowCount(id));
   }
 
   @Test

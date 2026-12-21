@@ -1,71 +1,103 @@
 package com.melg.trading.app.marketdata;
 
-import static java.time.ZoneOffset.UTC;
+import static com.melg.trading.app.marketdata.ColdBenchmarkAcceptance.TARGET;
+import static com.melg.trading.app.marketdata.ColdBenchmarkAcceptance.classify;
+import static com.melg.trading.app.marketdata.ColdBenchmarkAcceptance.opaqueId;
+import static com.melg.trading.app.marketdata.ColdBenchmarkAcceptance.pacingCompliant;
 
 import com.melg.trading.app.marketdata.ColdBenchmarkResult.Coverage;
 import com.melg.trading.app.marketdata.ColdBenchmarkResult.Failure;
 import com.melg.trading.app.marketdata.ColdBenchmarkResult.Kind;
-import com.melg.trading.core.marketdata.MarketFrame;
+import com.melg.trading.core.marketdata.AccessScope;
+import com.melg.trading.core.marketdata.DataAccessGate;
+import com.melg.trading.core.marketdata.DatasetId;
+import com.melg.trading.marketdata.governance.LicensedAccessGate;
 import java.time.Clock;
-import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.EnumSet;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.LongSupplier;
-import java.util.regex.Pattern;
 
-/** Measures one explicitly supplied discovery-to-publication execution. */
+/**
+ * Measures one explicitly authorized discovery-to-publication execution. Elapsed acceptance uses
+ * the injected monotonic source; the wall clock supplies the absolute execution deadline.
+ */
 public final class ColdBenchmarkRunner {
-  private static final Duration TARGET = Duration.ofSeconds(600);
-  private static final Set<String> PRODUCTS = Set.of("NQ", "ES", "YM", "GC");
-  private static final int EXPECTED_COVERAGE = PRODUCTS.size() * MarketFrame.values().length;
-  private static final Pattern OPAQUE_ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_-]{0,127}");
+  /** Issued only after licensed authorization succeeds; result construction cannot forge it. */
+  public static final class LicensedAcceptance {
+    private LicensedAcceptance() {}
+  }
+
   private final Clock clock;
   private final LongSupplier nanoTime;
+  private final DataAccessGate accessGate;
+  private final LicensedAccessGate licensedGate;
+  private final CacheVerifier cacheVerifier;
+  private final CommitVerifier commitVerifier;
 
   @FunctionalInterface
   public interface Execution {
     ExecutionOutcome run(Instant deadline);
   }
 
-  public record Request(Kind kind, Execution execution) {
+  /** Independently checks whether the execution touched prior provider cache data. */
+  @FunctionalInterface
+  public interface CacheVerifier {
+    boolean priorCacheUsed(AccessScope authorization, List<Instant> attemptStarts);
+  }
+
+  /** Independently confirms that the dataset is the authoritative published commit. */
+  @FunctionalInterface
+  public interface CommitVerifier {
+    boolean confirmed(AccessScope authorization, DatasetId datasetId);
+  }
+
+  public record Request(Kind kind, AccessScope authorization, Execution execution) {
     public Request {
       Objects.requireNonNull(kind, "kind");
+      Objects.requireNonNull(authorization, "authorization");
       Objects.requireNonNull(execution, "execution");
     }
   }
 
   public record ExecutionOutcome(
-      int attempts,
-      boolean rateCompliant,
-      boolean priorCacheUsed,
+      List<Instant> attemptStarts,
       List<Coverage> coverage,
       String committedDatasetId,
       String checkpointDisposition) {
     public ExecutionOutcome {
-      if (attempts < 0) {
-        throw new IllegalArgumentException("attempts must be nonnegative");
-      }
+      attemptStarts = List.copyOf(attemptStarts);
       coverage = List.copyOf(coverage);
       committedDatasetId = opaqueId(committedDatasetId);
       checkpointDisposition = opaqueId(checkpointDisposition);
     }
   }
 
-  public ColdBenchmarkRunner() {
-    this(Clock.systemUTC(), System::nanoTime);
-  }
-
-  public ColdBenchmarkRunner(Clock clock, LongSupplier nanoTime) {
+  public ColdBenchmarkRunner(
+      Clock clock,
+      LongSupplier nanoTime,
+      DataAccessGate accessGate,
+      LicensedAccessGate licensedGate,
+      CacheVerifier cacheVerifier,
+      CommitVerifier commitVerifier) {
     this.clock = Objects.requireNonNull(clock, "clock");
     this.nanoTime = Objects.requireNonNull(nanoTime, "nanoTime");
+    this.accessGate = Objects.requireNonNull(accessGate, "accessGate");
+    this.licensedGate = Objects.requireNonNull(licensedGate, "licensedGate");
+    this.cacheVerifier = Objects.requireNonNull(cacheVerifier, "cacheVerifier");
+    this.commitVerifier = Objects.requireNonNull(commitVerifier, "commitVerifier");
   }
 
   public ColdBenchmarkResult run(Request request) {
+    Objects.requireNonNull(request, "request");
+    LicensedAcceptance acceptance = null;
+    if (request.kind() == Kind.LICENSED) {
+      licensedGate.requireLicensed(request.authorization(), clock.instant());
+      acceptance = new LicensedAcceptance();
+    } else {
+      accessGate.require(request.authorization(), clock.instant());
+    }
     Instant deadline = clock.instant().plus(TARGET);
     ExecutionOutcome outcome;
     long start = nanoTime.getAsLong();
@@ -83,59 +115,49 @@ public final class ColdBenchmarkRunner {
           List.of(),
           null,
           null,
-          failure);
+          failure,
+          null);
     }
     Duration elapsed = elapsedSince(start);
-    Failure failure = classify(outcome, elapsed);
+    boolean rateCompliant = pacingCompliant(outcome.attemptStarts());
+    boolean priorCacheUsed = priorCacheUsed(request.authorization(), outcome.attemptStarts());
+    boolean committed = commitConfirmed(request.authorization(), outcome.committedDatasetId());
+    Failure failure =
+        classify(outcome.coverage(), elapsed, rateCompliant, priorCacheUsed, committed);
     return new ColdBenchmarkResult(
         request.kind(),
         ColdBenchmarkResult.statusOf(failure),
         elapsed,
-        outcome.attempts(),
-        outcome.rateCompliant(),
-        outcome.priorCacheUsed(),
+        outcome.attemptStarts().size(),
+        rateCompliant,
+        priorCacheUsed,
         outcome.coverage(),
         outcome.committedDatasetId(),
         outcome.checkpointDisposition(),
-        failure);
+        failure,
+        failure == Failure.NONE ? acceptance : null);
   }
 
   private Duration elapsedSince(long start) {
     return Duration.ofNanos(nanoTime.getAsLong() - start);
   }
 
-  private static Failure classify(ExecutionOutcome outcome, Duration elapsed) {
-    if (elapsed.compareTo(TARGET) >= 0) return Failure.TIME_TARGET_MISSED;
-    if (!outcome.rateCompliant()) return Failure.RATE_VIOLATION;
-    if (outcome.priorCacheUsed()) return Failure.PRIOR_CACHE_USED;
-    if (!validCoverage(outcome.coverage())) return Failure.COVERAGE_INVALID;
-    return outcome.committedDatasetId() == null ? Failure.COMMIT_UNCONFIRMED : Failure.NONE;
+  private boolean priorCacheUsed(AccessScope authorization, List<Instant> attemptStarts) {
+    try {
+      return cacheVerifier.priorCacheUsed(authorization, attemptStarts);
+    } catch (RuntimeException exception) {
+      return true;
+    }
   }
 
-  private static boolean validCoverage(List<Coverage> coverage) {
-    if (coverage.size() != EXPECTED_COVERAGE) return false;
-    var frames = new HashMap<String, EnumSet<MarketFrame>>();
-    Instant start = Instant.MIN;
-    Instant end = Instant.MAX;
-    for (Coverage entry : coverage) {
-      if (!entry.strict()
-          || !PRODUCTS.contains(entry.product())
-          || !frames
-              .computeIfAbsent(entry.product(), unused -> EnumSet.noneOf(MarketFrame.class))
-              .add(entry.frame())) {
-        return false;
-      }
-      if (entry.startInclusive().isAfter(start)) start = entry.startInclusive();
-      if (entry.endExclusive().isBefore(end)) end = entry.endExclusive();
-    }
-    try {
-      return !end.isBefore(start.atOffset(UTC).plusMonths(2).toInstant());
-    } catch (DateTimeException exception) {
+  private boolean commitConfirmed(AccessScope authorization, String datasetId) {
+    if (datasetId == null) {
       return false;
     }
-  }
-
-  private static String opaqueId(String value) {
-    return value != null && OPAQUE_ID.matcher(value).matches() ? value : null;
+    try {
+      return commitVerifier.confirmed(authorization, new DatasetId(datasetId));
+    } catch (RuntimeException exception) {
+      return false;
+    }
   }
 }

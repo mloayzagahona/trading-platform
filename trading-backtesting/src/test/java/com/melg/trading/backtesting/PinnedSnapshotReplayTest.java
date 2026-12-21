@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.melg.trading.core.ReplayRange;
+import com.melg.trading.core.marketdata.AccessScope;
 import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
 import com.melg.trading.core.marketdata.BucketBar;
 import com.melg.trading.core.marketdata.BucketMapping.Key;
@@ -18,6 +19,7 @@ import com.melg.trading.core.marketdata.ResearchReplaySink;
 import com.melg.trading.core.marketdata.ResearchReplaySink.RootSeed;
 import com.melg.trading.core.marketdata.ResearchReplaySink.StrictInput;
 import com.melg.trading.core.marketdata.ResearchSnapshot;
+import com.melg.trading.core.marketdata.RevocationCoordinator;
 import com.melg.trading.core.marketdata.RollDecision;
 import com.melg.trading.core.marketdata.SnapshotBar;
 import com.melg.trading.core.marketdata.SnapshotException;
@@ -26,8 +28,10 @@ import com.melg.trading.core.marketdata.SnapshotMetadata;
 import com.melg.trading.core.marketdata.SnapshotMetadata.BucketSummary;
 import com.melg.trading.core.marketdata.StrictEligibility;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -323,6 +327,70 @@ class PinnedSnapshotReplayTest {
     assertEquals(
         List.of("roll:ES", "reset:ES", "roll:NQ", "reset:NQ", "group:ESZ6,NQZ6", "strict"),
         sink.callsByTime.get(T1435));
+  }
+
+  @Test
+  void revocationDuringResetStopsBeforeNextDelivery() {
+    Instant now = T1431;
+    SnapshotBar prior = bar("ES", "ESZ6", MarketFrame.M1, T1430, T1435);
+    SnapshotMetadata metadata =
+        metadata(
+            List.of(summary(prior)),
+            List.of(summary(prior)),
+            List.of(roll("ES", null, "ESZ6", T1430)),
+            List.of(tick("ES", "ESZ6")));
+    FakeHandle handle = new FakeHandle(metadata, List.of(prior));
+    var coordinator =
+        new RevocationCoordinator(
+            Clock.fixed(now, ZoneOffset.UTC), (scope, effectiveAt) -> {}, (scope, at) -> {});
+    var authorization =
+        new AccessScope(
+            AccessScope.Operation.REPLAY,
+            "replay",
+            "synthetic-source",
+            "synthetic-account",
+            DATASET.value(),
+            null);
+    var resets = new AtomicInteger();
+    var deliveries = new AtomicInteger();
+    var sink =
+        new ResearchReplaySink() {
+          @Override
+          public void onRoll(RollDecision roll) {
+            deliveries.incrementAndGet();
+          }
+
+          @Override
+          public void onReset(RootSeed seed) {
+            resets.incrementAndGet();
+            coordinator.suspend(authorization, now);
+          }
+
+          @Override
+          public void onSnapshot(ResearchSnapshot group) {
+            deliveries.incrementAndGet();
+          }
+
+          @Override
+          public void onStrict(Instant asOf, List<StrictInput> inputs) {
+            deliveries.incrementAndGet();
+          }
+        };
+    SnapshotException denied =
+        assertThrows(
+            SnapshotException.class,
+            () ->
+                new PinnedSnapshotReplay(coordinator)
+                    .replay(
+                        handle,
+                        new ReplayRange(now, T1436),
+                        T1430,
+                        Map.of(MarketFrame.M1, 1),
+                        new PlannedRange(T1430, T1436),
+                        sink));
+    assertEquals("DATA_ACCESS_DENIED", denied.category());
+    assertEquals(1, resets.get());
+    assertEquals(0, deliveries.get());
   }
 
   @Test

@@ -3,6 +3,7 @@ package com.melg.trading.app.marketdata;
 import com.melg.trading.app.DatabaseReadiness;
 import com.melg.trading.core.marketdata.AccessScope;
 import com.melg.trading.core.marketdata.CoverageAssessment;
+import com.melg.trading.core.marketdata.DataAccessDeniedException;
 import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.DatasetStager;
 import com.melg.trading.core.marketdata.MarketDataMetadata;
@@ -147,10 +148,7 @@ public final class TimescaleM1Stager implements DatasetStager {
 
   private StagingResult earlyGate(DatasetId id, boolean reconcile) {
     try {
-      gate.require(
-          new AccessScope(
-              AccessScope.Operation.STORE, id.value(), "synthetic-m1", null, id.value(), null),
-          Instant.now());
+      requireAccess(id);
     } catch (RuntimeException ex) {
       return StagingResult.rejected("DATA_ACCESS_DENIED", "STORE entitlement denied");
     }
@@ -168,6 +166,13 @@ public final class TimescaleM1Stager implements DatasetStager {
       return StagingResult.rejected("DB_UNREACHABLE", "database readiness check failed");
     }
     return null;
+  }
+
+  private void requireAccess(DatasetId id) {
+    gate.require(
+        new AccessScope(
+            AccessScope.Operation.STORE, id.value(), "synthetic-m1", null, id.value(), null),
+        Instant.now());
   }
 
   private static String dbCategory(Throwable ex) {
@@ -196,6 +201,7 @@ public final class TimescaleM1Stager implements DatasetStager {
       try {
         stageSql.lock(connection, uuid);
         afterLocked.run();
+        requireAccess(id);
         GenerationState state = readGenerationState(connection, uuid);
         if (state == GenerationState.STAGED) {
           StageEvidence evidence = loadStageEvidence(connection, uuid);
@@ -209,6 +215,7 @@ public final class TimescaleM1Stager implements DatasetStager {
           }
           // MISMATCH: commit quarantine inside the same transaction.
           stageSql.quarantine(connection, uuid);
+          requireAccess(id);
           connection.commit();
           return StagingResult.quarantined("M1_MISMATCH", "stored stage mismatch");
         }
@@ -224,6 +231,7 @@ public final class TimescaleM1Stager implements DatasetStager {
             || evidence.metadataCount() > 0
             || evidence.attestationCount() > 0) {
           stageSql.quarantine(connection, uuid);
+          requireAccess(id);
           connection.commit();
           return StagingResult.quarantined("M1_MISMATCH", "orphan staged evidence");
         }
@@ -232,10 +240,14 @@ public final class TimescaleM1Stager implements DatasetStager {
           return StagingResult.retryable("no committed stage");
         }
         writeAll(connection, uuid, verified);
+        requireAccess(id);
         connection.commit();
         return StagingResult.staged(stagedDataset(id, verified));
       } catch (Throwable ex) {
         rollback(connection);
+        if (ex instanceof DataAccessDeniedException) {
+          return StagingResult.rejected("DATA_ACCESS_DENIED", "STORE entitlement denied");
+        }
         if (ex instanceof StageInterruptedException) {
           return StagingResult.retryable("interrupted before commit");
         }

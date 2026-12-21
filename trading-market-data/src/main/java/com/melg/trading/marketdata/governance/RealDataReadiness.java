@@ -3,15 +3,14 @@ package com.melg.trading.marketdata.governance;
 import com.melg.trading.core.marketdata.AccessScope;
 import com.melg.trading.core.marketdata.DataAccessDeniedException;
 import com.melg.trading.core.marketdata.DataAccessDeniedException.Reason;
-import com.melg.trading.core.marketdata.DataAccessGate;
 import java.time.Instant;
 import java.util.Objects;
 
 /** Requires rights for the requested operation and proof of purge before real-data use. */
 public final class RealDataReadiness {
-  private final DataAccessGate gate;
+  private final LicensedAccessGate gate;
 
-  public RealDataReadiness(DataAccessGate gate) {
+  public RealDataReadiness(LicensedAccessGate gate) {
     this.gate = Objects.requireNonNull(gate, "gate");
   }
 
@@ -19,7 +18,7 @@ public final class RealDataReadiness {
     if (scope == null || now == null) {
       throw new DataAccessDeniedException(Reason.INVALID_REQUEST);
     }
-    gate.require(scope, now);
+    gate.requireLicensed(scope, now);
     if (evidence == null
         || !evidence.datasetId().value().equals(scope.datasetId())
         || evidence.recordedAt().isAfter(now)

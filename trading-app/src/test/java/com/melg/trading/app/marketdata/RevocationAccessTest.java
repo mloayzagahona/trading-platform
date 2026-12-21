@@ -12,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.melg.trading.analysis.replay.ResearchAnalysis.Rule;
 import com.melg.trading.app.marketdata.ResearchReplayRunner.Explicit;
 import com.melg.trading.app.marketdata.ResearchReplayRunner.Inspector;
 import com.melg.trading.app.marketdata.ResearchReplayRunner.Request;
@@ -19,6 +20,7 @@ import com.melg.trading.app.marketdata.ResearchReplayRunner.Store;
 import com.melg.trading.core.ReplayRange;
 import com.melg.trading.core.marketdata.AccessScope;
 import com.melg.trading.core.marketdata.AccessScope.Operation;
+import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.MarketFrame;
 import com.melg.trading.core.marketdata.ResearchSnapshot;
 import com.melg.trading.core.marketdata.RevocationCoordinator;
@@ -30,6 +32,7 @@ import com.melg.trading.marketdata.governance.EntitlementGate;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.TimeZone;
@@ -62,7 +65,8 @@ class RevocationAccessTest {
   @Test
   void suspensionStopsBufferedReplayAndNewReads() throws Exception {
     var fixture = D5SyntheticSnapshots.create(DATABASE, root, "revocable-replay");
-    var coordinator = new RevocationCoordinator(CLOCK);
+    var coordinator =
+        new RevocationCoordinator(CLOCK, (scope, effectiveAt) -> {}, (scope, now) -> {});
     var access = access(fixture, coordinator);
     var database = new TimescaleSnapshotRepository(DATABASE.readerSource(), access, coordinator);
     var csvCalls = new AtomicInteger();
@@ -78,7 +82,7 @@ class RevocationAccessTest {
             (store, id) -> fixture.coverage(),
             coordinator);
     var callbacks = new AtomicInteger();
-    var scope = new RevocationScope(fixture.dbId());
+    var authorization = authorization(fixture.dbId());
     var request =
         new Request(
             Store.TIMESCALEDB,
@@ -98,7 +102,7 @@ class RevocationAccessTest {
                   request,
                   inspect(() -> {
                     callbacks.incrementAndGet();
-                    coordinator.suspend(scope, NOW);
+                    coordinator.suspend(authorization, NOW);
                   })));
       assertEquals(1, callbacks.get());
       assertEquals(0, csvCalls.get());
@@ -113,7 +117,8 @@ class RevocationAccessTest {
   @Test
   void suspensionInvalidatesOpenCsvRangeAndMetadata() throws Exception {
     var fixture = D5SyntheticSnapshots.create(DATABASE, root, "revocable-csv");
-    var coordinator = new RevocationCoordinator(CLOCK);
+    var coordinator =
+        new RevocationCoordinator(CLOCK, (scope, effectiveAt) -> {}, (scope, now) -> {});
     var access = access(fixture, coordinator);
     var csv =
         new CanonicalCsvSnapshotRepository(
@@ -126,12 +131,125 @@ class RevocationAccessTest {
             coordinator);
     try (var pinned = csv.open(fixture.csvId());
         var stream = pinned.find(ES_Z, MarketFrame.M1, START, END)) {
-      coordinator.suspend(new RevocationScope(fixture.csvId()), NOW);
+      coordinator.suspend(authorization(fixture.csvId()), NOW);
       assertDenied(stream::count);
       assertDenied(pinned::metadata);
       assertDenied(() -> pinned.find(ES_Z, MarketFrame.M1, START, END));
       assertDenied(() -> csv.openCurrent(fixture.profile()));
     }
+  }
+
+  @Test
+  void csvHostCompositionReplaysCsvAndDeniesAfterSuspension() throws Exception {
+    var fixture = D5SyntheticSnapshots.create(DATABASE, root, "revocable-csv-host");
+    var coordinator =
+        new RevocationCoordinator(CLOCK, (scope, effectiveAt) -> {}, (scope, now) -> {});
+    var access = access(fixture, coordinator);
+    var database = new TimescaleSnapshotRepository(DATABASE.readerSource(), access, coordinator);
+    var csvCalls = new AtomicInteger();
+    var host =
+        new ResearchHostComposition(
+            root,
+            access,
+            id -> {
+              csvCalls.incrementAndGet();
+              return fixture.inputs();
+            },
+            () -> database,
+            (store, id) -> fixture.coverage(),
+            coordinator);
+    var request =
+        new Request(
+            Store.CSV,
+            new Explicit(fixture.csvId()),
+            new ReplayRange(START.plusSeconds(60), END),
+            START,
+            Map.of());
+    assertTrue(host.runner().run(request, inspect(() -> {})).trace().events().size() > 1);
+    assertEquals(1, csvCalls.get());
+    coordinator.suspend(authorization(fixture.csvId()), NOW);
+    assertDenied(() -> host.runner().run(request, inspect(() -> {})));
+    assertEquals(1, csvCalls.get());
+  }
+
+  @Test
+  void suspensionDuringSnapshotStopsBeforeStrictDelivery() throws Exception {
+    var fixture = D5SyntheticSnapshots.create(DATABASE, root, "revocable-strict");
+    var coordinator =
+        new RevocationCoordinator(CLOCK, (scope, effectiveAt) -> {}, (scope, now) -> {});
+    var access = access(fixture, coordinator);
+    var database = new TimescaleSnapshotRepository(DATABASE.readerSource(), access, coordinator);
+    var host =
+        new ResearchHostComposition(
+            root,
+            access,
+            id -> fixture.inputs(),
+            () -> database,
+            (store, id) -> fixture.coverage(),
+            coordinator);
+    var strictCalls = new AtomicInteger();
+    var snapshotCallbacks = new AtomicInteger();
+    var request =
+        new Request(
+            Store.TIMESCALEDB,
+            new Explicit(fixture.dbId()),
+            new ReplayRange(START.plusSeconds(60), END),
+            START,
+            Map.of(MarketFrame.M1, new Rule(1, 1)));
+    assertDenied(() ->
+        host.runner()
+            .run(
+                request,
+                new Inspector() {
+                  @Override
+                  public void onRoll(RollDecision roll) {}
+
+                  @Override
+                  public void onSnapshot(ResearchSnapshot group) {
+                    snapshotCallbacks.incrementAndGet();
+                    coordinator.suspend(authorization(fixture.dbId()), NOW);
+                  }
+
+                  @Override
+                  public void onStrict(Instant asOf) {
+                    strictCalls.incrementAndGet();
+                  }
+                }));
+    assertTrue(snapshotCallbacks.get() > 0);
+    assertEquals(0, strictCalls.get());
+  }
+
+  @Test
+  void durableRevocationDeniesFreshHostReplayAndReads() throws Exception {
+    var fixture = D5SyntheticSnapshots.create(DATABASE, root, "durable-revocation");
+    var databaseAccess = new DatabaseRevocationAccess(DATABASE.writerSource());
+    databaseAccess.suspend(new RevocationScope(fixture.dbId()), Instant.EPOCH);
+    var coordinator =
+        new RevocationCoordinator(
+            CLOCK, (scope, effectiveAt) -> {}, (scope, now) -> {}, databaseAccess);
+    var access = access(fixture, coordinator);
+    var database = new TimescaleSnapshotRepository(DATABASE.readerSource(), access, coordinator);
+    var host =
+        new ResearchHostComposition(
+            root,
+            access,
+            id -> fixture.inputs(),
+            () -> database,
+            (store, id) -> fixture.coverage(),
+            coordinator);
+    var request =
+        new Request(
+            Store.TIMESCALEDB,
+            new Explicit(fixture.dbId()),
+            new ReplayRange(START.plusSeconds(60), END),
+            START,
+            Map.of());
+    assertDenied(() -> host.runner().run(request, inspect(() -> {})));
+    assertDenied(() -> database.open(fixture.dbId()));
+  }
+
+  private static AccessScope authorization(DatasetId id) {
+    return new AccessScope(Operation.REPLAY, "replay", SOURCE, ACCOUNT, id.value(), null);
   }
 
   private static SnapshotAccess access(D5SyntheticSnapshots fixture, RevocationCoordinator gate) {

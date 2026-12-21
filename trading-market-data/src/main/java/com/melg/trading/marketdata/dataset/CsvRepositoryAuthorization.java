@@ -29,6 +29,10 @@ final class CsvRepositoryAuthorization {
   }
 
   Inputs authorize(DatasetId id) {
+    if (id == null) {
+      throw new SnapshotException("DATA_ACCESS_DENIED", "REPLAY dataset authorization denied");
+    }
+    revocations.requireReadable(id);
     Inputs inputs;
     try {
       inputs = dataset.apply(id);

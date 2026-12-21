@@ -11,12 +11,14 @@ import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
 import com.melg.trading.core.marketdata.AcquisitionPlan;
 import com.melg.trading.core.marketdata.AcquisitionPlan.ContractCandidate;
 import com.melg.trading.core.marketdata.CoverageAssessment;
+import com.melg.trading.core.marketdata.DataAccessDeniedException;
 import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.DatasetStager;
 import com.melg.trading.core.marketdata.MarketDataMetadata;
 import com.melg.trading.core.marketdata.MinuteBar;
 import com.melg.trading.core.marketdata.PublicationEvidence;
 import com.melg.trading.core.marketdata.RawPage;
+import com.melg.trading.core.marketdata.RevocationGate;
 import com.melg.trading.core.marketdata.SnapshotException;
 import com.melg.trading.core.marketdata.StagedDataset;
 import com.melg.trading.core.marketdata.StagingResult;
@@ -33,6 +35,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -317,6 +320,30 @@ class D4LineageVerifierTest {
     try (var files = Files.list(directory)) {
       return files.filter(Files::isRegularFile).findFirst().orElseThrow();
     }
+  }
+
+  @Test
+  void directLineageReplayChecksRevocationBeforeEachArchivePage() throws Exception {
+    AcquisitionRunner runner = runner(new StubProvider());
+    AcquisitionPlan directPlan = plan("plan-revoked", "fp-revoked", "ESM1");
+    DatasetId directId = new DatasetId("dataset-revoked");
+    CollectionOutcome outcome = runner.collect(directPlan, directId);
+    assertEquals(AcquisitionLifecycle.STAGED, outcome.state(), () -> String.valueOf(outcome));
+    StagedDataset staged = outcome.staging().staged();
+    AtomicInteger checks = new AtomicInteger();
+    RevocationGate revocations =
+        id -> {
+          if (checks.incrementAndGet() > 4) {
+            throw new DataAccessDeniedException(DataAccessDeniedException.Reason.REVOKED);
+          }
+        };
+    D4LineageVerifier verifier = new D4LineageVerifier(root, revocations);
+
+    SnapshotException denied =
+        assertThrows(SnapshotException.class, () -> verifier.verify(directPlan, staged));
+
+    assertEquals("DATA_ACCESS_DENIED", denied.category());
+    assertEquals(5, checks.get());
   }
 
   @Test

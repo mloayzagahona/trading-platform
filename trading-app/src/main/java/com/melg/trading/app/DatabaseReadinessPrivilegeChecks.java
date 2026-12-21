@@ -89,8 +89,8 @@ final class DatabaseReadinessPrivilegeChecks {
         ('market_data.roll_attestation_row(uuid)'),
         ('market_data.publication_status(text,uuid)'),
         ('market_data.publish_snapshot(text,uuid,uuid,jsonb)'),
+        ('market_data.dataset_suspended(uuid)'),
         ('market_data.revoke_access(uuid,timestamptz)'),
-        ('market_data.drain_revoked_readers(uuid)'),
         ('market_data.restore_reader_access(uuid)')
       ) AS functions(identity)
       """;
@@ -132,6 +132,8 @@ final class DatabaseReadinessPrivilegeChecks {
                  'market_data.snapshot_metadata(uuid)', 'EXECUTE')
              AND has_function_privilege(current_user,
                  'market_data.snapshot_bars(uuid,text,text,timestamptz,timestamptz)', 'EXECUTE')
+             AND has_function_privilege(current_user,
+                 'market_data.dataset_suspended(uuid)', 'EXECUTE')
       """;
   static final String WRITER_READ_DENIED_CHECK =
       """
@@ -142,6 +144,7 @@ final class DatabaseReadinessPrivilegeChecks {
         ('market_data.snapshot_assert_active(uuid)'),
         ('market_data.scheduled_reader_drain(integer,jsonb)'),
         ('market_data.access_revoked(uuid,timestamptz)'),
+        ('market_data.drain_revoked_readers(uuid)'),
         ('market_data.current_snapshot_id(text)'),
         ('market_data.snapshot_metadata(uuid)'),
         ('market_data.snapshot_bars(uuid,text,text,timestamptz,timestamptz)')

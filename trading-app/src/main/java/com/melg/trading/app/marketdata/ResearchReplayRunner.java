@@ -8,6 +8,7 @@ import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
 import com.melg.trading.core.marketdata.DataAccessDeniedException;
 import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.MarketFrame;
+import com.melg.trading.core.marketdata.ResearchReplaySink.RootSeed;
 import com.melg.trading.core.marketdata.ResearchSnapshot;
 import com.melg.trading.core.marketdata.RollDecision;
 import com.melg.trading.core.marketdata.SnapshotException;
@@ -61,6 +62,10 @@ public final class ResearchReplayRunner {
     void onRoll(RollDecision roll);
 
     void onSnapshot(ResearchSnapshot group);
+
+    default void onReset(RootSeed seed) {}
+
+    default void onStrict(Instant asOf) {}
   }
 
   private final Map<Store, Supplier<SnapshotRepository>> stores;
