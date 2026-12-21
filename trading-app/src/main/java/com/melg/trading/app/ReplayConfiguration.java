@@ -74,24 +74,44 @@ class ReplayConfiguration {
       if (backtesting != null) {
         MarketDataProperties properties = marketDataProperties.getObject();
         BacktestConfiguration config = backtesting.toConfiguration();
+        InstrumentFacts facts = instrumentFacts.getObject();
+        EffectiveConfig effectiveConfig = EffectiveConfig.resolve(plan, facts, config).orElse(null);
         BacktestRequest request =
             new BacktestRequest(
                 config,
-                instrumentFacts.getObject(),
+                facts,
                 inputIdentities.getObject(),
                 semanticConfiguration(properties, plan, config, jadeCap.getIfAvailable()),
                 runProvenance(plan),
                 Path.of(properties.resultsDirectory()));
         BacktestResult result =
             backtestingEngine.execute(request, source, aggregation, backtestEvaluationPorts.get());
+        publishEffectiveConfig(effectiveConfig, result.runDirectory());
         System.out.println("ReplayCompleted orders=" + result.orderCount());
         System.out.println("RunDirectory=" + result.runDirectory());
         return;
       }
+      MarketDataProperties properties = marketDataProperties.getIfAvailable();
       coordinator.replay(source, aggregation, replaySnapshotListeners.get());
-      publishManifest(marketDataProperties.getIfAvailable(), manifestWriter.getIfAvailable(), plan);
+      if (properties != null) {
+        EffectiveConfig effectiveConfig =
+            EffectiveConfig.resolve(plan, instrumentFacts.getIfAvailable(), null).orElse(null);
+        publishEffectiveConfig(effectiveConfig, Path.of(properties.resultsDirectory()));
+      }
+      publishManifest(properties, manifestWriter.getIfAvailable(), plan);
       System.out.println("ReplayCompleted orders=0");
     };
+  }
+
+  private static void publishEffectiveConfig(EffectiveConfig effectiveConfig, Path directory) {
+    if (effectiveConfig == null) {
+      return;
+    }
+    try {
+      effectiveConfig.write(directory);
+    } catch (IOException e) {
+      throw new IllegalStateException("failed to write effective config: " + e.getMessage(), e);
+    }
   }
 
   private static String semanticConfiguration(

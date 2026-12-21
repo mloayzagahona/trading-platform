@@ -59,6 +59,11 @@ class P6StrictConfigurationTest {
         "--trading.strategies.jadecap.unknown-jadecap-property=1", "unknown-jadecap-property");
   }
 
+  @Test
+  void unknownTtfmProfileFieldRejectsBeforeCountingSourceOpens() throws Exception {
+    assertUnknownFieldRejected("--trading.strategies.ttfm-2027.target-r=2.5", "ttfm-2027");
+  }
+
   /**
    * Runs a packaged-equivalent CLI plus one unknown field and asserts startup fails with a
    * field-identifying diagnostic before the counting source opens and before results are written.

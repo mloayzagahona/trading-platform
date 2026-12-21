@@ -58,15 +58,20 @@ final class InstalledProviders {
       return List.copyOf(registered);
     }
     var effective = new ArrayList<>(registered);
-    TtfmProfileConfig config =
-        instrumentFacts != null && backtestConfiguration != null
-            ? TtfmProfileConfig.forInstrument(
-                TtfmProfileConfig.PROFILE_ID,
-                instrumentFacts.contractId(),
-                instrumentFacts.tickSize(),
-                backtestConfiguration.quantity())
-            : TtfmProfileConfig.defaults(TtfmProfileConfig.PROFILE_ID);
-    effective.add(new TtfmStrategyProvider(config, calendar));
+    effective.add(
+        new TtfmStrategyProvider(
+            ttfmProfileConfig(instrumentFacts, backtestConfiguration), calendar));
     return List.copyOf(effective);
+  }
+
+  static TtfmProfileConfig ttfmProfileConfig(
+      InstrumentFacts instrumentFacts, BacktestConfiguration backtestConfiguration) {
+    return instrumentFacts != null && backtestConfiguration != null
+        ? TtfmProfileConfig.forInstrument(
+            TtfmProfileConfig.PROFILE_ID,
+            instrumentFacts.contractId(),
+            instrumentFacts.tickSize(),
+            backtestConfiguration.quantity())
+        : TtfmProfileConfig.defaults(TtfmProfileConfig.PROFILE_ID);
   }
 }

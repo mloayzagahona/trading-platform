@@ -17,6 +17,8 @@ import com.melg.trading.core.strategy.StrategyInstance;
 import com.melg.trading.core.strategy.StrategyOutcome;
 import com.melg.trading.core.strategy.StrategyProfileDescriptor;
 import com.melg.trading.core.strategy.StrategyProviderFactory;
+import com.melg.trading.strategies.TtfmProfileConfig;
+import com.melg.trading.strategies.TtfmStrategyProvider;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -67,6 +69,25 @@ class P3StartupAndManifestTest {
         List.of(enabledFactory),
         List.of(readyProvider("p1", missing, Set.of()), readyProvider("p2", missing, Set.of())),
         new String[] {"--trading.strategies.enabled-profile-ids=needs"});
+  }
+
+  @Test
+  void restrictedProfileRejectsMissingDetectorAndDuplicateIdsBeforeOpeningSource() {
+    var profile = TtfmProfileConfig.PROFILE_ID;
+    var ttfm =
+        (StrategyProviderFactory)
+            new TtfmStrategyProvider(
+                TtfmProfileConfig.defaults(profile), P3ReplayHarness.calendar());
+    assertRejected(
+        "missing required analysis capability: ttfm.alignment.v1 for profile " + profile,
+        List.of(ttfm),
+        List.of(),
+        new String[] {"--trading.strategies.enabled-profile-ids=" + profile});
+    assertRejected(
+        "duplicate strategy profile ID: " + profile,
+        List.of(ttfm, ttfm),
+        List.of(),
+        new String[] {"--trading.strategies.enabled-profile-ids=" + profile});
   }
 
   @Test
