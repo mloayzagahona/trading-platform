@@ -2,14 +2,18 @@ package com.melg.trading.marketdata.calendar;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.melg.trading.marketdata.MarketDataInputException;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -34,9 +38,32 @@ public final class CalendarLoader {
     if (!Files.isReadable(file)) {
       throw new MarketDataInputException(file.toString(), null, "file is missing or unreadable");
     }
+    try {
+      return parse(file, Files.readAllBytes(file));
+    } catch (IOException e) {
+      throw new MarketDataInputException(file.toString(), null, "file is missing or unreadable");
+    }
+  }
+
+  /** Loads exactly the calendar bytes pinned by the approved acquisition scope. */
+  public static YamlExchangeCalendar loadPinned(Path file, String expectedDigest)
+      throws IOException {
+    byte[] bytes = Files.readAllBytes(file);
+    try {
+      String actual = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+      if (!actual.equals(expectedDigest)) {
+        throw new MarketDataInputException(file.toString(), null, "calendar digest mismatch");
+      }
+    } catch (NoSuchAlgorithmException e) {
+      throw new AssertionError(e);
+    }
+    return parse(file, bytes);
+  }
+
+  private static YamlExchangeCalendar parse(Path file, byte[] bytes) {
     CalendarDocument document;
     try {
-      document = MAPPER.readValue(file.toFile(), CalendarDocument.class);
+      document = MAPPER.readValue(bytes, CalendarDocument.class);
     } catch (RuntimeException e) {
       throw new MarketDataInputException(file.toString(), null, describe(e));
     }

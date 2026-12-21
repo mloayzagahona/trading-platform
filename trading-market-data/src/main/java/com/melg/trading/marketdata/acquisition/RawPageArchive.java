@@ -65,7 +65,8 @@ public final class RawPageArchive {
                 pageId,
                 requestIdentity,
                 receivedAt.toString(),
-                digest)));
+                digest,
+                page.archiveFormat())));
     return digest;
   }
 
@@ -125,7 +126,8 @@ public final class RawPageArchive {
       String pageId,
       String requestIdentity,
       String receivedAt,
-      String responseDigest) {}
+      String responseDigest,
+      RawPage.ArchiveFormat archiveFormat) {}
 
   private static AcquisitionException invalid(String reason) {
     return new AcquisitionException(MD_ARCHIVE_INVALID, reason);

@@ -8,8 +8,10 @@ import java.net.URISyntaxException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /** Validates opaque vendor continuation URLs and removes credential query parameters. */
@@ -34,7 +36,43 @@ final class MassiveContinuation {
 
   private MassiveContinuation() {}
 
+  static URI forRequest(String value, URI origin, URI first, String apiKey) {
+    URI continuation = validate(value, origin, first.getRawPath(), apiKey);
+    var expected = expectedParameters(first);
+    for (String part : continuation.getRawQuery().split("&", -1)) {
+      int separator = part.indexOf('=');
+      String name = part.substring(0, separator).toLowerCase(Locale.ROOT);
+      if (!name.equals("cursor")
+          && !decode(part.substring(separator + 1)).equals(expected.get(name))) {
+        throw invalid();
+      }
+    }
+    return continuation;
+  }
+
+  private static Map<String, String> expectedParameters(URI first) {
+    var expected = new HashMap<String, String>();
+    String query = first.getRawQuery();
+    if (query == null || query.isEmpty()) return expected;
+    for (String part : query.split("&", -1)) {
+      int separator = part.indexOf('=');
+      if (part.isEmpty() || separator < 0) throw invalid();
+      String name = part.substring(0, separator).toLowerCase(Locale.ROOT);
+      if (expected.put(name, decode(part.substring(separator + 1))) != null) throw invalid();
+    }
+    return expected;
+  }
+
+  private static String decode(String value) {
+    try {
+      return URLDecoder.decode(value, StandardCharsets.UTF_8);
+    } catch (IllegalArgumentException e) {
+      throw invalid();
+    }
+  }
+
   static URI validate(String value, URI origin, String expectedPath, String apiKey) {
+    if (value == null) throw invalid();
     try {
       URI uri = URI.create(value);
       String path = uri.getRawPath();
@@ -67,13 +105,18 @@ final class MassiveContinuation {
   }
 
   private static String sanitizeQuery(String rawQuery, String apiKey) {
-    if (rawQuery == null || rawQuery.isEmpty()) return null;
+    if (rawQuery == null || rawQuery.isEmpty()) throw invalid();
     List<String> kept = new ArrayList<>();
+    var names = new java.util.HashSet<String>();
     for (String part : rawQuery.split("&", -1)) {
       if (part.isEmpty()) throw invalid();
       int separator = part.indexOf('=');
       String rawName = separator < 0 ? part : part.substring(0, separator);
       String name = rawName.toLowerCase(Locale.ROOT);
+      if (separator < 0 || !names.add(name)) throw invalid();
+      String decodedValue =
+          URLDecoder.decode(part.substring(separator + 1), StandardCharsets.UTF_8);
+      if (decodedValue.isBlank()) throw invalid();
       if (SECRET_PARAMS.contains(name)) continue;
       if (!ALLOWED_PARAMS.contains(name)) throw invalid();
       if (!apiKey.isEmpty()
@@ -83,7 +126,8 @@ final class MassiveContinuation {
       }
       kept.add(part);
     }
-    return kept.isEmpty() ? null : String.join("&", kept);
+    if (!names.contains("cursor")) throw invalid();
+    return String.join("&", kept);
   }
 
   private static AcquisitionException invalid() {

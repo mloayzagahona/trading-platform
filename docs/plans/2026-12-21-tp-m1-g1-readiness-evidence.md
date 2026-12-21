@@ -7,16 +7,16 @@
 | Branch / commit | `feature/tp-m1-plan` — TP-M1.1 implementation baseline `4916ce9`; G1 closure record `0274a5c`; evidence updates through `5fabb32` and later TP-M1 evidence commits |
 | Specification | [TradingPlatform-M1-HistoricalBacktesting-Specification-v0.1.md](../../specifications/Platform/TradingPlatform-M1-HistoricalBacktesting-Specification-v0.1.md) §10.1 |
 | Plan | [2026-12-21-tp-m1-historical-backtesting-plan.md](2026-12-21-tp-m1-historical-backtesting-plan.md) §3, §5.0 |
-| Status | **G1 PASS** — all four threshold components recorded |
+| Status | **G1 PASS** — threshold components recorded; account-specific written confirmation and verified storage, backup, and purge controls remain pending |
 
 ## 1. Written scoped data authorization (U1, D-R5)
 
-Recorded 2026-12-21 in [preflight evidence §3](2026-12-21-tp-m1-preflight-evidence.md):
+On 2026-12-21 the maintainer recorded rights confirmation and gave the go-ahead for TP-M1.1 (U1, D-R5, D-R11); see [preflight evidence §3](2026-12-21-tp-m1-preflight-evidence.md):
 
 - **Terms reference:** `MASSIVE-TOS-2026-11-24/2026-11-03` — Massive Individuals Terms of Service (2026-11-24) and Massive Market Data Terms of Service (2026-11-03, §§1, 4.3, 5, 8, 9). Massive is the contracted provider; there is no direct CME account (CME source terms referenced by Massive are flow-down conditions, not a separate CME agreement). Databento is the optional independent provider, deferred per D-R7.
 - **Scope:** `MNQZ6` / `MNQ` M1 historical data, September–December 2026.
-- **Permitted operations confirmed:** non-display backtesting, local storage of licensed raw data, canonical data, derived aggregates, backups, and recovery copies.
-- **Retention/purge controls:** track every copy, temporary file, log, and backup; purge affected copies when access or license ends or rights are revoked; retain only authorized copies while rights remain valid; no redistribution, external sharing, or AI/ML training.
+- **Permitted operations recorded (maintainer confirmation):** non-display backtesting, local storage of licensed raw data, canonical data, derived aggregates, backups, and recovery copies.
+- **Retention/purge controls (recorded policy intent):** track every copy, temporary file, log, and backup; purge affected copies when access or license ends or rights are revoked; retain only authorized copies while rights remain valid; no redistribution, external sharing, or AI/ML training. **Pending:** account-specific written confirmation evidence and verification of storage, backup, and purge controls on licensed copies and recovery paths.
 - **Manifest rule:** the same terms reference is recorded in every dataset manifest rights field (`rights_reference`, `rights_source`, `rights_account` in D4 publication metadata).
 - **API probes are not license evidence.** If rights are later denied, TP-M1 halts at `SYNTHETIC_ONLY` per R02/R4.
 - **Maintainer approval:** recorded 2026-12-21 (maintainer instruction to treat approvals as granted; explicit TP-M1.1 go-ahead recorded under D-R11). No CME account action is required; any account-specific written confirmation must come from Massive (or Databento if that provider is later authorized).
@@ -27,7 +27,7 @@ Pinned local calendar file: `data/licensed/calendar.yaml` (gitignored under `dat
 
 - **Calendar identity:** `id: CME`, `version: CME-MNQ-2026-12-21`, timezone `America/New_York`.
 - **SHA-256:** `d4dba0e79604ab87464a2561aaf8e5dd6c912d24676d92effb9b044f1264d860`.
-- **Scope:** 85 dated trading sessions from 2026-09-01 through 2026-12-31; no trading session on `2026-09-07`, `2026-11-26`, or `2026-12-25`; `closedDates` records only the full-day closure `2026-12-25`.
+- **Scope:** 85 dated trading sessions from 2026-09-01 through 2026-12-31; the calendar has no separate trading date for September 7, November 26, or December 25. `closedDates` lists only December 25.
 - **Session rules:** Sunday–Friday CME Globex equity-index schedule; each trading date opens the prior calendar day at 18:00 ET (Monday opens Sunday 18:00 ET) and closes 17:00 ET; daily maintenance break is 17:00–18:00 ET between sessions.
 - **DST:** explicit offset-bearing intervals; Monday 2026-11-02 opens Sunday 2026-11-01 at 18:00 EST (`-05:00`), while sessions before 2026-11-01 carry EDT (`-04:00`).
 - **Holiday/early-close reconciliations:**
@@ -76,9 +76,9 @@ Pinned local calendar file: `data/licensed/calendar.yaml` (gitignored under `dat
 
 All four G1 threshold components are satisfied:
 
-1. Written scoped data authorization — recorded (U1).
+1. Written scoped data authorization — maintainer decision recorded (U1); account-specific evidence and verified storage, backup, and purge controls remain pending.
 2. Approved calendar/metadata/profile policies — pinned and recorded (U2).
 3. Local DB readiness — running, migrated through V007, readiness verified for reader and writer (U3).
 4. Synthetic CI — verify and network-disabled smoke green.
 
-**G1 PASS (2026-12-21).** U2 and U3 are closed; TP-M1.2 may proceed using the pinned calendar hash and local database. Licensed acquisition/persistence still executes only through the authorized TP-M1 path; the licensed benchmark remains unverified and outside the `BACKTEST`-only POC.
+**G1 PASS (2026-12-21).** U2 and U3 are closed; TP-M1.2 may proceed using the pinned calendar hash and local database. This PASS records the maintainer decisions and local readiness; it does not verify account-specific rights evidence or storage, backup, and purge controls on licensed copies and recovery paths, which remain pending before licensed acquisition. Licensed acquisition/persistence still executes only through the authorized TP-M1 path; the licensed benchmark remains unverified and outside the `BACKTEST`-only POC.

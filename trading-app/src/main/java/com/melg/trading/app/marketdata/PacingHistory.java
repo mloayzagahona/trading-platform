@@ -26,7 +26,9 @@ final class PacingHistory {
     try {
       Path history = dir.resolve("history.json");
       rejectSymlinks(history);
-      var values = JSON.readTree(Files.readAllBytes(history)).path("startsMillis");
+      var record = JSON.readTree(Files.readAllBytes(history));
+      if (record.path("inFlight").asBoolean(false)) return null;
+      var values = record.path("startsMillis");
       if (!values.isArray()) return null;
       var starts = new ArrayList<Long>();
       for (JsonNode node : values) {
@@ -44,11 +46,17 @@ final class PacingHistory {
   }
 
   static void save(Path dir, List<Long> starts) throws IOException {
+    save(dir, starts, false);
+  }
+
+  static void save(Path dir, List<Long> starts, boolean inFlight) throws IOException {
     Path part = dir.resolve("history.json.part");
     Path history = dir.resolve("history.json");
     rejectSymlinks(part);
     rejectSymlinks(history);
-    var bytes = ByteBuffer.wrap(JSON.writeValueAsBytes(Map.of("startsMillis", starts)));
+    var bytes =
+        ByteBuffer.wrap(
+            JSON.writeValueAsBytes(Map.of("startsMillis", starts, "inFlight", inFlight)));
     try (var channel =
         FileChannel.open(
             part,

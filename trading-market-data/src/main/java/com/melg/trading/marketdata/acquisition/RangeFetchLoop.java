@@ -81,7 +81,8 @@ final class RangeFetchLoop {
     for (var candidate : plan.candidates()) {
       String id = candidate.contractId();
       PlannedRange contract =
-          ScheduleRules.contractRange(candidate, plan.openSessions(), plan.actualCoverage());
+          ScheduleRules.contractRange(
+              candidate, plan.sessionsFor(candidate), plan.actualCoverage());
       if (contract == null) continue;
       if (requestedRanges == null) {
         targets.add(new Target(candidate, contract, id));
@@ -147,15 +148,13 @@ final class RangeFetchLoop {
       if (!clock.instant().isBefore(deadline))
         throw new AcquisitionException(MD_DEADLINE, "Collection deadline reached");
       var query = query(target, cursor);
-      var archived =
-          attempts >= plan.attemptBudget() ? adoptArchived(target, query, ordinal, epoch) : null;
+      var archived = adoptArchived(target, query, ordinal, epoch);
       MinutePages.Page page;
       String digest;
       if (archived != null) {
         page = archived.page();
         digest = archived.digest();
-        if (page.cursor() != null && !seen.add(page.cursor())) throw invalidContinuation();
-        merge(page.rows());
+        acceptPage(page, verifiedKey, seen);
       } else {
         if (attempts >= plan.attemptBudget())
           throw new AcquisitionException(MD_BUDGET_DENIED, "Collection attempt budget exhausted");
@@ -183,8 +182,7 @@ final class RangeFetchLoop {
           continue;
         }
         page = MinutePages.verify(raw, query, target.candidate());
-        if (page.cursor() != null && !seen.add(page.cursor())) throw invalidContinuation();
-        merge(page.rows());
+        acceptPage(page, verifiedKey, seen);
         requireAccess.run();
         digest =
             archive.store(
@@ -244,10 +242,9 @@ final class RangeFetchLoop {
       }
       digest = metadata.responseDigest();
       var page = MinutePages.parse(archive.loadVerified(digest), query, target.candidate());
-      merge(page.rows());
+      acceptPage(page, lastKey, seen);
       if (!page.rows().isEmpty()) lastKey = key(page.rows().getLast());
       cursor = page.cursor();
-      if (cursor != null && !seen.add(cursor)) throw invalidCheckpoint();
     }
     if (!Objects.equals(digest, range.lastDurablePageDigest())
         || !Objects.equals(cursor, range.cursor())
@@ -318,6 +315,22 @@ final class RangeFetchLoop {
 
   static String key(MinuteBar bar) {
     return bar.contractId() + "@" + bar.barStart();
+  }
+
+  private void acceptPage(MinutePages.Page page, String lastKey, HashSet<String> seen) {
+    if (page.cursor() != null && !seen.add(page.cursor())) throw invalidContinuation();
+    MinuteBar last = lastKey == null ? null : bars.get(lastKey);
+    for (MinuteBar bar : page.rows()) {
+      if (last != null && !bar.barStart().isAfter(last.barStart()) && !bars.containsKey(key(bar))) {
+        throw invalidContinuation();
+      }
+    }
+    merge(page.rows());
+    if (page.rows().isEmpty()) {
+      if (page.cursor() != null) throw invalidContinuation();
+    } else if (last != null && !page.rows().getLast().barStart().isAfter(last.barStart())) {
+      throw invalidContinuation();
+    }
   }
 
   private void merge(List<MinuteBar> rows) {

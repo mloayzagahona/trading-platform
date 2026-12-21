@@ -28,6 +28,7 @@ import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
+import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import tools.jackson.core.JacksonException;
@@ -38,6 +39,7 @@ import tools.jackson.databind.json.JsonMapper;
 public final class AcquisitionPlanner {
   private static final List<String> ROOTS = List.of("NQ", "ES", "YM", "GC");
   private static final Duration EMBARGO = Duration.ofHours(8).plusMinutes(15);
+  private static final int MAX_PLANNING_ATTEMPTS = 16;
   private static final JsonMapper JSON = JsonMapper.builder().build();
   private final DataAccessGate gate;
   private final Clock clock;
@@ -68,17 +70,24 @@ public final class AcquisitionPlanner {
     }
     Instant cutoff = asOf.minus(EMBARGO);
     Instant searchStart = cutoff.atOffset(UTC).minusMonths(2).minusWeeks(1).toInstant();
-    gate.require(
+    var scope =
         new AccessScope(
             AccessScope.Operation.ACQUIRE,
             "freeze-" + asOf,
             source,
             account,
             null,
-            new PlannedRange(searchStart, cutoff)),
-        clock.instant());
+            new PlannedRange(searchStart, cutoff));
+    gate.require(scope, clock.instant());
     int[] planningAttempts = {0};
-    Runnable beforeAttempt = () -> planningAttempts[0]++;
+    Runnable beforeAttempt =
+        () -> {
+          gate.require(scope, clock.instant());
+          if (planningAttempts[0] >= MAX_PLANNING_ATTEMPTS) {
+            throw new AcquisitionException(MD_BUDGET_DENIED, "Planning attempt budget exhausted");
+          }
+          planningAttempts[0]++;
+        };
     RawPage discovery =
         provider.discover(new DiscoveryQuery(source, ROOTS, asOf, deadline), beforeAttempt);
     List<ScheduleDocument.Schedule> schedules = new ArrayList<>(ROOTS.size());
@@ -117,20 +126,33 @@ public final class AcquisitionPlanner {
     if (!requestedStart.isBefore(cutoff)) {
       throw new AcquisitionException(MD_SCHEDULE_UNKNOWN, "Calendar lookback has no coverage");
     }
-    var identity = schedules.getFirst();
+    var vendor = schedules.getFirst();
+    var approved =
+        new ScheduleDocument.Schedule(
+            vendor.root(),
+            calendar.version(),
+            fingerprint(calendar.sessions()),
+            calendar.sessions());
+    int providerPages = ScheduleRules.pageBudget(candidates, schedules, actual);
+    schedules.set(0, approved);
+    ScheduleRules.requireCandidateCoverage(approved, candidates, actual);
+    var productSessions = new TreeMap<String, List<AcquisitionPlan.OpenSession>>();
+    for (var schedule : schedules) {
+      productSessions.put(schedule.root(), ScheduleRules.openSessions(schedule, actual));
+    }
     String fingerprint =
         fingerprint(
             List.of(
+                source,
+                account,
                 start.toString(),
                 end.toString(),
-                candidates.stream().map(ContractCandidate::contractId).sorted().toList(),
-                identity.version(),
-                identity.hash()));
-    int budget = ScheduleRules.budget(candidates, schedules, actual);
-    if (planningAttempts[0] > budget) {
-      throw new AcquisitionException(
-          MD_BUDGET_DENIED, "Planning attempts exhausted the frozen budget");
-    }
+                candidates,
+                approved.version(),
+                approved.hash(),
+                productSessions));
+    int pages = Math.max(providerPages, ScheduleRules.pageBudget(candidates, schedules, actual));
+    int budget = Math.addExact(planningAttempts[0], Math.multiplyExact(pages, 2));
     return new AcquisitionPlan(
         "plan-" + fingerprint.substring(0, 16),
         asOf,
@@ -140,14 +162,15 @@ public final class AcquisitionPlanner {
         new PlannedRange(requestedStart, cutoff),
         actual,
         candidates,
-        identity.version(),
-        identity.hash(),
+        approved.version(),
+        approved.hash(),
         budget,
         fingerprint,
         source,
         account,
-        ScheduleRules.openSessions(identity, actual),
-        planningAttempts[0]);
+        productSessions.get(approved.root()),
+        planningAttempts[0],
+        productSessions);
   }
 
   private PlannedRange calendarWindow(ScheduleDocument.Window frozen) {
@@ -236,7 +259,7 @@ public final class AcquisitionPlanner {
     return value;
   }
 
-  private static String fingerprint(List<?> fields) {
+  static String fingerprint(List<?> fields) {
     try {
       return HexFormat.of()
           .formatHex(MessageDigest.getInstance("SHA-256").digest(JSON.writeValueAsBytes(fields)));

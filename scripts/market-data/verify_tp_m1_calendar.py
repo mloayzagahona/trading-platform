@@ -6,14 +6,14 @@ from __future__ import annotations
 import argparse
 import collections
 import hashlib
-import json
 import os
 import sys
+import tempfile
 import urllib.parse
-import urllib.request
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
+from tp_m1_probe import VerificationError, fetch_object, load_api_key
 
 EXPECTED_SHA256 = "d4dba0e79604ab87464a2561aaf8e5dd6c912d24676d92effb9b044f1264d860"
 EXPECTED_ID = "CME"
@@ -25,10 +25,6 @@ DEFAULT_CALENDAR = Path("data/licensed/calendar.yaml")
 MASSIVE_SCHEDULES_URL = "https://api.massive.com/futures/v1/schedules"
 NY = ZoneInfo("America/New_York")
 UTC = timezone.utc
-
-
-class VerificationError(RuntimeError):
-    """Raised when the pinned calendar or its live provider verification fails."""
 
 
 def sha256_file(path: Path) -> str:
@@ -122,40 +118,7 @@ def validate_local(path: Path) -> tuple[str, dict]:
     return digest, calendar
 
 
-def load_env_file(path: Path) -> None:
-    if not path.is_file():
-        raise VerificationError(f"env file missing: {path}")
-    for raw in path.read_text(encoding="utf-8").splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        name, value = line.split("=", 1)
-        if name == "MASSIVE_API_KEY" and value.strip():
-            os.environ["MASSIVE_API_KEY"] = value.strip()
-
-
-def mass_get(url: str, api_key: str) -> dict:
-    request = urllib.request.Request(
-        url,
-        headers={"Authorization": "Bearer " + api_key, "Accept": "application/json"},
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=30) as response:
-            if response.status != 200:
-                raise VerificationError(f"Massive request failed: HTTP {response.status}")
-            return json.loads(response.read())
-    except Exception as error:  # noqa: BLE001 - sanitize provider failures
-        if isinstance(error, VerificationError):
-            raise
-        raise VerificationError(f"Massive request failed: {type(error).__name__}") from None
-
-
-def fetch_massive_calendar() -> dict:
-    api_key = os.environ.get("MASSIVE_API_KEY", "").strip()
-    if not api_key:
-        raise VerificationError(
-            "MASSIVE_API_KEY is required for --fetch-massive (environment or --env-file)"
-        )
+def fetch_massive_calendar(api_key: str) -> dict:
     params = {
         "product_code": "MNQ",
         "session_end_date.gte": "2026-09-01",
@@ -164,42 +127,38 @@ def fetch_massive_calendar() -> dict:
         "sort": "session_end_date.asc",
     }
     url = MASSIVE_SCHEDULES_URL + "?" + urllib.parse.urlencode(params)
-    data = mass_get(url, api_key)
-    if not isinstance(data, dict) or data.get("status") != "OK":
-        raise VerificationError("Massive schedule response status is not OK")
-    if data.get("next_url"):
-        raise VerificationError("Massive schedule response unexpectedly has next_url")
-    results = data.get("results")
-    if not isinstance(results, list) or not results:
+    results = fetch_object(url, api_key)["results"]
+    if not results:
         raise VerificationError("Massive schedule response has no results")
     by_date = collections.defaultdict(list)
     for row in results:
-        if not isinstance(row, dict):
-            raise VerificationError("Massive schedule row is not an object")
+        if row.get("product_code") != "MNQ":
+            raise VerificationError("Massive schedule product is not MNQ")
         day = row.get("session_end_date")
         event = row.get("event")
         timestamp = row.get("timestamp")
         if not all(isinstance(value, str) and value for value in (day, event, timestamp)):
             raise VerificationError("Massive schedule row is missing required fields")
-        if event not in {"pre_open", "open", "close"}:
-            raise VerificationError(f"unknown Massive schedule event: {event}")
-        by_date[day].append((event, timestamp))
+        try:
+            trade_date = date.fromisoformat(day)
+            parsed = datetime.fromisoformat(timestamp)
+        except ValueError:
+            raise VerificationError("Massive schedule date or timestamp is invalid") from None
+        if parsed.utcoffset() is None:
+            raise VerificationError("Massive schedule timestamp has no UTC offset")
+        by_date[trade_date.isoformat()].append((event, parsed.astimezone(UTC)))
     sessions = {}
     for day in sorted(by_date):
         events = sorted(
-            {(event, datetime.fromisoformat(ts).astimezone(UTC)) for event, ts in by_date[day]},
+            set(by_date[day]),
             key=lambda item: (item[1], item[0]),
         )
-        opens = [ts for event, ts in events if event == "open"]
-        closes = [ts for event, ts in events if event == "close"]
-        preopens = [ts for event, ts in events if event == "pre_open"]
-        if not opens or len(closes) != 1:
-            raise VerificationError(f"Massive schedule for {day} lacks open/close structure")
-        intervals = []
-        for index, open_dt in enumerate(opens):
-            end_dt = closes[0] if index == len(opens) - 1 else preopens[index + 1]
-            intervals.append((open_dt, end_dt))
-        sessions[day] = intervals
+        expected = ["pre_open", "open"] * (len(events) // 2) + ["close"]
+        if len(events) < 3 or [kind for kind, _ in events] != expected or any(
+            left[1] >= right[1] for left, right in zip(events, events[1:])
+        ):
+            raise VerificationError(f"Massive schedule for {day} has malformed event order")
+        sessions[day] = [(events[i][1], events[i + 1][1]) for i in range(1, len(events), 2)]
     return sessions
 
 
@@ -252,30 +211,33 @@ def main(argv: list[str] | None = None) -> int:
     if args.write and not args.fetch_massive:
         parser.error("--write requires --fetch-massive")
     try:
-        if args.env_file:
-            load_env_file(args.env_file)
         digest = None
         pinned = None
         if args.path.is_file() or not args.write:
             digest, pinned = validate_local(args.path)
         if args.fetch_massive:
-            live = fetch_massive_calendar()
+            live = fetch_massive_calendar(load_api_key(args.env_file))
+            generated = render_calendar(live)
+            if hashlib.sha256(generated.encode("utf-8")).hexdigest() != EXPECTED_SHA256:
+                raise VerificationError("reconstructed calendar does not match pinned hash")
             if pinned is not None:
                 compare_sessions(pinned["sessions"], live)
-                generated = render_calendar(live)
-                if hashlib.sha256(generated.encode("utf-8")).hexdigest() != EXPECTED_SHA256:
-                    raise VerificationError("reconstructed calendar does not match pinned hash")
                 if args.path.read_text(encoding="utf-8") != generated:
                     raise VerificationError("pinned calendar text differs from reconstruction")
-            if args.write:
+            if args.write and pinned is None:
                 args.path.parent.mkdir(parents=True, exist_ok=True)
-                args.path.write_text(render_calendar(live), encoding="utf-8")
+                with tempfile.NamedTemporaryFile(dir=args.path.parent, delete=False) as candidate:
+                    candidate.write(generated.encode("utf-8"))
+                try:
+                    os.link(candidate.name, args.path)
+                finally:
+                    Path(candidate.name).unlink()
                 digest, pinned = validate_local(args.path)
         print(
             f"TP-M1 calendar OK sha256={digest} sessions={len(pinned['sessions'])}"
             + (" massive=verified" if args.fetch_massive else "")
         )
-    except VerificationError as error:
+    except (VerificationError, OSError) as error:
         print(f"TP-M1 calendar verification failed: {error}", file=sys.stderr)
         return 1
     return 0

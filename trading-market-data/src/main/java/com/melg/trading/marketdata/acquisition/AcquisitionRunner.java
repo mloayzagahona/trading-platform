@@ -226,11 +226,12 @@ public final class AcquisitionRunner {
           new ContractTick(
               candidate.root(), candidate.venue(), candidate.ticker(), id, candidate.tickSize()));
       var contract =
-          ScheduleRules.contractRange(candidate, plan.openSessions(), plan.actualCoverage());
+          ScheduleRules.contractRange(
+              candidate, plan.sessionsFor(candidate), plan.actualCoverage());
       if (contract == null) continue;
       windows.add(new CoverageWindow(id, contract.startInclusive(), contract.endExclusive()));
       Instant cursor = contract.startInclusive();
-      for (var open : plan.openSessions()) {
+      for (var open : plan.sessionsFor(candidate)) {
         var eligible = ScheduleRules.intersection(contract, open.range());
         if (eligible == null) continue;
         addClosures(closed, id, cursor, eligible.startInclusive());

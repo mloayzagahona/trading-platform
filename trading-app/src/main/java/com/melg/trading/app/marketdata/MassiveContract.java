@@ -53,7 +53,15 @@ public record MassiveContract(
 
   public ContractCandidate candidate() {
     return new ContractCandidate(
-        root, venue, contractId, ticker, settlementDate, tickSize, tradeDates);
+        root,
+        venue,
+        contractId,
+        ticker,
+        settlementDate,
+        tickSize,
+        tradeDates,
+        currency,
+        multiplier);
   }
 
   private static void requireNonBlank(String value, String name) {

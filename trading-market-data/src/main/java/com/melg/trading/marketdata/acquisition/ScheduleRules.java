@@ -35,13 +35,13 @@ final class ScheduleRules {
       }
     }
     Instant end =
-        common(schedules, PlannedRange::endExclusive).stream()
+        common(schedules, session -> session.intervals().getLast().close()).stream()
             .filter(close -> !close.isAfter(cutoff))
             .max(Comparator.naturalOrder())
             .orElseThrow(
                 () -> new AcquisitionException(MD_PLAN_INVALID, "No common eligible close"));
     Instant start =
-        common(schedules, PlannedRange::startInclusive).stream()
+        common(schedules, session -> session.intervals().getFirst().open()).stream()
             .filter(open ->
                 !open.isBefore(searchStart)
                     && !open.atOffset(UTC).plusMonths(2).toInstant().isAfter(end))
@@ -127,11 +127,11 @@ final class ScheduleRules {
     }
   }
 
-  static int budget(
+  static int pageBudget(
       List<ContractCandidate> candidates,
       List<ScheduleDocument.Schedule> schedules,
       PlannedRange actual) {
-    int attempts = BASE_ATTEMPTS;
+    int attempts = 0;
     var byRoot =
         schedules.stream()
             .collect(Collectors.toMap(ScheduleDocument.Schedule::root, Function.identity()));
@@ -209,12 +209,12 @@ final class ScheduleRules {
   }
 
   private static Set<Instant> common(
-      List<ScheduleDocument.Schedule> schedules, Function<PlannedRange, Instant> boundary) {
+      List<ScheduleDocument.Schedule> schedules, Function<CalendarSession, Instant> boundary) {
     Set<Instant> common =
-        schedules.getFirst().intervals().stream().map(boundary).collect(Collectors.toSet());
+        schedules.getFirst().sessions().stream().map(boundary).collect(Collectors.toSet());
     for (int i = 1; i < schedules.size(); i++) {
       common.retainAll(
-          schedules.get(i).intervals().stream().map(boundary).collect(Collectors.toSet()));
+          schedules.get(i).sessions().stream().map(boundary).collect(Collectors.toSet()));
     }
     return common;
   }

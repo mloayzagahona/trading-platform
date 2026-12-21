@@ -24,9 +24,6 @@ import java.util.function.Supplier;
 final class PacedRequests {
   private static final long WINDOW = 60_000;
   private static final long SPACING = 15_000;
-  // Keeps the send at least SPACING after the previous send even though the start is recorded
-  // before the durable history write, which can delay the actual transport call.
-  private static final long SEND_MARGIN = 250;
   private final Path dir;
   private final Clock clock;
   private final Sleeper sleeper;
@@ -78,15 +75,18 @@ final class PacedRequests {
                 check(start, deadline);
                 long startMillis = start.toEpochMilli();
                 starts.removeIf(previous -> previous <= startMillis - WINDOW);
-                starts.add(startMillis);
-                PacingHistory.save(dir, starts);
-                recordMonotonicStart();
+                PacingHistory.save(dir, starts, true);
+                try {
+                  check(deadline);
+                  return attempt.get();
+                } finally {
+                  // Completion bounds the send even when authorization or transport stalls.
+                  starts.add(Math.max(startMillis, clock.millis()));
+                  recordMonotonicStart();
+                  PacingHistory.save(dir, starts);
+                }
               }
             }
-          }
-          if (wait <= 0) {
-            check(deadline);
-            return attempt.get();
           }
           pause(deadline, wait);
         }
@@ -98,7 +98,7 @@ final class PacedRequests {
 
   private static long earliest(ArrayList<Long> starts, long now) {
     if (starts.isEmpty()) return now;
-    long next = starts.getLast() + SPACING + SEND_MARGIN;
+    long next = starts.getLast() + SPACING;
     if (starts.size() >= 4) next = Math.max(next, starts.get(starts.size() - 4) + WINDOW);
     return Math.max(now, next);
   }
@@ -110,11 +110,9 @@ final class PacedRequests {
   private long monotonicWait() {
     if (lastMonotonicStart == null) return 0;
     long now = nanoTime.getAsLong();
-    long next = lastMonotonicStart + (SPACING + SEND_MARGIN) * 1_000_000L;
+    long next = lastMonotonicStart + SPACING * 1_000_000L;
     if (monotonicStarts.size() >= 4) {
-      next =
-          Math.max(
-              next, monotonicStarts.peekFirst() + WINDOW * 1_000_000L + SEND_MARGIN * 1_000_000L);
+      next = Math.max(next, monotonicStarts.peekFirst() + WINDOW * 1_000_000L);
     }
     long remainingNanos = next - now;
     return remainingNanos <= 0 ? 0 : Math.ceilDiv(remainingNanos, 1_000_000L);

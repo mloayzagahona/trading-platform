@@ -95,12 +95,12 @@ TP-M1.3's `effective-config.yaml` + config hash must record exactly this, and th
 | 3 | `GET /futures/v1/aggs/MNQZ6` window 2026-11-24→2026-11-28 UTC, `limit=50000` | 200 — 4,995 bars; UTC-day counts 1380 / 1380 / 1140 / 1095 (Nov 24–27); raw JSON deleted after parsing |
 | 4 | Same endpoint, window 2026-11-26→2026-11-28 UTC | 200 — 2,235 bars; per-day first/last `window_start` only (§4.2); raw JSON deleted |
 | 5 | `GET /futures/v1/contracts?ticker=MNQZ6&date=2026-11-20` | 200 — point-in-time lookup works (§5) |
-| 6 | `GET /futures/v1/aggs/MNQZ6` window 2026-11-20 14:00→15:00 UTC (`1795183200000000000`→`1795183560000000000`), `limit=5` | 200 — exactly 5 bars (first `1795183200000000000`, last `1795183440000000000`); `next_url` present (masked) |
-| 7 | Continuation slice from `last+60s` | 200 — first bar `1795183500000000000` = exact contiguity, no gap/overlap |
+| 6 | `GET /futures/v1/aggs/MNQZ6` window 2026-11-20 14:00→14:06 UTC (`1795183200000000000`→`1795183560000000000`), `limit=5` | 200 — exactly 5 bars (first `1795183200000000000`, last `1795183440000000000`); `next_url` present (masked) |
+| 7 | Separate request starting at `last+60s` (`1795183500000000000`) | 200 — first bar `1795183500000000000` = adjacent slices contiguous, no gap/overlap; the live `next_url` cursor was not followed |
 
-**G0 threshold** "Contract + M1 response/pagination verified" → local-REST half **PASS** (pagination demonstrated via `next_url` presence + window-slice continuation, the mechanism TP-M1.1 will use in `RangeFetchLoop`).
+**G0 threshold** "Contract + M1 response/pagination verified" → local-REST half **PASS** for separate live endpoint access and adjacent-slice continuity: the limited response included a `next_url`, and a separate request starting one minute after the last returned bar confirmed that the slices were contiguous. `next_url` continuation is stub-tested in TP-M1.1 (`RangeFetchLoop`); no live cursor result was obtained.
 
-**G1 rights confirmation — RECORDED 2026-12-21 (U1).** Maintainer written confirmation relies on the Massive Individuals Terms of Service (2026-11-24) and Massive Market Data Terms of Service (2026-11-03, §§1, 4.3, 5, 8, 9), covering non-display backtesting and local storage of licensed raw data, canonical data, derived aggregates, backups, and recovery copies for `MNQZ6`/`MNQ` M1 data for September–December 2026. Massive is the contracted data provider; there is no direct CME account (CME source terms referenced by Massive are flow-down conditions, not a separate CME agreement). Databento is an optional independent provider, deferred per D-R7. Retention/purge controls: track every copy, temporary file, log, and backup; purge affected copies when access or license ends or rights are revoked; retain only authorized copies while rights remain valid; no redistribution, external sharing, or AI/ML training. Terms reference `MASSIVE-TOS-2026-11-24/2026-11-03` is recorded in every dataset manifest rights field (D-R5). Maintainer gave explicit go-ahead for TP-M1.1 under D-R11 on 2026-12-21. API probes were **not** license evidence. If rights are later denied → TP-M1 halts at `SYNTHETIC_ONLY` (R02/R4), no silent scope change.
+**G1 rights confirmation — RECORDED 2026-12-21 (U1).** Maintainer rights confirmation, terms reference, scope, and retention/purge policy are recorded in [G1 readiness evidence §1](2026-12-21-tp-m1-g1-readiness-evidence.md); explicit TP-M1.1 go-ahead is recorded under D-R11. API probes were **not** license evidence. If rights are later denied → TP-M1 halts at `SYNTHETIC_ONLY` (R02/R4).
 
 ## 4. Task 4 — dated CME calendar (Sep–Dec 2026): resolved, CLOSED
 
@@ -126,7 +126,7 @@ Direct CME retrieval was unavailable from this environment; that limitation is n
 
 **Label reproduction (internal consistency verified):**
 
-- No vendor label `2026-11-26` exists; label `2026-11-27` = **2,295** bars = 1,140 (Nov 26 session) + 1,155 (Nov 27 session, 60 + 1,095). This reproduces the spec §2.1 regression reference (2,295-candle Thanksgiving group) **exactly**.
+- The vendor labels both intervals `2026-11-27`: 1,140 bars in the first and 1,155 in the second (2,295 total). This reproduces the spec §2.1 regression reference (2,295-candle Thanksgiving group) **exactly**.
 - Session-duration arithmetic closes: full CME day = 1,380 min (23 h incl. 17:00–18:00 ET halt excluded); Nov 26 session = 1,140 min; Nov 27 session = 1,155 min.
 
 ### 4.3 Conflicts and corroboration
@@ -136,7 +136,7 @@ Direct CME retrieval was unavailable from this environment; that limitation is n
 
 ### 4.4 Status and carry-forward
 
-- **Calendar pinned 2026-12-21 (U2, D04):** local `data/licensed/calendar.yaml` (`id: CME`, `version: CME-MNQ-2026-12-21`, SHA-256 `d4dba0e79604ab87464a2561aaf8e5dd6c912d24676d92effb9b044f1264d860`; 85 sessions across 2026-09-01–2026-12-31). Live Massive `GET /futures/v1/schedules` probe returned 518 records / 259 distinct events across the same 85 session dates and matched all 85 pinned intervals with 0 UTC differences after deduplication. It reproduces the Thanksgiving 2,295-minute (1,140 + 1,155) grouping, the Nov 1 DST offset change, the Sep 7 Labor Day combined session, and the Dec 24/25 Christmas schedule. See [calendar provenance evidence](2026-12-21-tp-m1-calendar-provenance-evidence.md) for the sanitized probe record and exact reproducible commands, and [G1 readiness evidence §2](2026-12-21-tp-m1-g1-readiness-evidence.md) for the policy and sources. TP-M1.2 still reconciles vendor label anomalies against this pinned file with discrepancy evidence.
+- **Calendar pinned 2026-12-21 (U2, D04):** TP-M1.0 pinned the September–December CME calendar and verified it against Massive on 2026-12-21 (U2, D04). TP-M1.2 uses the pinned calendar to reconcile vendor session labels and record discrepancies. Local `data/licensed/calendar.yaml` (`id: CME`, `version: CME-MNQ-2026-12-21`, SHA-256 `d4dba0e79604ab87464a2561aaf8e5dd6c912d24676d92effb9b044f1264d860`; 85 sessions across 2026-09-01–2026-12-31). Live Massive `GET /futures/v1/schedules` probe returned 518 records / 259 distinct events across the same 85 session dates and matched all 85 pinned intervals with 0 UTC differences after deduplication. See [calendar provenance evidence](2026-12-21-tp-m1-calendar-provenance-evidence.md) for the sanitized probe record and exact reproducible commands, and [G1 readiness evidence §2](2026-12-21-tp-m1-g1-readiness-evidence.md) for the policy and sources.
 - D04 governs throughout: **pinned calendar supersedes vendor session labels**; vendor labels are never treated as authoritative, and anomalies are never assumed to be errors or holidays without calendar evidence.
 
 ## 5. Task 5 — MNQZ6 contract identity (D03/D06)
@@ -171,7 +171,7 @@ unshare --user --map-current-user --net -- ./mvnw -B -o -pl trading-app -am \
 
 Result: `Tests run: 1, Failures: 0, Errors: 0, Skipped: 0` — `BUILD SUCCESS`, exit 0.
 
-**TimescaleDB readiness — PASS (U3, 2026-12-21).** Pinned compose service started healthy on loopback; four local passwords generated and held only in owner-only `/tmp/opencode/tp-m1-db.env` (outside the repository). Flyway 12.11.0 applied packaged migrations `V001`–`V007` as `market_data_migrator` (`migrated=7 target=007`); packaged readiness CLI reported `DatabaseReady profile=timescaledb` (exit 0) for both `market_data_reader` and `market_data_writer`; `DatabaseProfileStartupTest` passed 14/14. Operator workflow: `scripts/market-data/local_db_readiness.py`; see [local DB runbook](2026-12-21-tp-m1-local-db-runbook.md) and [G1 readiness evidence §5](2026-12-21-tp-m1-g1-readiness-evidence.md).
+**TimescaleDB readiness — PASS (U3, 2026-12-21).** Local DB startup, migrations, and reader/writer readiness are recorded in [G1 readiness evidence §5](2026-12-21-tp-m1-g1-readiness-evidence.md) and [local DB runbook](2026-12-21-tp-m1-local-db-runbook.md); sanitized commands are in [TP-M1 command evidence](2026-12-21-tp-m1-command-evidence.md).
 
 ## 7. Task 7 — decision records (D01, D05, D06)
 
@@ -189,16 +189,16 @@ Also recorded: **D03** contract identity resolved by §5 probes; **D04** calenda
 |---|---|
 | Existing synthetic build passes | **PASS** — smoke exit 0, `Tests run: 1, Failures: 0, Errors: 0` (§6) |
 | Preflight documented | **PASS** — this document |
-| G0 local-REST half flips to PASS | **PASS** — probes 1–7 (§3); connector half was already PASS |
+| G0 local-REST half flips to PASS | **PASS** — probes 1–7 (§3): separate live endpoint access and adjacent-slice continuity; `next_url` continuation stub-tested only, live cursor not followed; connector half was already PASS |
 | R01–R03, R14 evidence | R01: BACKTEST_ONLY untouched (no broker/paper/live routes; no code changed). R02: no silent scope change (rights-denial path documented §3/§7). R03: probe hygiene (§0). R14: mapping + config evidence (§1–§2) |
 
 **Closed items:**
 
 1. **G1 written rights confirmation** — recorded 2026-12-21 (U1, §3); explicit TP-M1.1 go-ahead recorded under D-R11.
 2. **Authoritative dated CME Sep–Dec 2026 schedule** — pinned 2026-12-21 (U2, §4.4; SHA-256 `d4dba0e79604ab87464a2561aaf8e5dd6c912d24676d92effb9b044f1264d860`; [calendar provenance evidence](2026-12-21-tp-m1-calendar-provenance-evidence.md)).
-3. **TimescaleDB startup + `MARKET_DATA_DB_*` password export** — completed 2026-12-21 (U3, §6; migrations V001–V007 current; readiness CLI reader/writer pass).
+3. **TimescaleDB startup + `MARKET_DATA_DB_*` password export** — completed 2026-12-21 (U3, §6; details in G1 evidence §5).
 
-**G1 closure:** all G1 threshold components are recorded in [2026-12-21-tp-m1-g1-readiness-evidence.md](2026-12-21-tp-m1-g1-readiness-evidence.md). **No TP-M1.0/G1 open items remain.**
+**G1 closure:** all G1 threshold components are recorded in [2026-12-21-tp-m1-g1-readiness-evidence.md](2026-12-21-tp-m1-g1-readiness-evidence.md). **No TP-M1.0/G1 decision or local-readiness items remain; account-specific written confirmation and verified storage, backup, and purge controls remain pending before licensed acquisition (G1 evidence §1, §7).**
 
 ## 9. Reproducibility notes
 

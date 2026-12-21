@@ -45,11 +45,16 @@ public final class MinuteCoverage {
       while (minute.isBefore(window.end())) {
         expected++;
         var kind = evidence.get(minute);
+        boolean observedThisMinute = observedMinutes.contains(minute.getEpochSecond());
         if (kind == MarketDataMetadata.NoTradeEvidence.Kind.SCHEDULED_CLOSURE) {
-          closure++;
+          if (observedThisMinute) {
+            unknown++;
+          } else {
+            closure++;
+          }
         } else if (kind == MarketDataMetadata.NoTradeEvidence.Kind.NO_TRADE) {
           noTrade++;
-        } else if (observedMinutes.contains(minute.getEpochSecond())) {
+        } else if (observedThisMinute) {
           observed++;
         } else {
           unknown++;

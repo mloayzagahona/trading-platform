@@ -6,7 +6,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 /** Immutable, frozen acquisition plan: window, warmup, dated candidates, budget. */
 public record AcquisitionPlan(
@@ -25,7 +27,45 @@ public record AcquisitionPlan(
     String source,
     String account,
     List<OpenSession> openSessions,
-    int planningAttempts) {
+    int planningAttempts,
+    Map<String, List<OpenSession>> productSessions) {
+
+  public AcquisitionPlan(
+      String planId,
+      Instant asOf,
+      Instant windowStart,
+      Instant windowEnd,
+      Duration warmup,
+      PlannedRange requestedCoverage,
+      PlannedRange actualCoverage,
+      List<ContractCandidate> candidates,
+      String scheduleVersion,
+      String scheduleHash,
+      int attemptBudget,
+      String requestFingerprint,
+      String source,
+      String account,
+      List<OpenSession> openSessions,
+      int planningAttempts) {
+    this(
+        planId,
+        asOf,
+        windowStart,
+        windowEnd,
+        warmup,
+        requestedCoverage,
+        actualCoverage,
+        candidates,
+        scheduleVersion,
+        scheduleHash,
+        attemptBudget,
+        requestFingerprint,
+        source,
+        account,
+        openSessions,
+        planningAttempts,
+        Map.of());
+  }
 
   /** One trading-date-bearing open session interval frozen in the plan. */
   public record OpenSession(LocalDate tradingDate, PlannedRange range) {
@@ -53,7 +93,7 @@ public record AcquisitionPlan(
     if (candidates.isEmpty()) {
       throw new IllegalArgumentException("candidates must not be empty");
     }
-    if (planningAttempts < 5 || attemptBudget < planningAttempts) {
+    if (planningAttempts < 0 || attemptBudget < planningAttempts) {
       throw new IllegalArgumentException("attempt budget must include the planning attempts");
     }
     Objects.requireNonNull(scheduleVersion, "scheduleVersion");
@@ -62,9 +102,31 @@ public record AcquisitionPlan(
     requireNonBlank(source, "source");
     requireNonBlank(account, "account");
     candidates = List.copyOf(candidates);
-    openSessions = List.copyOf(openSessions);
+    openSessions = validatedSessions(openSessions, windowStart, windowEnd);
+    productSessions =
+        productSessions.entrySet().stream()
+            .collect(
+                Collectors.toUnmodifiableMap(
+                    Map.Entry::getKey,
+                    entry -> validatedSessions(entry.getValue(), windowStart, windowEnd)));
+    if (!productSessions.isEmpty()) {
+      for (ContractCandidate candidate : candidates) {
+        if (!productSessions.containsKey(candidate.root())) {
+          throw new IllegalArgumentException("missing sessions for a candidate product");
+        }
+      }
+    }
+  }
+
+  public List<OpenSession> sessionsFor(ContractCandidate candidate) {
+    return productSessions.getOrDefault(candidate.root(), openSessions);
+  }
+
+  private static List<OpenSession> validatedSessions(
+      List<OpenSession> openSessions, Instant windowStart, Instant windowEnd) {
+    var sessions = List.copyOf(openSessions);
     Instant previousEnd = windowStart;
-    for (OpenSession session : openSessions) {
+    for (OpenSession session : sessions) {
       PlannedRange range = session.range();
       if (range.startInclusive().isBefore(previousEnd) || range.endExclusive().isAfter(windowEnd)) {
         throw new IllegalArgumentException(
@@ -72,9 +134,10 @@ public record AcquisitionPlan(
       }
       previousEnd = range.endExclusive();
     }
-    if (openSessions.isEmpty()) {
+    if (sessions.isEmpty()) {
       throw new IllegalArgumentException("open sessions must not be empty");
     }
+    return sessions;
   }
 
   /** Dated outright contract candidate retained by the frozen plan. */
@@ -85,7 +148,30 @@ public record AcquisitionPlan(
       String ticker,
       LocalDate expiry,
       BigDecimal tickSize,
-      List<LocalDate> tradeDates) {}
+      List<LocalDate> tradeDates,
+      String currency,
+      BigDecimal multiplier) {
+
+    public ContractCandidate(
+        String root,
+        String venue,
+        String contractId,
+        String ticker,
+        LocalDate expiry,
+        BigDecimal tickSize,
+        List<LocalDate> tradeDates) {
+      this(root, venue, contractId, ticker, expiry, tickSize, tradeDates, null, null);
+    }
+
+    public ContractCandidate {
+      tradeDates = List.copyOf(tradeDates);
+      if ((currency == null) != (multiplier == null)
+          || (currency != null && (currency.isBlank() || multiplier.signum() <= 0))) {
+        throw new IllegalArgumentException(
+            "currency and positive multiplier must be supplied together");
+      }
+    }
+  }
 
   private static void requireNonBlank(String value, String name) {
     Objects.requireNonNull(value, name);

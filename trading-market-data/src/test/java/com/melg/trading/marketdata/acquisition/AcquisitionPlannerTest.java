@@ -74,6 +74,56 @@ class AcquisitionPlannerTest {
   }
 
   @Test
+  void freezeRechecksEntitlementBeforeEachPlanningRequest() {
+    var observed = new ArrayList<AccessScope>();
+    var gated =
+        planner((scope, now) -> {
+          observed.add(scope);
+          if (observed.size() > 2) {
+            throw new DataAccessDeniedException(DataAccessDeniedException.Reason.REVOKED);
+          }
+        });
+    assertThrows(DataAccessDeniedException.class, () -> gated.freeze(AS_OF, WARMUP, provider));
+    assertEquals(3, observed.size());
+    assertEquals(1, provider.calls.size());
+    assertEquals(1L, observed.stream().distinct().count());
+  }
+
+  @Test
+  void freezeRechecksEntitlementBeforePlanningRetry() {
+    var observed = new ArrayList<AccessScope>();
+    provider.discoverAttempts = 2;
+    var gated =
+        planner((scope, now) -> {
+          observed.add(scope);
+          if (observed.size() > 2) {
+            throw new DataAccessDeniedException(DataAccessDeniedException.Reason.REVOKED);
+          }
+        });
+    assertThrows(DataAccessDeniedException.class, () -> gated.freeze(AS_OF, WARMUP, provider));
+    assertEquals(3, observed.size());
+    assertTrue(provider.calls.isEmpty());
+    assertEquals(1L, observed.stream().distinct().count());
+  }
+
+  @Test
+  void freezeRechecksEntitlementBeforePlanningContinuation() {
+    var observed = new ArrayList<AccessScope>();
+    provider.schedulePages = 2;
+    var gated =
+        planner((scope, now) -> {
+          observed.add(scope);
+          if (observed.size() > 3) {
+            throw new DataAccessDeniedException(DataAccessDeniedException.Reason.REVOKED);
+          }
+        });
+    assertThrows(DataAccessDeniedException.class, () -> gated.freeze(AS_OF, WARMUP, provider));
+    assertEquals(4, observed.size());
+    assertEquals(1, provider.calls.size());
+    assertEquals(1L, observed.stream().distinct().count());
+  }
+
+  @Test
   void freezeExcludesSpreadsAndFailsOnMissingMetadata() {
     provider.contracts += ",{\"root\":\"NQ\",\"spread\":true}";
     assertEquals(4, planner.freeze(AS_OF, WARMUP, provider).candidates().size());
@@ -120,6 +170,11 @@ class AcquisitionPlannerTest {
     var plan = planner.freeze(AS_OF, WARMUP, provider);
     assertEquals(START, plan.windowStart());
     assertEquals(END, plan.windowEnd());
+    var gold =
+        plan.candidates().stream().filter(c -> c.root().equals("GC")).findFirst().orElseThrow();
+    assertTrue(
+        plan.sessionsFor(gold).stream()
+            .noneMatch(session -> session.range().startInclusive().equals(provider.skipStart)));
   }
 
   @Test
@@ -146,9 +201,10 @@ class AcquisitionPlannerTest {
             .filter(session -> !session.end().isAfter(END))
             .mapToLong(session -> Duration.between(session.start(), session.end()).toMinutes())
             .sum();
-    assertEquals(
-        5 + 4 * (int) Math.ceil(minutes / 50_000.0),
-        planner.freeze(AS_OF, WARMUP, provider).attemptBudget());
+    var plan = planner.freeze(AS_OF, WARMUP, provider);
+    assertEquals(5, plan.planningAttempts());
+    assertTrue(
+        plan.attemptBudget() > plan.planningAttempts() + 4 * (int) Math.ceil(minutes / 50_000.0));
   }
 
   private static AcquisitionPlanner planner(DataAccessGate gate) {
@@ -187,6 +243,8 @@ class AcquisitionPlannerTest {
   private static final class FakeProvider implements HistoricalMarketDataProvider {
     final List<Object> calls = new ArrayList<>();
     List<Session> sessions = daily(START, 64);
+    int discoverAttempts = 1;
+    int schedulePages = 1;
     String emptyForRoot = "";
     String skipRoot = "";
     Instant skipStart;
@@ -200,6 +258,18 @@ class AcquisitionPlannerTest {
                 """
                     .formatted(root))
             .collect(Collectors.joining(","));
+
+    @Override
+    public RawPage discover(DiscoveryQuery query, Runnable beforeAttempt) {
+      runAttempts(beforeAttempt, discoverAttempts);
+      return discover(query);
+    }
+
+    @Override
+    public RawPage schedules(ScheduleQuery query, Runnable beforeAttempt) {
+      runAttempts(beforeAttempt, schedulePages);
+      return schedules(query);
+    }
 
     @Override
     public RawPage discover(DiscoveryQuery query) {
@@ -238,6 +308,10 @@ class AcquisitionPlannerTest {
     public RawPage fetch(MinuteQuery query) {
       calls.add(query);
       throw new AssertionError("freeze fetched minute data");
+    }
+
+    private static void runAttempts(Runnable beforeAttempt, int count) {
+      for (int i = 0; i < count; i++) beforeAttempt.run();
     }
 
     private static RawPage page(String json) {

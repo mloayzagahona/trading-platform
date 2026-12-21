@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import stat
@@ -20,7 +21,6 @@ REQUIRED_VARIABLES = (
     "MARKET_DATA_DB_WRITER_PASSWORD",
 )
 EXPECTED_FLYWAY_VERSION = "12.11.0"
-EXPECTED_IMAGE = "timescale/timescaledb:2.23.1-pg17@sha256:"
 DEFAULT_PORT = "5432"
 
 
@@ -135,6 +135,13 @@ def ensure_service(
     for name in REQUIRED_VARIABLES:
         compose_env[name] = values[name]
     compose_env["MARKET_DATA_DB_PORT"] = port
+    context = run_sanitized(
+        ["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"],
+        cwd=repo_root, env=compose_env, secrets=secrets, timeout=30, label="docker context",
+    )
+    if (context.returncode != 0 or not context.stdout.strip().startswith("unix://")
+            or not compose_env.get("DOCKER_HOST", "unix://").startswith("unix://")):
+        raise OperatorError("TimescaleDB requires a local Docker socket")
     if start:
         result = run_sanitized(
             compose + ["up", "-d", "--wait"],
@@ -200,10 +207,27 @@ def ensure_service(
         label="docker inspect",
     )
     image = image_result.stdout.strip()
-    if image_result.returncode != 0 or EXPECTED_IMAGE not in image:
-        raise OperatorError(
-            f"timescaledb container image does not match pinned {EXPECTED_IMAGE}: {image}"
-        )
+    configured = run_sanitized(
+        compose + ["config", "--images"],
+        cwd=repo_root, env=compose_env, secrets=secrets, timeout=30, label="compose config",
+    )
+    expected = configured.stdout.strip().removeprefix("docker.io/")
+    if (configured.returncode != 0 or image_result.returncode != 0
+            or not re.fullmatch(r"timescale/timescaledb:[^@\s]+@sha256:[0-9a-f]{64}", expected)
+            or image.removeprefix("docker.io/") != expected):
+        raise OperatorError("timescaledb container image does not match the Compose pin")
+    bindings = run_sanitized(
+        ["docker", "inspect", "--format", "{{json .NetworkSettings.Ports}}", container_id],
+        cwd=repo_root, env=compose_env, secrets=secrets, timeout=30, label="docker inspect ports",
+    )
+    try:
+        actual_ports = json.loads(bindings.stdout)
+    except json.JSONDecodeError:
+        actual_ports = None
+    if bindings.returncode != 0 or actual_ports != {
+        "5432/tcp": [{"HostIp": "127.0.0.1", "HostPort": str(int(port))}]
+    }:
+        raise OperatorError("timescaledb container does not publish the requested loopback port")
     print(f"service: timescaledb status=healthy image=2.23.1-pg17 port={port}")
 
 
@@ -230,15 +254,6 @@ def apply_migrations(
     port: str,
     secrets: list[str],
 ) -> None:
-    migrations_dir = (
-        repo_root / "trading-app" / "src" / "main" / "resources" / "db" / "marketdata"
-    )
-    if not migrations_dir.is_dir():
-        raise OperatorError(f"migration directory missing: {migrations_dir}")
-    migration_files = sorted(path.name for path in migrations_dir.glob("V*.sql"))
-    if not migration_files:
-        raise OperatorError(f"no packaged migrations found in {migrations_dir}")
-
     try:
         archive = zipfile.ZipFile(jar)
     except (OSError, zipfile.BadZipFile):
@@ -247,6 +262,12 @@ def apply_migrations(
             "./mvnw -B -pl trading-app -am package -DskipTests"
         ) from None
     with archive:
+        migration_files = [
+            name for name in archive.namelist()
+            if re.fullmatch(r"BOOT-INF/classes/db/marketdata/V[^/]+\.sql", name)
+        ]
+        if not migration_files:
+            raise OperatorError("no market-data migrations in the packaged application")
         entries = {
             PurePosixPath(name).name: name
             for name in archive.namelist()
@@ -272,6 +293,10 @@ def apply_migrations(
             )
         with tempfile.TemporaryDirectory(prefix="tp-m1-flyway-") as temp_dir:
             temp_path = Path(temp_dir)
+            migrations_dir = temp_path / "migrations"
+            migrations_dir.mkdir()
+            for entry in migration_files:
+                (migrations_dir / PurePosixPath(entry).name).write_bytes(archive.read(entry))
             for basename, entry in entries.items():
                 (temp_path / basename).write_bytes(archive.read(entry))
             helper = repo_root / "scripts" / "market-data" / "FlywayMigrate.java"
@@ -374,19 +399,20 @@ def run_focused_tests(repo_root: Path, secrets: list[str]) -> None:
         label="DatabaseProfileStartupTest",
     )
     output = redact(combined_output(result), secrets)
-    summaries = re.findall(
-        r"Tests run: \d+, Failures: \d+, Errors: \d+, Skipped: \d+", output
+    summary = re.search(
+        r"(Tests run: ([1-9]\d*), Failures: 0, Errors: 0, Skipped: 0), .*?"
+        r"-- in com\.melg\.trading\.app\.DatabaseProfileStartupTest\b", output
     )
     if result.returncode != 0:
         raise OperatorError(
             "DatabaseProfileStartupTest failed:\n" + excerpt(output, max_lines=20)
         )
-    if not summaries:
+    if summary is None:
         raise OperatorError(
             "DatabaseProfileStartupTest produced no test summary:\n"
             + excerpt(output, max_lines=20)
         )
-    print(f"tests: DatabaseProfileStartupTest {summaries[-1]}")
+    print(f"tests: DatabaseProfileStartupTest {summary.group(1)}")
 
 
 def main(argv: list[str] | None = None) -> int:

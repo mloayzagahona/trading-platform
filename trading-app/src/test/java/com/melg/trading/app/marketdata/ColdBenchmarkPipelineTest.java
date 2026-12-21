@@ -181,6 +181,8 @@ class ColdBenchmarkPipelineTest {
         List.of(
             calendarSession(ColdSyntheticProvider.WARMUP),
             calendarSession(ColdSyntheticProvider.WARMUP.minusMonths(2)),
+            calendarSession(ColdSyntheticProvider.FIRST),
+            calendarSession(ColdSyntheticProvider.FIRST.plusWeeks(5)),
             calendarSession(ColdSyntheticProvider.LAST)));
   }
 

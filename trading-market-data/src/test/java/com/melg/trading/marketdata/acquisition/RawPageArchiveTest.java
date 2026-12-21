@@ -29,10 +29,53 @@ class RawPageArchiveTest {
     assertEquals("plan-1", parsed.path("planId").asText());
     assertEquals("req-1", parsed.path("requestIdentity").asText());
     assertEquals(digest, parsed.path("responseDigest").asText());
+    assertEquals("EXACT", parsed.path("archiveFormat").asText());
+    assertEquals(AcquisitionFiles.digest(bytes(BODY)), digest);
     assertFalse(meta.contains("://"));
     assertFalse(meta.contains("cursor"));
     assertFalse(meta.contains("credential"));
     assertFalse(meta.contains("token"));
+  }
+
+  @Test
+  void recordsRedactedStoredRepresentationAndTransformation() throws IOException {
+    var archive = new RawPageArchive(root);
+    String sanitized = "{\"results\":[],\"next_url\":\"https://example.test/aggs?cursor=2\"}";
+    String response =
+        "{\"results\":[],\"next_url\":\"https://example.test/aggs?cursor=2&apiKey=secret\"}";
+    byte[] stored = bytes(sanitized);
+    String digest =
+        archive.store(
+            "plan-1",
+            "fp-1",
+            "page-redacted",
+            "req-redacted",
+            new RawPage(
+                RawPage.Status.OK,
+                stored,
+                "private",
+                "NQZ6",
+                null,
+                null,
+                "https://example.test/aggs?cursor=2&apiKey=secret",
+                RawPage.ArchiveFormat.REDACTED_JSON_V1),
+            RECEIVED);
+
+    assertEquals(AcquisitionFiles.digest(stored), digest);
+    assertNotEquals(AcquisitionFiles.digest(bytes(response)), digest);
+    assertArrayEquals(stored, Files.readAllBytes(object(digest)));
+    assertArrayEquals(stored, archive.loadVerified(digest));
+    String meta = Files.readString(root.resolve("raw-meta/fp-1/page-redacted.json"));
+    assertFalse(meta.contains("secret"));
+    assertFalse(meta.contains("apiKey"));
+    assertFalse(meta.contains("cursor"));
+    var parsed = JsonMapper.builder().build().readTree(meta);
+    assertEquals("REDACTED_JSON_V1", parsed.path("archiveFormat").asText());
+    assertEquals(digest, parsed.path("responseDigest").asText());
+    assertEquals("req-redacted", parsed.path("requestIdentity").asText());
+    var provenance = archive.provenance("fp-1", "page-redacted").orElseThrow();
+    assertEquals(RawPage.ArchiveFormat.REDACTED_JSON_V1, provenance.archiveFormat());
+    assertEquals(digest, provenance.responseDigest());
   }
 
   @Test

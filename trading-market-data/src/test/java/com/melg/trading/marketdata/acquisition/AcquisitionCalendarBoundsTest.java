@@ -46,6 +46,32 @@ class AcquisitionCalendarBoundsTest {
   @TempDir Path root;
 
   @Test
+  void missingProviderSessionDoesNotEraseApprovedTradingTime() {
+    List<CalendarSession> sessions = fallSessions();
+    var missing = LocalDate.parse("2026-11-02");
+    var calendar = new YamlExchangeCalendar("CME", "test-calendar", NEW_YORK, Set.of(), sessions);
+    var provider =
+        new ScheduleProvider(
+            ROOTS.stream()
+                .map(AcquisitionCalendarBoundsTest::contract)
+                .collect(Collectors.joining(",")),
+            sessionsJson(sessions.stream().filter(s -> !s.tradingDay().equals(missing)).toList()));
+    var planner =
+        new AcquisitionPlanner(
+            (scope, now) -> {},
+            Clock.fixed(AS_OF, ZoneOffset.UTC),
+            AS_OF.plus(Duration.ofDays(1)),
+            "synthetic",
+            "acct-1",
+            calendar);
+
+    AcquisitionPlan plan = planner.freeze(AS_OF, Duration.ZERO, provider);
+
+    assertOpenSession(plan, "2026-11-02", "2026-11-01T23:00:00Z", "2026-11-02T22:00:00Z");
+    assertEquals("test-calendar", plan.scheduleVersion());
+  }
+
+  @Test
   void plansDstEarlyCloseAndSplitHolidaySessionsWithoutMidnightClipping() {
     List<CalendarSession> sessions = fallSessions();
     YamlExchangeCalendar calendar =

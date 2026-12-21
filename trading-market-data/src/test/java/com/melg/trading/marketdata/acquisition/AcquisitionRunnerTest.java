@@ -7,9 +7,11 @@ import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
 import com.melg.trading.core.marketdata.AcquisitionException.Category;
 import com.melg.trading.core.marketdata.AcquisitionPlan.ContractCandidate;
 import com.melg.trading.core.marketdata.AcquisitionPlan.OpenSession;
+import com.melg.trading.marketdata.dataset.CanonicalM1;
 import com.melg.trading.marketdata.governance.EntitlementGate;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -18,6 +20,7 @@ import java.time.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -161,7 +164,49 @@ class AcquisitionRunnerTest {
   }
 
   @Test
-  void correctedPageAfterCrashIsReportedWithoutOverwritingArchive() throws IOException {
+  void massiveResultsRestartReplaysArchivedPageAndUsesSavedContinuation() throws IOException {
+    String saved = "https://example.test/futures/v1/aggs/NQ?cursor=2";
+    fixture.reply =
+        q -> {
+          if (!q.contractId().startsWith("NQ")) return massivePage(q, rangeStarts(0, 4), null);
+          if (q.cursor() == null) return massivePage(q, rangeStarts(0, 2), saved);
+          throw new UncheckedIOException(new IOException("interrupted page two"));
+        };
+    assertThrows(IOException.class, () -> fixture.collect(plan));
+    var checkpoint = fixture.checkpoints.load(plan.planId()).orElseThrow();
+    var range = checkpoint.ranges().get(CANDIDATES.getFirst().contractId());
+    assertEquals(saved, range.cursor());
+    assertEquals(1, range.nextPageOrdinal());
+    assertEquals(1, fixture.rawCount());
+
+    fixture.calls.clear();
+    fixture.reply =
+        q -> {
+          if (q.contractId().startsWith("NQ")) {
+            if (!saved.equals(q.cursor())) throw new AssertionError("expected saved continuation");
+            return massivePage(q, rangeStarts(2, 4), null);
+          }
+          return massivePage(q, rangeStarts(0, 4), null);
+        };
+    var result = fixture.collect(plan);
+    assertEquals(AcquisitionLifecycle.STAGED, result.state(), result.category() + result.reason());
+    assertEquals(saved, fixture.calls.getFirst().cursor());
+
+    var expected = new TreeSet<String>();
+    for (var candidate : CANDIDATES) {
+      for (int i = 0; i < 4; i++) {
+        expected.add(candidate.contractId() + "@" + START.plusSeconds(i * 60L));
+      }
+    }
+    var stagedKeys = new TreeSet<String>();
+    try (var bars = CanonicalM1.open(fixture.artifact, AcquisitionRunner.metadata(plan, root))) {
+      bars.forEach(bar -> stagedKeys.add(RangeFetchLoop.key(bar)));
+    }
+    assertEquals(expected, stagedKeys);
+  }
+
+  @Test
+  void resumeUsesDurablePageWithoutQueryingForCorrections() throws IOException {
     Files.createDirectories(fixture.part());
     assertThrows(IOException.class, () -> fixture.collect(plan));
     Files.deleteIfExists(fixture.part());
@@ -170,11 +215,26 @@ class AcquisitionRunnerTest {
       object = files.findFirst().orElseThrow();
     }
     byte[] before = Files.readAllBytes(object);
-    fixture.reply = q -> page(q, List.of(row(START, "101")), null);
-    assertEquals("MD_ARCHIVE_INVALID", fixture.collect(plan).category());
+    fixture.calls.clear();
+    fixture.reply =
+        q ->
+            q.contractId().startsWith("NQ")
+                ? page(q, List.of(row(START, "101")), null)
+                : page(q, range(0, 4), null);
+    assertEquals(AcquisitionLifecycle.STAGED, fixture.collect(plan).state());
+    assertTrue(fixture.calls.stream().noneMatch(q -> q.contractId().startsWith("NQ")));
     assertArrayEquals(before, Files.readAllBytes(object));
+    assertEquals(4, fixture.rawCount());
+    assertEquals(1, fixture.stages);
+  }
+
+  @Test
+  void changingCursorWithoutAdvancingRowsDoesNotAdvanceCheckpoint() throws IOException {
+    fixture.reply = q -> page(q, range(0, 1), q.cursor() == null ? "A" : "B");
+    var outcome = fixture.collect(plan);
+    assertEquals("MD_RESPONSE_INVALID", outcome.category());
+    assertEquals(2, fixture.calls.size());
     assertEquals(1, fixture.rawCount());
-    assertEquals(0, fixture.stages);
   }
 
   @Test
@@ -343,28 +403,7 @@ class AcquisitionRunnerTest {
 
   @Test
   void explicitlyFrozenClosureDoesNotRequireABar() throws IOException {
-    var withClosure =
-        new AcquisitionPlan(
-            plan.planId(),
-            plan.asOf(),
-            START,
-            END,
-            plan.warmup(),
-            plan.requestedCoverage(),
-            plan.actualCoverage(),
-            plan.candidates(),
-            plan.scheduleVersion(),
-            plan.scheduleHash(),
-            plan.attemptBudget(),
-            plan.requestFingerprint(),
-            plan.source(),
-            plan.account(),
-            List.of(
-                new OpenSession(
-                    LocalDate.parse("2026-12-15"), new PlannedRange(START, START.plusSeconds(60))),
-                new OpenSession(
-                    LocalDate.parse("2026-12-15"), new PlannedRange(START.plusSeconds(120), END))),
-            plan.planningAttempts());
+    var withClosure = planWithClosure();
     fixture.reply =
         q ->
             page(
@@ -376,6 +415,94 @@ class AcquisitionRunnerTest {
                 null);
     assertEquals(AcquisitionLifecycle.STAGED, fixture.collect(withClosure).state());
     assertEquals(12, fixture.rowCount());
+  }
+
+  @Test
+  void observedBarDuringClosureBlocksStaging() throws IOException {
+    assertEquals(AcquisitionLifecycle.QUALITY_BLOCKED, fixture.collect(planWithClosure()).state());
+    assertEquals(0, fixture.stages);
+  }
+
+  @Test
+  void offSessionObservationInOvernightGapBlocksStagingBeforeArtifactWrite() throws IOException {
+    Instant dayTwoOpen = START.plusSeconds(240);
+    Instant windowEnd = START.plusSeconds(360);
+    var candidates =
+        CANDIDATES.stream()
+            .map(c ->
+                new ContractCandidate(
+                    c.root(),
+                    c.venue(),
+                    c.contractId(),
+                    c.ticker(),
+                    c.expiry(),
+                    c.tickSize(),
+                    List.of(LocalDate.parse("2026-12-15"), LocalDate.parse("2026-12-16"))))
+            .toList();
+    var multiDay =
+        new AcquisitionPlan(
+            "plan-multiday",
+            DEADLINE,
+            START,
+            windowEnd,
+            Duration.ZERO,
+            new PlannedRange(START, windowEnd),
+            new PlannedRange(START, windowEnd),
+            candidates,
+            "schedule-1",
+            "a".repeat(64),
+            30,
+            "fp-multiday",
+            "synthetic",
+            "acct",
+            List.of(
+                new OpenSession(
+                    LocalDate.parse("2026-12-15"), new PlannedRange(START, START.plusSeconds(120))),
+                new OpenSession(
+                    LocalDate.parse("2026-12-16"), new PlannedRange(dayTwoOpen, windowEnd))),
+            5);
+    fixture.reply =
+        q ->
+            page(
+                q,
+                List.of(
+                    row(START, "100"),
+                    row(START.plusSeconds(60), "100"),
+                    row(START.plusSeconds(180), "100"),
+                    row(dayTwoOpen, "100"),
+                    row(dayTwoOpen.plusSeconds(60), "100")),
+                null);
+
+    var result = fixture.collect(multiDay);
+
+    assertEquals(AcquisitionLifecycle.QUALITY_BLOCKED, result.state());
+    assertEquals("MD_COVERAGE_UNRESOLVED", result.category());
+    assertEquals(0, fixture.stages);
+    assertFalse(Files.exists(root.resolve("artifacts/plan-multiday")));
+  }
+
+  private AcquisitionPlan planWithClosure() {
+    return new AcquisitionPlan(
+        plan.planId(),
+        plan.asOf(),
+        START,
+        END,
+        plan.warmup(),
+        plan.requestedCoverage(),
+        plan.actualCoverage(),
+        plan.candidates(),
+        plan.scheduleVersion(),
+        plan.scheduleHash(),
+        plan.attemptBudget(),
+        plan.requestFingerprint(),
+        plan.source(),
+        plan.account(),
+        List.of(
+            new OpenSession(
+                LocalDate.parse("2026-12-15"), new PlannedRange(START, START.plusSeconds(60))),
+            new OpenSession(
+                LocalDate.parse("2026-12-15"), new PlannedRange(START.plusSeconds(120), END))),
+        plan.planningAttempts());
   }
 
   @Test
@@ -642,6 +769,42 @@ class AcquisitionRunnerTest {
         query.start(),
         query.end(),
         cursor);
+  }
+
+  static List<Instant> rangeStarts(int start, int end) {
+    return IntStream.range(start, end).mapToObj(i -> START.plusSeconds(i * 60L)).toList();
+  }
+
+  static RawPage massivePage(
+      HistoricalMarketDataProvider.MinuteQuery query, List<Instant> starts, String nextUrl) {
+    String results =
+        starts.stream()
+            .map(start ->
+                """
+                {"ticker":"%s","window_start":%d,"session_end_date":"2026-12-15",
+                 "open":"100","high":"100","low":"100","close":"100","volume":1,
+                 "transactions":null,"dollar_volume":null}
+                """
+                    .formatted(query.ticker(), nanos(start)))
+            .collect(Collectors.joining(","));
+    String body =
+        """
+        {"request_id":"req","status":"OK","results":[%s],"next_url":%s}
+        """
+            .formatted(results, nextUrl == null ? "null" : '"' + nextUrl + '"');
+    return new RawPage(
+        RawPage.Status.OK,
+        body.getBytes(StandardCharsets.UTF_8),
+        query.requestIdentity(),
+        query.ticker(),
+        query.start(),
+        query.end(),
+        nextUrl);
+  }
+
+  private static long nanos(Instant instant) {
+    return Math.addExact(
+        Math.multiplyExact(instant.getEpochSecond(), 1_000_000_000L), instant.getNano());
   }
 
   static final class Fixture implements HistoricalMarketDataProvider, DatasetStager {

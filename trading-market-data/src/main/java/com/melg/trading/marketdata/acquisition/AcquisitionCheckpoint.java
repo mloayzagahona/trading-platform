@@ -91,7 +91,7 @@ public final class AcquisitionCheckpoint {
 
   record AttemptLedger(String fingerprint, int count, Instant deadline) {
     AttemptLedger {
-      if (fingerprint == null || count < 5 || deadline == null) throw invalid();
+      if (fingerprint == null || count < 1 || deadline == null) throw invalid();
     }
   }
 

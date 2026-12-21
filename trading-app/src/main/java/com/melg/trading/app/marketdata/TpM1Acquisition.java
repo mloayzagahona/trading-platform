@@ -1,0 +1,174 @@
+package com.melg.trading.app.marketdata;
+
+import static com.melg.trading.core.marketdata.AcquisitionException.Category.MD_BUDGET_DENIED;
+import static com.melg.trading.core.marketdata.AcquisitionException.Category.MD_PLAN_INVALID;
+
+import com.melg.trading.core.marketdata.AccessScope;
+import com.melg.trading.core.marketdata.AccessScope.Operation;
+import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
+import com.melg.trading.core.marketdata.AcquisitionException;
+import com.melg.trading.core.marketdata.DataAccessDeniedException;
+import com.melg.trading.core.marketdata.DatasetId;
+import com.melg.trading.core.marketdata.DatasetStager;
+import com.melg.trading.core.marketdata.MarketDataMetadata;
+import com.melg.trading.marketdata.acquisition.AcquisitionCheckpoint;
+import com.melg.trading.marketdata.acquisition.AcquisitionLifecycle;
+import com.melg.trading.marketdata.acquisition.AcquisitionRunner;
+import com.melg.trading.marketdata.acquisition.CollectionOutcome;
+import com.melg.trading.marketdata.acquisition.RawPageArchive;
+import com.melg.trading.marketdata.acquisition.SingleContractPlanner;
+import com.melg.trading.marketdata.acquisition.TradingDateBounds;
+import com.melg.trading.marketdata.calendar.CalendarLoader;
+import com.melg.trading.marketdata.governance.EntitlementGate;
+import com.melg.trading.marketdata.governance.PurgeEvidence;
+import com.melg.trading.marketdata.governance.RealDataReadiness;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Function;
+
+/** Explicit local host entry point for the approved MNQZ6 acquisition. */
+public final class TpM1Acquisition {
+  private static final String SOURCE = "massive";
+  private static final String TICKER = "MNQZ6";
+  private final MassiveHistoricalProvider provider;
+  private final EntitlementGate entitlement;
+  private final RealDataReadiness readiness;
+  private final Function<MarketDataMetadata, DatasetStager> stagers;
+  private final Path root;
+  private final Clock clock;
+
+  public record Request(
+      DatasetId datasetId,
+      String account,
+      Path calendarFile,
+      String calendarDigest,
+      List<LocalDate> tradingDates,
+      Instant metadataAsOf,
+      Instant deadline,
+      int maxAttempts) {
+    public Request {
+      Objects.requireNonNull(datasetId);
+      Objects.requireNonNull(account);
+      Objects.requireNonNull(calendarFile);
+      Objects.requireNonNull(calendarDigest);
+      tradingDates = List.copyOf(tradingDates);
+      Objects.requireNonNull(metadataAsOf);
+      Objects.requireNonNull(deadline);
+      if (maxAttempts < 3) throw new IllegalArgumentException("Approved attempt limit is too low");
+    }
+  }
+
+  public TpM1Acquisition(
+      MassiveHistoricalProvider provider,
+      EntitlementGate entitlement,
+      Function<MarketDataMetadata, DatasetStager> stagers,
+      Path acquisitionRoot,
+      Clock clock) {
+    this.provider = Objects.requireNonNull(provider);
+    this.entitlement = Objects.requireNonNull(entitlement);
+    this.readiness = new RealDataReadiness(entitlement);
+    this.stagers = Objects.requireNonNull(stagers);
+    this.root = Objects.requireNonNull(acquisitionRoot);
+    this.clock = Objects.requireNonNull(clock);
+  }
+
+  public CollectionOutcome collect(Request request, PurgeEvidence purge) throws IOException {
+    try {
+      return collectAuthorized(request, purge);
+    } catch (DataAccessDeniedException e) {
+      return new CollectionOutcome(
+          AcquisitionLifecycle.AUTH_BLOCKED,
+          "DATA_ACCESS_DENIED",
+          "Acquisition entitlement denied",
+          null,
+          null,
+          null);
+    } catch (AcquisitionException e) {
+      return new CollectionOutcome(
+          AcquisitionLifecycle.FAILED,
+          e.category().name(),
+          "Acquisition planning rejected",
+          null,
+          null,
+          null);
+    }
+  }
+
+  private CollectionOutcome collectAuthorized(Request request, PurgeEvidence purge)
+      throws IOException {
+    var store =
+        new AccessScope(
+            Operation.STORE, TICKER, SOURCE, request.account(), request.datasetId().value(), null);
+    readiness.require(store, purge, clock.instant());
+    var calendar = CalendarLoader.loadPinned(request.calendarFile(), request.calendarDigest());
+    var bounds = TradingDateBounds.resolve(calendar, request.tradingDates());
+    if (bounds.endExclusive().isAfter(clock.instant())
+        || request.metadataAsOf().isAfter(clock.instant())) {
+      throw new AcquisitionException(MD_PLAN_INVALID, "Acquisition dates must be historical");
+    }
+    var download =
+        new AccessScope(
+            Operation.ACQUIRE,
+            TICKER,
+            SOURCE,
+            request.account(),
+            null,
+            new PlannedRange(bounds.startInclusive(), bounds.endExclusive()));
+    var datasetDownload =
+        new AccessScope(
+            Operation.ACQUIRE,
+            TICKER,
+            SOURCE,
+            request.account(),
+            request.datasetId().value(),
+            null);
+    Runnable authorized =
+        () -> {
+          Instant now = clock.instant();
+          entitlement.requireLicensed(download, now);
+          entitlement.requireLicensed(datasetDownload, now);
+          readiness.require(store, purge, now);
+        };
+    authorized.run();
+    int[] planningAttempts = {0};
+    var contract =
+        provider.resolveTpM1Contract(
+            request.metadataAsOf(),
+            request.deadline(),
+            () -> {
+              authorized.run();
+              if (planningAttempts[0] >= request.maxAttempts() - 2) {
+                throw new AcquisitionException(MD_BUDGET_DENIED, "Planning attempt limit reached");
+              }
+              planningAttempts[0]++;
+            });
+    var plan =
+        SingleContractPlanner.freeze(
+            request.datasetId(),
+            contract.candidate(),
+            calendar,
+            request.calendarDigest(),
+            request.tradingDates(),
+            request.metadataAsOf(),
+            SOURCE,
+            request.account(),
+            planningAttempts[0],
+            request.maxAttempts());
+    var runner =
+        new AcquisitionRunner(
+            (ignored, now) -> authorized.run(),
+            provider,
+            new RawPageArchive(root),
+            new AcquisitionCheckpoint(root),
+            stagers,
+            root,
+            request.deadline(),
+            clock);
+    return runner.collect(plan, request.datasetId());
+  }
+}

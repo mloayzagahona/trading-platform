@@ -4,14 +4,11 @@
 from __future__ import annotations
 
 import argparse
-import json
-import os
-import stat
 import sys
+import time
 from pathlib import Path
-from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from tp_m1_probe import VerificationError, fetch_object, load_api_key
 
 PRODUCTS_PATH = "/futures/v1/products"
 CONTRACTS_PATH = "/futures/v1/contracts"
@@ -22,72 +19,13 @@ PRODUCT = "MNQ"
 VENUE = "XCME"
 
 
-class VerificationError(RuntimeError):
-    """Raised when the MNQ metadata probe does not match the approved facts."""
-
-
-def load_api_key(env_file: Path | None) -> str:
-    if env_file is not None:
-        if not env_file.is_file():
-            raise VerificationError(f"env file missing: {env_file}")
-        info = env_file.stat()
-        if info.st_uid != os.geteuid():
-            raise VerificationError(
-                f"env file {env_file} is owned by uid {info.st_uid}, expected {os.geteuid()}"
-            )
-        mode = stat.S_IMODE(info.st_mode)
-        if mode & 0o077:
-            raise VerificationError(
-                f"env file {env_file} is not owner-only (mode {mode:04o}); run: chmod 600 {env_file}"
-            )
-        for raw in env_file.read_text(encoding="utf-8").splitlines():
-            line = raw.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            key, value = line.split("=", 1)
-            if key.strip() == "MASSIVE_API_KEY":
-                value = value.strip().strip('"').strip("'")
-                if value:
-                    return value
-    key = os.environ.get("MASSIVE_API_KEY", "").strip()
-    if not key:
-        raise VerificationError(
-            "MASSIVE_API_KEY missing from the owner-only env file and environment"
-        )
-    return key
-
-
 def fetch_json(path: str, params: dict[str, str], api_key: str) -> dict:
-    query = urlencode(params)
-    request = Request(
-        f"{API_BASE}{path}?{query}",
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Accept": "application/json",
-        },
-    )
-    try:
-        with urlopen(request, timeout=30) as response:
-            if response.status != 200:
-                raise VerificationError(f"Massive request failed: HTTP {response.status}")
-            return json.loads(response.read())
-    except HTTPError as error:
-        raise VerificationError(
-            f"Massive request failed: HTTP {error.code}"
-        ) from None
-    except URLError as error:
-        raise VerificationError(
-            f"Massive request failed: {type(error.reason).__name__}"
-        ) from None
-    except json.JSONDecodeError:
-        raise VerificationError("Massive response was not valid JSON") from None
+    return fetch_object(f"{API_BASE}{path}?{urlencode(params)}", api_key)
 
 
 def require_equal(field: str, actual: object, expected: object) -> None:
-    if actual != expected:
-        raise VerificationError(
-            f"unexpected {field}: got {actual!r}, expected {expected!r}"
-        )
+    if actual != expected or isinstance(actual, bool) != isinstance(expected, bool):
+        raise VerificationError(f"unexpected {field}")
 
 
 def verify_product(api_key: str) -> dict:
@@ -158,6 +96,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         api_key = load_api_key(args.env_file)
         product = verify_product(api_key)
+        time.sleep(15)
         contract = verify_contract(api_key)
         print(
             f"TP-M1 MNQ metadata OK as_of={AS_OF_DATE} "

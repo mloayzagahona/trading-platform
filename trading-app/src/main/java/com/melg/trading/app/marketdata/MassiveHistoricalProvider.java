@@ -38,10 +38,11 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
-/** Massive-compatible historical transport with no production origin override. */
+/** Adapter for Massive historical data with no production origin override. */
 public final class MassiveHistoricalProvider implements HistoricalMarketDataProvider {
   private static final String PREFIX = "/futures/v1/";
   private static final String CONTRACTS_PATH = PREFIX + "contracts";
+  private static final String PRODUCTS_PATH = PREFIX + "products";
   private static final String SCHEDULES_PATH = PREFIX + "schedules";
   private static final JsonMapper JSON =
       JsonMapper.builder().enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
@@ -54,6 +55,7 @@ public final class MassiveHistoricalProvider implements HistoricalMarketDataProv
   private final Clock clock;
   private final HttpClient http;
   private final byte[] credential;
+  private final Duration maxIo;
 
   public MassiveHistoricalProvider(String apiKey) {
     this(apiKey, Path.of("data", "acquisition", "budget"));
@@ -68,11 +70,16 @@ public final class MassiveHistoricalProvider implements HistoricalMarketDataProv
   }
 
   MassiveHistoricalProvider(String baseUrl, String apiKey, PacedRequests paced) {
+    this(baseUrl, apiKey, paced, MAX_IO);
+  }
+
+  MassiveHistoricalProvider(String baseUrl, String apiKey, PacedRequests paced, Duration maxIo) {
     this.origin = URI.create(baseUrl);
     this.apiKey = Objects.requireNonNull(apiKey);
     this.paced = paced;
     this.clock = paced.clock();
     this.credential = apiKey.getBytes(StandardCharsets.UTF_8);
+    this.maxIo = Objects.requireNonNull(maxIo);
     http =
         HttpClient.newBuilder()
             .followRedirects(HttpClient.Redirect.NEVER)
@@ -107,7 +114,29 @@ public final class MassiveHistoricalProvider implements HistoricalMarketDataProv
             uri, deadline, "contracts:" + productCode + ":" + ticker, ticker, false, beforeAttempt);
     if (raw.status() != RawPage.Status.OK) throw invalid();
     Envelope envelope = parseEnvelope(raw.body(), CONTRACTS_PATH, 1000);
+    if (envelope.nextUrl() != null) {
+      throw new AcquisitionException(MD_METADATA_UNKNOWN, "Ambiguous paginated contract metadata");
+    }
     return MassiveContractCodec.resolve(envelope.node(), productCode, ticker, asOfDate);
+  }
+
+  MassiveContract resolveTpM1Contract(Instant asOf, Instant deadline, Runnable beforeAttempt) {
+    var contract = resolveContract("MNQ", "MNQZ6", asOf, deadline, beforeAttempt);
+    URI uri =
+        path("products")
+            .queryParam("product_code", "MNQ")
+            .queryParam("date", contract.asOfDate())
+            .build()
+            .encode()
+            .toUri();
+    RawPage raw = requestPage(uri, deadline, "product-MNQ", null, false, beforeAttempt);
+    if (raw.status() != RawPage.Status.OK) throw invalid();
+    var product = parseEnvelope(raw.body(), PRODUCTS_PATH, 1000);
+    if (product.nextUrl() != null) {
+      throw new AcquisitionException(MD_METADATA_UNKNOWN, "Ambiguous paginated product metadata");
+    }
+    MassiveContractCodec.requireTpM1Facts(contract, product.results());
+    return contract;
   }
 
   @Override
@@ -120,13 +149,12 @@ public final class MassiveHistoricalProvider implements HistoricalMarketDataProv
     LocalDate asOfDate = query.asOf().atZone(NEW_YORK).toLocalDate();
     ArrayNode contracts = JSON.createArrayNode();
     for (String root : query.roots()) {
+      URI first = contractUri(root, asOfDate);
       String cursor = null;
       var seen = new HashSet<String>();
       do {
         URI uri =
-            cursor == null
-                ? contractUri(root, asOfDate)
-                : MassiveContinuation.validate(cursor, origin, CONTRACTS_PATH, apiKey);
+            cursor == null ? first : MassiveContinuation.forRequest(cursor, origin, first, apiKey);
         RawPage raw =
             requestPage(
                 uri,
@@ -159,13 +187,12 @@ public final class MassiveHistoricalProvider implements HistoricalMarketDataProv
   public RawPage schedules(ScheduleQuery query, Runnable beforeAttempt) {
     var codec = new MassiveScheduleCodec();
     for (String root : query.roots()) {
+      URI first = scheduleUri(root, query);
       String cursor = null;
       var seen = new HashSet<String>();
       do {
         URI uri =
-            cursor == null
-                ? scheduleUri(root, query)
-                : MassiveContinuation.validate(cursor, origin, SCHEDULES_PATH, apiKey);
+            cursor == null ? first : MassiveContinuation.forRequest(cursor, origin, first, apiKey);
         RawPage raw =
             requestPage(
                 uri,
@@ -196,18 +223,20 @@ public final class MassiveHistoricalProvider implements HistoricalMarketDataProv
     if (!ticker.matches("[A-Za-z0-9._-]+") || ticker.equals(".") || ticker.equals(".."))
       throw invalid();
     String aggsPath = PREFIX + "aggs/" + ticker;
+    URI first =
+        path("aggs/" + ticker)
+            .queryParam("resolution", "1min")
+            .queryParam("window_start.gte", epochNanos(query.start()))
+            .queryParam("window_start.lt", epochNanos(query.end()))
+            .queryParam("sort", "window_start.asc")
+            .queryParam("limit", 50_000)
+            .build()
+            .encode()
+            .toUri();
     URI uri =
         query.cursor() == null
-            ? path("aggs/" + ticker)
-                .queryParam("resolution", "1min")
-                .queryParam("window_start.gte", epochNanos(query.start()))
-                .queryParam("window_start.lt", epochNanos(query.end()))
-                .queryParam("sort", "window_start.asc")
-                .queryParam("limit", 50_000)
-                .build()
-                .encode()
-                .toUri()
-            : MassiveContinuation.validate(query.cursor(), origin, aggsPath, apiKey);
+            ? first
+            : MassiveContinuation.forRequest(query.cursor(), origin, first, apiKey);
     RawPage raw =
         requestPage(
             uri,
@@ -219,6 +248,9 @@ public final class MassiveHistoricalProvider implements HistoricalMarketDataProv
     if (raw.status() == RawPage.Status.CURSOR_EXPIRED) return raw;
     if (raw.status() != RawPage.Status.OK) throw invalid();
     Envelope envelope = parseEnvelope(raw.body(), aggsPath, 50_000);
+    if (envelope.nextUrl() != null) {
+      MassiveContinuation.forRequest(envelope.nextUrl(), origin, first, apiKey);
+    }
     return new RawPage(
         RawPage.Status.OK,
         envelope.body(),
@@ -226,7 +258,8 @@ public final class MassiveHistoricalProvider implements HistoricalMarketDataProv
         ticker,
         query.start(),
         query.end(),
-        envelope.nextUrl());
+        envelope.nextUrl(),
+        envelope.changed() ? RawPage.ArchiveFormat.REDACTED_JSON_V1 : RawPage.ArchiveFormat.EXACT);
   }
 
   private URI scheduleUri(String root, ScheduleQuery query) {
@@ -299,8 +332,8 @@ public final class MassiveHistoricalProvider implements HistoricalMarketDataProv
         else object.put("next_url", nextUrl);
       }
       byte[] sanitized = changed ? JSON.writeValueAsBytes(node) : body;
-      if (containsCredential(sanitized)) throw invalid();
-      return new Envelope(node, sanitized, nextUrl);
+      if (containsCredential(sanitized) || containsDecodedCredential(node)) throw invalid();
+      return new Envelope(node, sanitized, nextUrl, changed);
     } catch (JacksonException e) {
       throw invalid();
     }
@@ -315,9 +348,9 @@ public final class MassiveHistoricalProvider implements HistoricalMarketDataProv
       long[] retryMillis) {
     Duration remaining = Duration.between(clock.instant(), deadline);
     if (remaining.isNegative() || remaining.isZero()) throw deadline();
-    boolean deadlineLimited = remaining.compareTo(MAX_IO) <= 0;
+    boolean deadlineLimited = remaining.compareTo(maxIo) <= 0;
     var factory = new JdkClientHttpRequestFactory(http);
-    factory.setReadTimeout(deadlineLimited ? remaining : MAX_IO);
+    factory.setReadTimeout(deadlineLimited ? remaining : maxIo);
     try {
       return RestClient.builder()
           .requestFactory(factory)
@@ -345,14 +378,31 @@ public final class MassiveHistoricalProvider implements HistoricalMarketDataProv
             return new RawPage(RawPage.Status.OK, bytes, identity, ticker, null, null, null);
           });
     } catch (RestClientException e) {
-      if (deadlineLimited) {
-        for (Throwable cause = e; cause != null; cause = cause.getCause()) {
-          if (cause instanceof HttpTimeoutException || cause instanceof TimeoutException)
-            throw deadline();
+      for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+        if (cause instanceof HttpTimeoutException || cause instanceof TimeoutException) {
+          if (deadlineLimited || !clock.instant().isBefore(deadline)) throw deadline();
+          retryMillis[0] = retryMillis(null);
+          throw new RetryableResponse();
         }
       }
       throw invalid();
     }
+  }
+
+  private boolean containsDecodedCredential(JsonNode node) {
+    if (apiKey.isEmpty()) return false;
+    if (node.isString()) return node.asText().contains(apiKey);
+    if (node.isObject()) {
+      for (var field : node.properties()) {
+        if (field.getKey().contains(apiKey) || containsDecodedCredential(field.getValue()))
+          return true;
+      }
+    } else if (node.isArray()) {
+      for (JsonNode element : node) {
+        if (containsDecodedCredential(element)) return true;
+      }
+    }
+    return false;
   }
 
   private long retryMillis(String header) {
@@ -410,7 +460,7 @@ public final class MassiveHistoricalProvider implements HistoricalMarketDataProv
     }
   }
 
-  private record Envelope(JsonNode node, byte[] body, String nextUrl) {
+  private record Envelope(JsonNode node, byte[] body, String nextUrl, boolean changed) {
     JsonNode results() {
       return node.path("results");
     }

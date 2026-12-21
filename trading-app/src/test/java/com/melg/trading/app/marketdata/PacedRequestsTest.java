@@ -40,6 +40,25 @@ class PacedRequestsTest {
   }
 
   @Test
+  void delayedTransportCannotConsumeNextWritersSpacing() {
+    paced()
+        .execute(
+            deadline,
+            () -> {
+              clock.advance(20_000);
+              return null;
+            });
+    long firstSend = clock.millis();
+    paced()
+        .execute(
+            deadline,
+            () -> {
+              assertTrue(clock.millis() - firstSend >= 15_000);
+              return null;
+            });
+  }
+
+  @Test
   void seededHistoryBlocksUntilRollingWindowClears() throws Exception {
     long start = clock.millis();
     Files.writeString(

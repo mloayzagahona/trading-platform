@@ -78,7 +78,7 @@ final class MassiveContractCodec {
     List<LocalDate> tradeDates = tradeDates(match, first, last);
     String groupCode = optionalText(match, "group_code");
     if (groupCode == null) groupCode = productCode;
-    String contractId = productCode + "|" + venue + "|" + ticker;
+    String contractId = productCode + "|" + venue + "|" + ticker + "|" + settlement;
     return new MassiveContract(
         productCode,
         productCode,
@@ -98,6 +98,9 @@ final class MassiveContractCodec {
   }
 
   static ObjectNode canonicalContract(String root, JsonNode result) {
+    if (!root.equals(text(result, "product_code"))) {
+      throw metadata("Contract metadata does not match the requested product");
+    }
     if (isSpread(result)) {
       ObjectNode spread = JsonNodeFactory.instance.objectNode();
       spread.put("root", root);
@@ -118,13 +121,38 @@ final class MassiveContractCodec {
     contract.put("root", root);
     contract.put("venue", venue);
     contract.put("ticker", ticker);
-    contract.put("contractId", root + "|" + venue + "|" + ticker);
+    contract.put("contractId", root + "|" + venue + "|" + ticker + "|" + settlement);
     contract.put("expiry", settlement.toString());
     contract.put("tickSize", tickSize.toPlainString());
     contract.put("spread", false);
     ArrayNode dates = contract.putArray("tradeDates");
     for (LocalDate date : tradeDates(result, first, last)) dates.add(date.toString());
     return contract;
+  }
+
+  static void requireTpM1Facts(MassiveContract contract, JsonNode products) {
+    JsonNode outright = null;
+    for (JsonNode row : products) {
+      if (!"MNQ".equals(text(row, "product_code")) || !"single".equals(text(row, "type"))) {
+        continue;
+      }
+      if (outright != null) throw metadata("Ambiguous MNQ product metadata");
+      outright = row;
+    }
+    if (outright == null
+        || !"XCME".equals(text(outright, "trading_venue"))
+        || !"USD".equals(text(outright, "trade_currency_code"))
+        || !"IPNT".equals(text(outright, "unit_of_measure"))
+        || positiveDecimal(outright, "unit_of_measure_qty").compareTo(BigDecimal.valueOf(2)) != 0
+        || !"XCME".equals(contract.venue())
+        || !"USD".equals(contract.currency())
+        || contract.multiplier().compareTo(BigDecimal.valueOf(2)) != 0
+        || contract.tickSize().compareTo(new BigDecimal("0.25")) != 0
+        || !contract.firstTradeDate().equals(LocalDate.parse("2025-09-19"))
+        || !contract.lastTradeDate().equals(LocalDate.parse("2026-12-18"))
+        || !contract.settlementDate().equals(contract.lastTradeDate())) {
+      throw metadata("MNQZ6 metadata does not match the approved contract");
+    }
   }
 
   static JsonNode results(JsonNode envelope, int maxRows) {
@@ -154,9 +182,11 @@ final class MassiveContractCodec {
         }
         dates.add(parsed);
       }
-    } else {
+    } else if (array.isMissingNode()) {
       dates.add(first);
       dates.add(last);
+    } else {
+      throw metadata("Invalid trade_dates field");
     }
     if (dates.isEmpty()) throw metadata("Missing trade dates");
     List<LocalDate> sorted = new ArrayList<>(dates);
