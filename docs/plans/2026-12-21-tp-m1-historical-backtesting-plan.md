@@ -109,10 +109,10 @@ Decomposition rules: a subtask is the smallest unit carrying its own test cycle 
 
 **TP-M1.3 — Bridge and warm**
 
-- [ ] **3.1** Bind Timescale snapshot repository to the POC market-data SPI (read-only, stable ordering, pinned dataset id) — deliverable: SPI binding in `trading-app` — verify: T14
+- [x] **3.1** Bind Timescale snapshot repository to the POC market-data SPI (read-only, stable ordering, pinned dataset id) — deliverable: SPI binding in `trading-app` — verify: T14 (`TimescaleSnapshotRepository`, `SnapshotProfileConfiguration`, `TimescaleSnapshotRepositoryTest`, `RevocationAccessTest`)
 - [x] **3.2** Registry resolves `TTFM_2027_POC_FIXED_H4_M15`; validates + hashes effective config (records the §5.2 gap resolution: installed defaults + `forInstrument` injection); rejects missing mandatory capability — deliverable: hashed `effective-config.yaml` — verify: T15 (`EffectiveConfig`, `TpM1ProfileRegistryTest`, replay emissions)
 - [x] **3.3** Warmup lifecycle: no entries, no ledger contributions, causal state preserved at boundary — deliverable: boundary-trace test green — verify: T16 (`StrategyInput.warmup`/`evaluation-start`, `TtfmStrategyInstanceTest`, P3/P4 fixture replay tests)
-- [ ] **3.4** CSV↔DB trace equivalence — deliverable: identical synthetic traces via both paths (E01, E02) — verify: T17, T30
+- [x] **3.4** CSV↔DB trace equivalence — deliverable: identical synthetic traces via both paths (E01, E02) — verify: T17, T30 (`SnapshotBarSource`, `CsvDbBacktestParityTest`, `ResearchReplayParityTest`, `P3CompositionTest`)
 
 **TP-M1.4 — Fixtures and rule coverage (4.1–4.3 synthetic-only: no G1 needed; 4.4 user-gated)**
 
