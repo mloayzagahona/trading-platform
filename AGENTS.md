@@ -22,4 +22,4 @@ If `.codegraph/` is absent, use the usual tools. Indexing is opt-in.
 
 ## Verify Java changes
 
-Use Java 25 and the Maven wrapper from the repository root. Apply Google Java Format with `./mvnw spotless:apply`, then run `./mvnw -B verify` for formatting, compilation with Error Prone, tests, architecture checks, and the aggregate JaCoCo coverage gate. For changes to CLI startup or replay, also run the [network-disabled smoke test](README.md#offline-synthetic-replay).
+Use Java 25 and the Maven wrapper from the repository root. During iterative development, run targeted test classes first (for example `./mvnw -B -pl trading-app -am -Dtest=SomeTest -Dsurefire.failIfNoSpecifiedTests=false test`) so dev cycles stay fast. Reserve the full `./mvnw -B verify` (about 11–12 minutes with `-T 1C`) for integration checkpoints and before declaring work complete. Apply Google Java Format with `./mvnw spotless:apply`, then run `./mvnw -B verify` for formatting, compilation with Error Prone, tests, architecture checks, and the aggregate JaCoCo coverage gate. For changes to CLI startup or replay, also run the [network-disabled smoke test](README.md#offline-synthetic-replay).
