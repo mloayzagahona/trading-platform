@@ -25,6 +25,9 @@ import com.melg.trading.marketdata.acquisition.AcquisitionPlanner;
 import com.melg.trading.marketdata.acquisition.AcquisitionRunner;
 import com.melg.trading.marketdata.acquisition.D4LineageVerifier;
 import com.melg.trading.marketdata.acquisition.RawPageArchive;
+import com.melg.trading.marketdata.calendar.CalendarSession;
+import com.melg.trading.marketdata.calendar.TradingInterval;
+import com.melg.trading.marketdata.calendar.YamlExchangeCalendar;
 import com.melg.trading.marketdata.governance.EntitlementGate;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
 import java.io.IOException;
@@ -34,9 +37,12 @@ import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TimeZone;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -116,7 +122,7 @@ class ColdBenchmarkPipelineTest {
   private ExecutionOutcome execute(ColdSyntheticProvider provider, Clock clock, Instant deadline) {
     var gate = new EntitlementGate(scope -> Origin.SYNTHETIC, (scope, at) -> Optional.empty());
     var plan =
-        new AcquisitionPlanner(gate, clock, deadline, SOURCE, ACCOUNT)
+        new AcquisitionPlanner(gate, clock, deadline, SOURCE, ACCOUNT, plannerCalendar())
             .freeze(ColdSyntheticProvider.AS_OF, Duration.ofDays(4), provider);
     var id = new DatasetId(UUID.randomUUID().toString());
     var writer = DATABASE.writerSource();
@@ -164,6 +170,24 @@ class ColdBenchmarkPipelineTest {
     } catch (SQLException exception) {
       throw new AssertionError(exception);
     }
+  }
+
+  private static YamlExchangeCalendar plannerCalendar() {
+    return new YamlExchangeCalendar(
+        "CME",
+        "cold-calendar",
+        ColdSyntheticProvider.NY,
+        Set.of(),
+        List.of(
+            calendarSession(ColdSyntheticProvider.WARMUP),
+            calendarSession(ColdSyntheticProvider.WARMUP.minusMonths(2)),
+            calendarSession(ColdSyntheticProvider.LAST)));
+  }
+
+  private static CalendarSession calendarSession(LocalDate tradingDay) {
+    var range = ColdSyntheticProvider.range(tradingDay);
+    return new CalendarSession(
+        tradingDay, List.of(new TradingInterval(range.startInclusive(), range.endExclusive())));
   }
 
   private DatasetId publish(

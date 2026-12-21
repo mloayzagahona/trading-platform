@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
 import com.melg.trading.core.marketdata.AcquisitionPlan;
 import com.melg.trading.core.marketdata.AcquisitionPlan.ContractCandidate;
+import com.melg.trading.core.marketdata.AcquisitionPlan.OpenSession;
 import com.melg.trading.core.marketdata.CoverageAssessment;
 import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.DatasetStager;
@@ -117,7 +118,7 @@ class MassiveAcquisitionStubTest {
             "fp-1",
             "massive",
             "acct-1",
-            List.of(new PlannedRange(START, END)),
+            List.of(new OpenSession(LocalDate.parse("2026-11-20"), new PlannedRange(START, END))),
             5);
     var runner =
         new AcquisitionRunner(

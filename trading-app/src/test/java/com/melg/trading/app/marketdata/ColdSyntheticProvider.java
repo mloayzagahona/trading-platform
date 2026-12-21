@@ -95,10 +95,11 @@ final class ColdSyntheticProvider implements HistoricalMarketDataProvider {
         () -> {
           String sessions =
               DATES.stream()
-                  .map(ColdSyntheticProvider::range)
-                  .map(range ->
-                      "{\"start\":\"%s\",\"end\":\"%s\",\"status\":\"OPEN\"}"
-                          .formatted(range.startInclusive(), range.endExclusive()))
+                  .map(date -> {
+                    var range = range(date);
+                    return "{\"tradingDate\":\"%s\",\"start\":\"%s\",\"end\":\"%s\",\"status\":\"OPEN\"}"
+                        .formatted(date, range.startInclusive(), range.endExclusive());
+                  })
                   .collect(Collectors.joining(","));
           return metadata(
               """

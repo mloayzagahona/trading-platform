@@ -14,6 +14,7 @@ import com.melg.trading.core.marketdata.HistoricalMarketDataProvider.DiscoveryQu
 import com.melg.trading.core.marketdata.HistoricalMarketDataProvider.ScheduleQuery;
 import com.melg.trading.core.marketdata.MarketDataMetadataProvider;
 import com.melg.trading.core.marketdata.RawPage;
+import com.melg.trading.marketdata.calendar.YamlExchangeCalendar;
 import java.math.BigDecimal;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -26,6 +27,9 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -40,14 +44,21 @@ public final class AcquisitionPlanner {
   private final Instant deadline;
   private final String source;
   private final String account;
+  private final YamlExchangeCalendar calendar;
 
   public AcquisitionPlanner(
-      DataAccessGate gate, Clock clock, Instant deadline, String source, String account) {
+      DataAccessGate gate,
+      Clock clock,
+      Instant deadline,
+      String source,
+      String account,
+      YamlExchangeCalendar calendar) {
     this.gate = gate;
     this.clock = clock;
     this.deadline = deadline;
     this.source = source;
     this.account = account;
+    this.calendar = Objects.requireNonNull(calendar, "calendar");
   }
 
   public AcquisitionPlan freeze(
@@ -70,20 +81,27 @@ public final class AcquisitionPlanner {
     Runnable beforeAttempt = () -> planningAttempts[0]++;
     RawPage discovery =
         provider.discover(new DiscoveryQuery(source, ROOTS, asOf, deadline), beforeAttempt);
-    List<ScheduleRules.Schedule> schedules = new ArrayList<>(ROOTS.size());
+    List<ScheduleDocument.Schedule> schedules = new ArrayList<>(ROOTS.size());
     for (String root : ROOTS) {
       schedules.add(
-          ScheduleRules.parse(
+          ScheduleDocument.parse(
               root,
               read(
                   provider.schedules(
                       new ScheduleQuery(source, List.of(root), searchStart, cutoff, deadline),
                       beforeAttempt))));
     }
-    PlannedRange actual = ScheduleRules.window(schedules, searchStart, cutoff);
+    ScheduleDocument.Window frozen = ScheduleRules.window(schedules, searchStart, cutoff);
+    PlannedRange actual = calendarWindow(frozen);
+    var schedulesByRoot =
+        schedules.stream()
+            .collect(Collectors.toMap(ScheduleDocument.Schedule::root, Function.identity()));
     List<ContractCandidate> candidates =
         candidates(read(discovery)).stream()
-            .filter(candidate -> ScheduleRules.contractRange(candidate, actual) != null)
+            .filter(candidate ->
+                ScheduleRules.contractRange(
+                        candidate, schedulesByRoot.get(candidate.root()), actual)
+                    != null)
             .toList();
     if (candidates.stream().map(ContractCandidate::root).distinct().count() != ROOTS.size()) {
       throw new AcquisitionException(
@@ -95,7 +113,10 @@ public final class AcquisitionPlanner {
     Instant start = actual.startInclusive();
     Instant end = actual.endExclusive();
     Instant requestedStart =
-        start.atOffset(UTC).toLocalDate().minusMonths(2).atStartOfDay(UTC).toInstant();
+        TradingDateBounds.firstOpenOnOrAfter(calendar, frozen.startTradingDate().minusMonths(2));
+    if (!requestedStart.isBefore(cutoff)) {
+      throw new AcquisitionException(MD_SCHEDULE_UNKNOWN, "Calendar lookback has no coverage");
+    }
     var identity = schedules.getFirst();
     String fingerprint =
         fingerprint(
@@ -125,8 +146,22 @@ public final class AcquisitionPlanner {
         fingerprint,
         source,
         account,
-        ScheduleRules.coverage(identity, actual),
+        ScheduleRules.openSessions(identity, actual),
         planningAttempts[0]);
+  }
+
+  private PlannedRange calendarWindow(ScheduleDocument.Window frozen) {
+    List<LocalDate> dates =
+        frozen.startTradingDate().equals(frozen.endTradingDate())
+            ? List.of(frozen.startTradingDate())
+            : List.of(frozen.startTradingDate(), frozen.endTradingDate());
+    TradingDateBounds.Result resolved = TradingDateBounds.resolve(calendar, dates);
+    if (!resolved.startInclusive().equals(frozen.range().startInclusive())
+        || !resolved.endExclusive().equals(frozen.range().endExclusive())) {
+      throw new AcquisitionException(
+          MD_SCHEDULE_UNKNOWN, "Provider schedule window does not match the approved calendar");
+    }
+    return frozen.range();
   }
 
   private static List<ContractCandidate> candidates(JsonNode response) {

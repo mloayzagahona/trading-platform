@@ -16,6 +16,7 @@ import com.melg.trading.core.marketdata.AccessScope.Operation;
 import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
 import com.melg.trading.core.marketdata.AcquisitionPlan;
 import com.melg.trading.core.marketdata.AcquisitionPlan.ContractCandidate;
+import com.melg.trading.core.marketdata.AcquisitionPlan.OpenSession;
 import com.melg.trading.core.marketdata.BucketMapping;
 import com.melg.trading.core.marketdata.CalendarDefinition;
 import com.melg.trading.core.marketdata.CalendarDefinition.Day;
@@ -259,7 +260,7 @@ class TimescaleSnapshotRepositoryTest {
         fingerprint,
         SOURCE,
         ACCOUNT,
-        List.of(new PlannedRange(start, end)),
+        List.of(new OpenSession(tradeDates.getFirst(), new PlannedRange(start, end))),
         5);
   }
 
@@ -482,7 +483,7 @@ class TimescaleSnapshotRepositoryTest {
         fingerprint,
         SOURCE,
         ACCOUNT,
-        List.of(new PlannedRange(START, END)),
+        List.of(new OpenSession(tradeDates.getFirst(), new PlannedRange(START, END))),
         5);
   }
 

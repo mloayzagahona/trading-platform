@@ -6,6 +6,7 @@ import com.melg.trading.app.DatabaseReadiness;
 import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
 import com.melg.trading.core.marketdata.AcquisitionPlan;
 import com.melg.trading.core.marketdata.AcquisitionPlan.ContractCandidate;
+import com.melg.trading.core.marketdata.AcquisitionPlan.OpenSession;
 import com.melg.trading.core.marketdata.DataAccessGate;
 import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.HistoricalMarketDataProvider;
@@ -146,6 +147,7 @@ class TimescaleM1StagerIntegrationTest {
   }
 
   private static AcquisitionPlan plan(String id, Instant start, Instant end) {
+    LocalDate tradingDate = start.atOffset(ZoneOffset.UTC).toLocalDate();
     var candidate =
         new ContractCandidate(
             ROOT,
@@ -154,7 +156,7 @@ class TimescaleM1StagerIntegrationTest {
             TICKER,
             LocalDate.parse("2026-12-31"),
             new BigDecimal("0.25"),
-            List.of(start.atOffset(ZoneOffset.UTC).toLocalDate()));
+            List.of(tradingDate));
     var interval = new PlannedRange(start, end);
     return new AcquisitionPlan(
         id,
@@ -171,7 +173,7 @@ class TimescaleM1StagerIntegrationTest {
         "fp-" + id,
         "synthetic",
         "acct",
-        List.of(interval),
+        List.of(new OpenSession(tradingDate, interval)),
         5);
   }
 

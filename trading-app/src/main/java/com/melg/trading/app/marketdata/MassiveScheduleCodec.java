@@ -34,7 +34,9 @@ final class MassiveScheduleCodec {
 
   private record EventKey(Event event, Instant timestamp) {}
 
-  private record Session(Instant start, Instant end) {}
+  private record Interval(Instant start, Instant end) {}
+
+  private record Session(LocalDate tradingDate, Instant start, Instant end) {}
 
   private final Map<String, Map<LocalDate, Set<EventKey>>> eventsByRoot = new TreeMap<>();
 
@@ -61,6 +63,7 @@ final class MassiveScheduleCodec {
       ArrayNode sessions = product.putArray("sessions");
       for (Session session : sessions(entry.getValue())) {
         ObjectNode node = sessions.addObject();
+        node.put("tradingDate", session.tradingDate().toString());
         node.put("start", session.start().toString());
         node.put("end", session.end().toString());
         node.put("status", "OPEN");
@@ -75,7 +78,11 @@ final class MassiveScheduleCodec {
 
   private static List<Session> sessions(Map<LocalDate, Set<EventKey>> byDate) {
     var sessions = new ArrayList<Session>();
-    for (Set<EventKey> events : byDate.values()) sessions.addAll(datedSessions(events));
+    for (Map.Entry<LocalDate, Set<EventKey>> entry : byDate.entrySet()) {
+      for (Interval interval : datedSessions(entry.getValue())) {
+        sessions.add(new Session(entry.getKey(), interval.start(), interval.end()));
+      }
+    }
     sessions.sort(Comparator.comparing(Session::start).thenComparing(Session::end));
     Instant previousEnd = null;
     for (Session session : sessions) {
@@ -88,7 +95,7 @@ final class MassiveScheduleCodec {
     return sessions;
   }
 
-  private static List<Session> datedSessions(Set<EventKey> events) {
+  private static List<Interval> datedSessions(Set<EventKey> events) {
     var ordered = new ArrayList<>(events);
     ordered.sort(Comparator.comparing(EventKey::timestamp).thenComparing(EventKey::event));
     if (ordered.size() < 3 || ordered.size() % 2 == 0) {
@@ -107,12 +114,12 @@ final class MassiveScheduleCodec {
         throw unknown("Schedule events must be strictly ordered");
       }
     }
-    var sessions = new ArrayList<Session>();
+    var sessions = new ArrayList<Interval>();
     for (int i = 1; i < ordered.size(); i += 2) {
       Instant start = ordered.get(i).timestamp();
       Instant end = ordered.get(i + 1).timestamp();
       if (!start.isBefore(end)) throw unknown("Non-positive schedule session");
-      sessions.add(new Session(start, end));
+      sessions.add(new Interval(start, end));
     }
     return sessions;
   }

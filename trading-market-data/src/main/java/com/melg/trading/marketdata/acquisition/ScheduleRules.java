@@ -2,65 +2,35 @@ package com.melg.trading.marketdata.acquisition;
 
 import static com.melg.trading.core.marketdata.AcquisitionException.Category.MD_PLAN_INVALID;
 import static com.melg.trading.core.marketdata.AcquisitionException.Category.MD_SCHEDULE_UNKNOWN;
-import static com.melg.trading.marketdata.acquisition.AcquisitionPlanner.array;
-import static com.melg.trading.marketdata.acquisition.AcquisitionPlanner.text;
 import static java.time.ZoneOffset.UTC;
 
 import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
 import com.melg.trading.core.marketdata.AcquisitionException;
 import com.melg.trading.core.marketdata.AcquisitionPlan.ContractCandidate;
-import java.time.DateTimeException;
+import com.melg.trading.core.marketdata.AcquisitionPlan.OpenSession;
+import com.melg.trading.marketdata.calendar.CalendarSession;
+import com.melg.trading.marketdata.calendar.TradingInterval;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import tools.jackson.databind.JsonNode;
 
 final class ScheduleRules {
   private static final int BASE_ATTEMPTS = 5;
   private static final long PAGE_ROWS = 50_000L;
 
-  record Schedule(String root, String version, String hash, Set<PlannedRange> sessions) {}
-
   private ScheduleRules() {}
 
-  static Schedule parse(String root, JsonNode response) {
-    for (JsonNode product : array(response, "products", MD_SCHEDULE_UNKNOWN)) {
-      if (!root.equals(text(product, "root", MD_SCHEDULE_UNKNOWN))) {
-        continue;
-      }
-      var sessions = new HashSet<PlannedRange>();
-      for (JsonNode session : array(product, "sessions", MD_SCHEDULE_UNKNOWN)) {
-        try {
-          if (!"OPEN".equals(text(session, "status", MD_SCHEDULE_UNKNOWN))) {
-            throw unknown("Unknown session status");
-          }
-          sessions.add(
-              new PlannedRange(
-                  Instant.parse(text(session, "start", MD_SCHEDULE_UNKNOWN)),
-                  Instant.parse(text(session, "end", MD_SCHEDULE_UNKNOWN))));
-        } catch (DateTimeException | IllegalArgumentException e) {
-          throw unknown("Invalid session interval");
-        }
-      }
-      return new Schedule(
-          root,
-          text(response, "version", MD_SCHEDULE_UNKNOWN),
-          text(response, "hash", MD_SCHEDULE_UNKNOWN),
-          sessions);
-    }
-    throw unknown("Product schedule missing");
-  }
-
-  static PlannedRange window(List<Schedule> schedules, Instant searchStart, Instant cutoff) {
-    for (Schedule schedule : schedules) {
-      if (schedule.sessions().isEmpty()) {
+  static ScheduleDocument.Window window(
+      List<ScheduleDocument.Schedule> schedules, Instant searchStart, Instant cutoff) {
+    for (ScheduleDocument.Schedule schedule : schedules) {
+      if (schedule.intervals().isEmpty()) {
         throw unknown("No dated sessions for " + schedule.root());
       }
     }
@@ -79,18 +49,20 @@ final class ScheduleRules {
             .orElseThrow(() ->
                 new AcquisitionException(MD_PLAN_INVALID, "No common opening spanning two months"));
     var actual = new PlannedRange(start, end);
-    for (Schedule schedule : schedules) {
+    for (ScheduleDocument.Schedule schedule : schedules) {
       if (coverage(schedule, actual).isEmpty()) {
         throw unknown("No eligible coverage for " + schedule.root() + " in the frozen window");
       }
     }
-    return actual;
+    ScheduleDocument.Schedule identity = schedules.getFirst();
+    return new ScheduleDocument.Window(
+        actual, identity.tradingDateOpening(start), identity.tradingDateClosing(end));
   }
 
-  static List<PlannedRange> coverage(Schedule schedule, PlannedRange actual) {
+  static List<PlannedRange> coverage(ScheduleDocument.Schedule schedule, PlannedRange actual) {
     var merged = new ArrayList<PlannedRange>();
     var ordered =
-        schedule.sessions().stream()
+        schedule.intervals().stream()
             .sorted(Comparator.comparing(PlannedRange::startInclusive))
             .toList();
     for (PlannedRange session : ordered) {
@@ -109,12 +81,25 @@ final class ScheduleRules {
     return merged;
   }
 
+  static List<OpenSession> openSessions(ScheduleDocument.Schedule schedule, PlannedRange actual) {
+    var sessions = new ArrayList<OpenSession>();
+    for (CalendarSession session : schedule.sessions()) {
+      for (TradingInterval interval : session.intervals()) {
+        PlannedRange range =
+            intersection(actual, new PlannedRange(interval.open(), interval.close()));
+        if (range != null) sessions.add(new OpenSession(session.tradingDay(), range));
+      }
+    }
+    sessions.sort(Comparator.comparing(session -> session.range().startInclusive()));
+    return List.copyOf(sessions);
+  }
+
   static void requireCandidateCoverage(
-      Schedule schedule, List<ContractCandidate> candidates, PlannedRange actual) {
+      ScheduleDocument.Schedule schedule, List<ContractCandidate> candidates, PlannedRange actual) {
     var covered = new ArrayList<PlannedRange>();
     for (ContractCandidate candidate : candidates) {
       if (!candidate.root().equals(schedule.root())) continue;
-      PlannedRange range = contractRange(candidate, actual);
+      PlannedRange range = contractRange(candidate, schedule, actual);
       if (range != null) covered.add(range);
     }
     covered.sort(Comparator.comparing(PlannedRange::startInclusive));
@@ -143,14 +128,18 @@ final class ScheduleRules {
   }
 
   static int budget(
-      List<ContractCandidate> candidates, List<Schedule> schedules, PlannedRange actual) {
+      List<ContractCandidate> candidates,
+      List<ScheduleDocument.Schedule> schedules,
+      PlannedRange actual) {
     int attempts = BASE_ATTEMPTS;
-    var byRoot = schedules.stream().collect(Collectors.toMap(Schedule::root, Function.identity()));
+    var byRoot =
+        schedules.stream()
+            .collect(Collectors.toMap(ScheduleDocument.Schedule::root, Function.identity()));
     for (ContractCandidate candidate : candidates) {
-      PlannedRange contract = contractRange(candidate, actual);
-      if (contract == null) continue;
       var schedule = byRoot.get(candidate.root());
       if (schedule == null) throw unknown("No schedule for root " + candidate.root());
+      PlannedRange contract = contractRange(candidate, schedule, actual);
+      if (contract == null) continue;
       long minutes = 0;
       for (PlannedRange session : coverage(schedule, actual)) {
         PlannedRange eligible = intersection(contract, session);
@@ -165,7 +154,7 @@ final class ScheduleRules {
   }
 
   /** Attempt budget for the clipped fetch ranges a refresh actually issues. */
-  static int budgetForRanges(java.util.Collection<List<PlannedRange>> ranges) {
+  static int budgetForRanges(Collection<List<PlannedRange>> ranges) {
     int attempts = BASE_ATTEMPTS;
     for (List<PlannedRange> perContract : ranges) {
       for (PlannedRange range : perContract) {
@@ -176,20 +165,26 @@ final class ScheduleRules {
     return attempts;
   }
 
-  static PlannedRange contractRange(ContractCandidate candidate, PlannedRange window) {
-    var dates = candidate.tradeDates();
-    if (dates.isEmpty())
-      throw new AcquisitionException(MD_PLAN_INVALID, "Contract trade dates missing");
-    Instant start =
-        dates.stream().min(LocalDate::compareTo).orElseThrow().atStartOfDay(UTC).toInstant();
-    Instant end =
-        dates.stream()
-            .max(LocalDate::compareTo)
-            .orElseThrow()
-            .plusDays(1)
-            .atStartOfDay(UTC)
-            .toInstant();
-    return intersection(window, new PlannedRange(start, end));
+  static PlannedRange contractRange(
+      ContractCandidate candidate, ScheduleDocument.Schedule schedule, PlannedRange window) {
+    DateSpan dates = contractDates(candidate);
+    return TradingDateBounds.span(schedule.sessions(), dates.first(), dates.last())
+        .map(span -> intersection(window, span))
+        .orElse(null);
+  }
+
+  static PlannedRange contractRange(
+      ContractCandidate candidate, List<OpenSession> openSessions, PlannedRange window) {
+    DateSpan dates = contractDates(candidate);
+    var intervals = new ArrayList<PlannedRange>();
+    for (OpenSession session : openSessions) {
+      if (session.tradingDate().isBefore(dates.first())
+          || session.tradingDate().isAfter(dates.last())) {
+        continue;
+      }
+      intervals.add(session.range());
+    }
+    return TradingDateBounds.span(intervals).map(span -> intersection(window, span)).orElse(null);
   }
 
   static PlannedRange intersection(PlannedRange a, PlannedRange b) {
@@ -198,13 +193,28 @@ final class ScheduleRules {
     return start.isBefore(end) ? new PlannedRange(start, end) : null;
   }
 
+  private record DateSpan(LocalDate first, LocalDate last) {}
+
+  private static DateSpan contractDates(ContractCandidate candidate) {
+    var dates = candidate.tradeDates();
+    if (dates == null || dates.isEmpty()) {
+      throw new AcquisitionException(MD_PLAN_INVALID, "Contract trade dates missing");
+    }
+    LocalDate first = dates.stream().min(LocalDate::compareTo).orElseThrow();
+    LocalDate last = dates.stream().max(LocalDate::compareTo).orElseThrow();
+    if (candidate.expiry() != null && last.isAfter(candidate.expiry())) {
+      last = candidate.expiry();
+    }
+    return new DateSpan(first, last);
+  }
+
   private static Set<Instant> common(
-      List<Schedule> schedules, Function<PlannedRange, Instant> boundary) {
+      List<ScheduleDocument.Schedule> schedules, Function<PlannedRange, Instant> boundary) {
     Set<Instant> common =
-        schedules.getFirst().sessions().stream().map(boundary).collect(Collectors.toSet());
+        schedules.getFirst().intervals().stream().map(boundary).collect(Collectors.toSet());
     for (int i = 1; i < schedules.size(); i++) {
       common.retainAll(
-          schedules.get(i).sessions().stream().map(boundary).collect(Collectors.toSet()));
+          schedules.get(i).intervals().stream().map(boundary).collect(Collectors.toSet()));
     }
     return common;
   }

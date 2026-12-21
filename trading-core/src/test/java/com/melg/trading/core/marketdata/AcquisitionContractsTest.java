@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
 import com.melg.trading.core.marketdata.AcquisitionException.Category;
 import com.melg.trading.core.marketdata.AcquisitionPlan.ContractCandidate;
+import com.melg.trading.core.marketdata.AcquisitionPlan.OpenSession;
 import com.melg.trading.core.marketdata.HistoricalMarketDataProvider.DiscoveryQuery;
 import com.melg.trading.core.marketdata.HistoricalMarketDataProvider.MinuteQuery;
 import java.math.BigDecimal;
@@ -70,7 +71,7 @@ class AcquisitionContractsTest {
                 "request-fingerprint",
                 "synthetic",
                 "acct-1",
-                List.of(COVERAGE),
+                List.of(new OpenSession(LocalDate.parse("2026-03-20"), COVERAGE)),
                 5));
   }
 
@@ -145,7 +146,7 @@ class AcquisitionContractsTest {
         "request-fingerprint",
         "synthetic",
         "acct-1",
-        List.of(COVERAGE),
+        List.of(new OpenSession(LocalDate.parse("2026-03-20"), COVERAGE)),
         5);
   }
 
@@ -169,7 +170,7 @@ class AcquisitionContractsTest {
         "request-fingerprint",
         "synthetic",
         "acct-1",
-        List.of(COVERAGE),
+        List.of(new OpenSession(LocalDate.parse("2026-03-20"), COVERAGE)),
         5);
   }
 

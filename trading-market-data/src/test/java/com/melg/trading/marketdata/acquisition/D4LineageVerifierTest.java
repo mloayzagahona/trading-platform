@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
 import com.melg.trading.core.marketdata.AcquisitionPlan;
 import com.melg.trading.core.marketdata.AcquisitionPlan.ContractCandidate;
+import com.melg.trading.core.marketdata.AcquisitionPlan.OpenSession;
 import com.melg.trading.core.marketdata.CoverageAssessment;
 import com.melg.trading.core.marketdata.DataAccessDeniedException;
 import com.melg.trading.core.marketdata.DatasetId;
@@ -78,7 +79,7 @@ class D4LineageVerifierTest {
         fingerprint,
         SOURCE,
         ACCOUNT,
-        List.of(new PlannedRange(START, END)),
+        List.of(new OpenSession(LocalDate.parse("2026-12-18"), new PlannedRange(START, END))),
         5);
   }
 

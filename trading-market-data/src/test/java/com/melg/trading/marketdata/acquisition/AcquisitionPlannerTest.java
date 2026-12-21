@@ -3,10 +3,14 @@ package com.melg.trading.marketdata.acquisition;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.melg.trading.core.marketdata.*;
+import com.melg.trading.marketdata.calendar.CalendarSession;
+import com.melg.trading.marketdata.calendar.TradingInterval;
+import com.melg.trading.marketdata.calendar.YamlExchangeCalendar;
 import java.nio.charset.StandardCharsets;
 import java.time.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
@@ -19,6 +23,14 @@ class AcquisitionPlannerTest {
   private static final Duration WARMUP = Duration.ofHours(4);
   private static final List<String> ROOTS = List.of("NQ", "ES", "YM", "GC");
   private static final Clock CLOCK = Clock.fixed(AS_OF, ZoneOffset.UTC);
+  private static final YamlExchangeCalendar CALENDAR =
+      calendar(
+          session("2025-11-07", "2025-11-06T18:00:00-05:00", "2025-11-07T17:00:00-05:00"),
+          session("2026-08-16", "2026-08-15T18:00:00-04:00", "2026-08-16T17:00:00-04:00"),
+          session("2026-10-16", "2026-10-16T18:00:00Z", "2026-10-17T17:00:00Z"),
+          session("2026-12-16", "2026-12-16T18:00:00Z", "2026-12-17T17:00:00Z"),
+          session("2026-01-07", "2026-01-07T18:00:00Z", "2026-01-08T17:00:00Z"),
+          session("2026-03-09", "2026-03-09T13:30:00Z", "2026-03-09T20:00:00Z"));
   private final AcquisitionPlanner planner = planner((scope, now) -> {});
   private final FakeProvider provider = new FakeProvider();
 
@@ -140,7 +152,20 @@ class AcquisitionPlannerTest {
   }
 
   private static AcquisitionPlanner planner(DataAccessGate gate) {
-    return new AcquisitionPlanner(gate, CLOCK, DEADLINE, "synthetic", "acct-1");
+    return new AcquisitionPlanner(gate, CLOCK, DEADLINE, "synthetic", "acct-1", CALENDAR);
+  }
+
+  private static CalendarSession session(String tradingDay, String open, String close) {
+    return new CalendarSession(
+        LocalDate.parse(tradingDay),
+        List.of(
+            new TradingInterval(
+                OffsetDateTime.parse(open).toInstant(), OffsetDateTime.parse(close).toInstant())));
+  }
+
+  private static YamlExchangeCalendar calendar(CalendarSession... sessions) {
+    return new YamlExchangeCalendar(
+        "CME", "test-calendar", ZoneId.of("America/New_York"), Set.of(), List.of(sessions));
   }
 
   private static List<Session> daily(Instant start, int days) {
@@ -153,9 +178,9 @@ class AcquisitionPlannerTest {
   private record Session(Instant start, Instant end) {
     String json() {
       return """
-      {"start":"%s","end":"%s","status":"OPEN"}
+      {"tradingDate":"%s","start":"%s","end":"%s","status":"OPEN"}
       """
-          .formatted(start, end);
+          .formatted(start.atOffset(ZoneOffset.UTC).toLocalDate(), start, end);
     }
   }
 

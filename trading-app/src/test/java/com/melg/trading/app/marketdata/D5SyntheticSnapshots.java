@@ -7,6 +7,7 @@ import com.melg.trading.core.marketdata.AccessScope.Operation;
 import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
 import com.melg.trading.core.marketdata.AcquisitionPlan;
 import com.melg.trading.core.marketdata.AcquisitionPlan.ContractCandidate;
+import com.melg.trading.core.marketdata.AcquisitionPlan.OpenSession;
 import com.melg.trading.core.marketdata.CalendarDefinition;
 import com.melg.trading.core.marketdata.CalendarDefinition.Day;
 import com.melg.trading.core.marketdata.DatasetId;
@@ -164,7 +165,7 @@ final class D5SyntheticSnapshots {
             "fingerprint-d5",
             SOURCE,
             ACCOUNT,
-            List.of(coverage),
+            List.of(new OpenSession(LocalDate.parse("2026-12-13"), coverage)),
             5);
     AcquisitionRunner runner =
         new AcquisitionRunner(

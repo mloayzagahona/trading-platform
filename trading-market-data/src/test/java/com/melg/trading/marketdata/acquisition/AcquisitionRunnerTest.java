@@ -6,6 +6,7 @@ import com.melg.trading.core.marketdata.*;
 import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
 import com.melg.trading.core.marketdata.AcquisitionException.Category;
 import com.melg.trading.core.marketdata.AcquisitionPlan.ContractCandidate;
+import com.melg.trading.core.marketdata.AcquisitionPlan.OpenSession;
 import com.melg.trading.marketdata.governance.EntitlementGate;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
 import java.io.IOException;
@@ -274,7 +275,13 @@ class AcquisitionRunnerTest {
             "fp-bounded",
             "synthetic",
             "acct",
-            List.of(window),
+            List.of(
+                new OpenSession(
+                    LocalDate.parse("2026-12-15"),
+                    new PlannedRange(window.startInclusive(), midnight)),
+                new OpenSession(
+                    LocalDate.parse("2026-12-16"),
+                    new PlannedRange(midnight, window.endExclusive()))),
             5);
     fixture.reply = q -> page(q, List.of(row(midnight, "100")), null);
     assertEquals(AcquisitionLifecycle.STAGED, fixture.collect(bounded).state());
@@ -353,8 +360,10 @@ class AcquisitionRunnerTest {
             plan.source(),
             plan.account(),
             List.of(
-                new PlannedRange(START, START.plusSeconds(60)),
-                new PlannedRange(START.plusSeconds(120), END)),
+                new OpenSession(
+                    LocalDate.parse("2026-12-15"), new PlannedRange(START, START.plusSeconds(60))),
+                new OpenSession(
+                    LocalDate.parse("2026-12-15"), new PlannedRange(START.plusSeconds(120), END))),
             plan.planningAttempts());
     fixture.reply =
         q ->
@@ -595,7 +604,7 @@ class AcquisitionRunnerTest {
         fp,
         "synthetic",
         "acct",
-        List.of(interval),
+        List.of(new OpenSession(LocalDate.parse("2026-12-15"), interval)),
         5);
   }
 

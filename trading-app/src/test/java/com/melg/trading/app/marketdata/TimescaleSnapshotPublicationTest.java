@@ -12,6 +12,7 @@ import com.melg.trading.core.marketdata.AccessScope.Operation;
 import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
 import com.melg.trading.core.marketdata.AcquisitionPlan;
 import com.melg.trading.core.marketdata.AcquisitionPlan.ContractCandidate;
+import com.melg.trading.core.marketdata.AcquisitionPlan.OpenSession;
 import com.melg.trading.core.marketdata.CalendarDefinition;
 import com.melg.trading.core.marketdata.CalendarDefinition.Day;
 import com.melg.trading.core.marketdata.DatasetId;
@@ -145,7 +146,7 @@ class TimescaleSnapshotPublicationTest {
         fingerprint,
         SOURCE,
         ACCOUNT,
-        List.of(new PlannedRange(START, END)),
+        List.of(new OpenSession(LocalDate.parse("2026-12-18"), new PlannedRange(START, END))),
         5);
   }
 

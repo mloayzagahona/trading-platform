@@ -80,7 +80,8 @@ final class RangeFetchLoop {
     targets = new ArrayList<>();
     for (var candidate : plan.candidates()) {
       String id = candidate.contractId();
-      PlannedRange contract = ScheduleRules.contractRange(candidate, plan.actualCoverage());
+      PlannedRange contract =
+          ScheduleRules.contractRange(candidate, plan.openSessions(), plan.actualCoverage());
       if (contract == null) continue;
       if (requestedRanges == null) {
         targets.add(new Target(candidate, contract, id));

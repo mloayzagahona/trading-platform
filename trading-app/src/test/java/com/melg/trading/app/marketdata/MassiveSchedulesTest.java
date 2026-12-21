@@ -7,6 +7,9 @@ import com.melg.trading.core.marketdata.AcquisitionException.Category;
 import com.melg.trading.core.marketdata.HistoricalMarketDataProvider.ScheduleQuery;
 import com.melg.trading.core.marketdata.RawPage;
 import com.melg.trading.marketdata.acquisition.AcquisitionPlanner;
+import com.melg.trading.marketdata.calendar.CalendarSession;
+import com.melg.trading.marketdata.calendar.TradingInterval;
+import com.melg.trading.marketdata.calendar.YamlExchangeCalendar;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -16,9 +19,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.AfterEach;
@@ -108,9 +113,9 @@ class MassiveSchedulesTest {
     assertEquals("MNQ", products.get(0).path("root").asText());
     JsonNode sessions = products.get(0).path("sessions");
     assertEquals(3, sessions.size());
-    assertSession(sessions.get(0), "2026-11-25T23:00:00Z", "2026-11-26T18:00:00Z");
-    assertSession(sessions.get(1), "2026-11-26T23:00:00Z", "2026-11-27T18:15:00Z");
-    assertSession(sessions.get(2), "2026-12-23T23:00:00Z", "2026-12-24T18:15:00Z");
+    assertSession(sessions.get(0), "2026-11-27", "2026-11-25T23:00:00Z", "2026-11-26T18:00:00Z");
+    assertSession(sessions.get(1), "2026-11-27", "2026-11-26T23:00:00Z", "2026-11-27T18:15:00Z");
+    assertSession(sessions.get(2), "2026-12-24", "2026-12-23T23:00:00Z", "2026-12-24T18:15:00Z");
 
     stub.responder =
         req ->
@@ -180,8 +185,8 @@ class MassiveSchedulesTest {
     assertFalse(new String(page.body(), StandardCharsets.UTF_8).contains(SECRET));
     JsonNode sessions = JSON.readTree(page.body()).path("products").get(0).path("sessions");
     assertEquals(2, sessions.size());
-    assertSession(sessions.get(0), "2026-11-25T23:00:00Z", "2026-11-26T18:00:00Z");
-    assertSession(sessions.get(1), "2026-11-26T23:00:00Z", "2026-11-27T18:15:00Z");
+    assertSession(sessions.get(0), "2026-11-27", "2026-11-25T23:00:00Z", "2026-11-26T18:00:00Z");
+    assertSession(sessions.get(1), "2026-11-27", "2026-11-26T23:00:00Z", "2026-11-27T18:15:00Z");
   }
 
   @Test
@@ -306,11 +311,39 @@ class MassiveSchedulesTest {
             Clock.fixed(asOf, ZoneOffset.UTC),
             asOf.plus(Duration.ofDays(1)),
             "synthetic",
-            "acct-1");
+            "acct-1",
+            plannerCalendar());
     var plan = planner.freeze(asOf, Duration.ofHours(4), provider);
     assertEquals(4, plan.candidates().size());
     assertEquals(Instant.parse("2026-10-11T18:00:00Z"), plan.windowStart());
     assertEquals(Instant.parse("2026-12-17T17:00:00Z"), plan.windowEnd());
+    assertEquals(Instant.parse("2026-08-11T22:00:00Z"), plan.requestedCoverage().startInclusive());
+  }
+
+  private static YamlExchangeCalendar plannerCalendar() {
+    return new YamlExchangeCalendar(
+        "CME",
+        "test-calendar",
+        ZoneId.of("America/New_York"),
+        Set.of(),
+        List.of(
+            calendarSession(
+                "2026-08-12",
+                Instant.parse("2026-08-11T22:00:00Z"),
+                Instant.parse("2026-08-12T21:00:00Z")),
+            calendarSession(
+                "2026-10-12",
+                Instant.parse("2026-10-11T18:00:00Z"),
+                Instant.parse("2026-10-12T17:00:00Z")),
+            calendarSession(
+                "2026-12-17",
+                Instant.parse("2026-12-16T18:00:00Z"),
+                Instant.parse("2026-12-17T17:00:00Z"))));
+  }
+
+  private static CalendarSession calendarSession(String tradingDay, Instant start, Instant end) {
+    return new CalendarSession(
+        LocalDate.parse(tradingDay), List.of(new TradingInterval(start, end)));
   }
 
   private void assertCategory(Category category) {
@@ -323,7 +356,9 @@ class MassiveSchedulesTest {
     return new ScheduleQuery("synthetic", roots, START, END, clock.instant().plusSeconds(600));
   }
 
-  private static void assertSession(JsonNode session, String start, String end) {
+  private static void assertSession(
+      JsonNode session, String tradingDate, String start, String end) {
+    assertEquals(tradingDate, session.path("tradingDate").asText());
     assertEquals(start, session.path("start").asText());
     assertEquals(end, session.path("end").asText());
     assertEquals("OPEN", session.path("status").asText());

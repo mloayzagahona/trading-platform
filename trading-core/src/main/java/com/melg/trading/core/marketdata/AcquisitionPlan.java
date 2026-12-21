@@ -24,8 +24,16 @@ public record AcquisitionPlan(
     String requestFingerprint,
     String source,
     String account,
-    List<PlannedRange> openSessions,
+    List<OpenSession> openSessions,
     int planningAttempts) {
+
+  /** One trading-date-bearing open session interval frozen in the plan. */
+  public record OpenSession(LocalDate tradingDate, PlannedRange range) {
+    public OpenSession {
+      Objects.requireNonNull(tradingDate, "tradingDate");
+      requirePresent(range, "range");
+    }
+  }
 
   public AcquisitionPlan {
     requireNonBlank(planId, "planId");
@@ -56,13 +64,13 @@ public record AcquisitionPlan(
     candidates = List.copyOf(candidates);
     openSessions = List.copyOf(openSessions);
     Instant previousEnd = windowStart;
-    for (PlannedRange session : openSessions) {
-      if (session.startInclusive().isBefore(previousEnd)
-          || session.endExclusive().isAfter(windowEnd)) {
+    for (OpenSession session : openSessions) {
+      PlannedRange range = session.range();
+      if (range.startInclusive().isBefore(previousEnd) || range.endExclusive().isAfter(windowEnd)) {
         throw new IllegalArgumentException(
             "open sessions must be ordered within the frozen window");
       }
-      previousEnd = session.endExclusive();
+      previousEnd = range.endExclusive();
     }
     if (openSessions.isEmpty()) {
       throw new IllegalArgumentException("open sessions must not be empty");
