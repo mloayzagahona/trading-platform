@@ -312,6 +312,7 @@ class MassiveSchedulesTest {
             asOf.plus(Duration.ofDays(1)),
             "synthetic",
             "acct-1",
+            "rights-ref-1",
             plannerCalendar());
     var plan = planner.freeze(asOf, Duration.ofHours(4), provider);
     assertEquals(4, plan.candidates().size());

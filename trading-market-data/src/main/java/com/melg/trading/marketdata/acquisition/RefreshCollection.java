@@ -370,7 +370,8 @@ final class RefreshCollection {
         next.account(),
         next.openSessions(),
         next.planningAttempts(),
-        next.productSessions());
+        next.productSessions(),
+        next.rightsReference());
   }
 
   private Optional<Intent> readIntent(String id) throws IOException {

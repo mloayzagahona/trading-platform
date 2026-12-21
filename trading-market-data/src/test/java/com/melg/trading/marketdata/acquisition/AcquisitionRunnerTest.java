@@ -342,7 +342,8 @@ class AcquisitionRunnerTest {
                 new OpenSession(
                     LocalDate.parse("2026-12-16"),
                     new PlannedRange(midnight, window.endExclusive()))),
-            5);
+            5,
+            "rights-ref-1");
     fixture.reply = q -> page(q, List.of(row(midnight, "100")), null);
     assertEquals(AcquisitionLifecycle.STAGED, fixture.collect(bounded).state());
     assertEquals(midnight, fixture.calls.getFirst().start());
@@ -368,7 +369,8 @@ class AcquisitionRunnerTest {
             plan.source(),
             plan.account(),
             plan.openSessions(),
-            plan.planningAttempts());
+            plan.planningAttempts(),
+            "rights-ref-1");
     assertEquals("MD_BUDGET_DENIED", fixture.collect(limited).category());
     assertEquals(1, fixture.calls.size());
     assertEquals(6, fixture.checkpoints.load(plan.planId()).orElseThrow().attempts());
@@ -393,7 +395,8 @@ class AcquisitionRunnerTest {
             plan.source(),
             plan.account(),
             plan.openSessions(),
-            plan.planningAttempts());
+            plan.planningAttempts(),
+            "rights-ref-1");
     Files.createDirectories(fixture.part());
     assertThrows(IOException.class, () -> fixture.collect(limited));
     Files.deleteIfExists(fixture.part());
@@ -460,7 +463,8 @@ class AcquisitionRunnerTest {
                     LocalDate.parse("2026-12-15"), new PlannedRange(START, START.plusSeconds(120))),
                 new OpenSession(
                     LocalDate.parse("2026-12-16"), new PlannedRange(dayTwoOpen, windowEnd))),
-            5);
+            5,
+            "rights-ref-1");
     fixture.reply =
         q ->
             page(
@@ -502,7 +506,8 @@ class AcquisitionRunnerTest {
                 LocalDate.parse("2026-12-15"), new PlannedRange(START, START.plusSeconds(60))),
             new OpenSession(
                 LocalDate.parse("2026-12-15"), new PlannedRange(START.plusSeconds(120), END))),
-        plan.planningAttempts());
+        plan.planningAttempts(),
+        "rights-ref-1");
   }
 
   @Test
@@ -635,7 +640,8 @@ class AcquisitionRunnerTest {
             single.source(),
             single.account(),
             single.openSessions(),
-            single.planningAttempts());
+            single.planningAttempts(),
+            "rights-ref-1");
     fixture.reply = q -> page(q, range(0, 4), null);
     Files.createDirectories(fixture.part());
     assertThrows(IOException.class, () -> fixture.collect(bounded));
@@ -732,7 +738,8 @@ class AcquisitionRunnerTest {
         "synthetic",
         "acct",
         List.of(new OpenSession(LocalDate.parse("2026-12-15"), interval)),
-        5);
+        5,
+        "rights-ref-1");
   }
 
   static List<String> range(int start, int end) {

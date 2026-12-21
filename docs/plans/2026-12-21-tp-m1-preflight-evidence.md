@@ -100,7 +100,7 @@ TP-M1.3's `effective-config.yaml` + config hash must record exactly this, and th
 
 **G0 threshold** "Contract + M1 response/pagination verified" → local-REST half **PASS** for separate live endpoint access and adjacent-slice continuity: the limited response included a `next_url`, and a separate request starting one minute after the last returned bar confirmed that the slices were contiguous. `next_url` continuation is stub-tested in TP-M1.1 (`RangeFetchLoop`); no live cursor result was obtained.
 
-**G1 rights confirmation — RECORDED 2026-12-21 (U1).** Maintainer rights confirmation, terms reference, scope, and retention/purge policy are recorded in [G1 readiness evidence §1](2026-12-21-tp-m1-g1-readiness-evidence.md); explicit TP-M1.1 go-ahead is recorded under D-R11. API probes were **not** license evidence. If rights are later denied → TP-M1 halts at `SYNTHETIC_ONLY` (R02/R4).
+**G1 rights policy record — maintainer instruction recorded 2026-12-21 (U1 PENDING).** Maintainer terms interpretation, scope, and retention/purge policy intent are recorded in [G1 readiness evidence §1](2026-12-21-tp-m1-g1-readiness-evidence.md); explicit TP-M1.1 implementation go-ahead is recorded under D-R11. No account-scoped written vendor authorization exists, and verified storage, backup, and purge controls remain pending; licensed acquisition/persistence stays blocked at `SYNTHETIC_ONLY` (R02/R4). API probes were **not** license evidence.
 
 ## 4. Task 4 — dated CME calendar (Sep–Dec 2026): resolved, CLOSED
 
@@ -158,7 +158,7 @@ Point-in-time probe `GET /futures/v1/contracts?ticker=MNQZ6&date=2026-11-20` →
 - **Expiry check:** last trade / settlement 2026-12-18 **> evaluation window close** (2026-12-01 exclusive) → MNQZ6 is live for the entire November evaluation window ✓.
 - **Tick check:** 0.25 matches `TtfmProfileConfig` native default `tickSize` ✓ (§2.3).
 - **Multiplier:** the contracts endpoint returns **no multiplier field**. CME MNQ contract unit = **USD 2 per point**, vendor-verified on 2026-12-21 through live Massive `GET /futures/v1/products?product_code=MNQ&date=2026-11-20` (`type=single`, `unit_of_measure=IPNT`, `unit_of_measure_qty=2.0`, `trade_currency_code=USD`, price quotation `U.S. dollars and cents per index point`) and corroborated by official CME contract specifications and Rulebook Chapter 361. See [metadata evidence](2026-12-21-tp-m1-metadata-evidence.md); reproducible check: `python3 scripts/market-data/verify_tp_m1_metadata.py --env-file /tmp/opencode/massive.env`. TP-M1.2 certification pins both the `/contracts` and `/products` records in the dataset manifest.
-- **Identity resolution (D03):** dataset manifest pins ticker `MNQZ6`, product `MNQ`, venue `XCME`; point-in-time as-of lookup (`date` param) verified working for TP-M1.1's historical contract lookup gap (§1 gap 1).
+- **Identity resolution (D03):** dataset manifest pins ticker `MNQZ6`, product `MNQ`, venue `XCME`; point-in-time as-of lookup (`date` param) verified working and implemented in `MassiveHistoricalProvider` for the TP-M1.1 historical contract lookup gap (§1 gap 1). It is exercised synthetically through `TpM1Acquisition`; production composition remains pending.
 
 ## 6. Task 6 — local DB readiness and synthetic smoke
 
@@ -177,7 +177,7 @@ Result: `Tests run: 1, Failures: 0, Errors: 0, Skipped: 0` — `BUILD SUCCESS`, 
 
 | ID | Decision | Recorded state (2026-12-21) |
 |---|---|---|
-| D01 | Operator rights + budget | **APPROVED 2026-12-21.** G1 rights confirmation recorded in §3 (U1; terms reference `MASSIVE-TOS-2026-11-24/2026-11-03`; Massive contracted provider, no direct CME account). Budget: no paid plan changes; probes ran read-only within existing entitlement only. If rights later denied → `SYNTHETIC_ONLY` halt (R02/R4). |
+| D01 | Operator rights + budget | **POLICY RECORDED 2026-12-21; U1 PENDING.** Maintainer terms interpretation recorded in §3 (terms reference `MASSIVE-TOS-2026-11-24/2026-11-03`; Massive contracted provider, no direct CME account). No account-scoped written vendor authorization exists, and verified storage, backup, and purge controls remain pending; licensed acquisition/persistence stays blocked at `SYNTHETIC_ONLY` (R02/R4). Budget: no paid plan changes; probes ran read-only within existing entitlement only. |
 | D05 | Reviewed native rule definitions | **REQUESTED.** `native-rule-coverage.csv` (implemented / excluded / not-applicable + justification) frozen from installed P3 code + archived fixtures at TP-M1.4 task 2; maintainer review required (D-R8). G3 real-label half stays PENDING meanwhile (D-R3/D-R4). |
 | D06 | Cost model | **SETTLED (plan level).** `POC_BASE` — fees / slippage / spread from `trading.backtesting` properties (`fee-per-contract-per-side`, `slippage-ticks-per-market-or-stop-fill`, `spread-ticks`). No broker-cost claims (R3); stressed-cost arms E11–E12 remain pre-registered optional named diagnostics only. |
 
@@ -194,11 +194,14 @@ Also recorded: **D03** contract identity resolved by §5 probes; **D04** calenda
 
 **Closed items:**
 
-1. **G1 written rights confirmation** — recorded 2026-12-21 (U1, §3); explicit TP-M1.1 go-ahead recorded under D-R11.
-2. **Authoritative dated CME Sep–Dec 2026 schedule** — pinned 2026-12-21 (U2, §4.4; SHA-256 `d4dba0e79604ab87464a2561aaf8e5dd6c912d24676d92effb9b044f1264d860`; [calendar provenance evidence](2026-12-21-tp-m1-calendar-provenance-evidence.md)).
-3. **TimescaleDB startup + `MARKET_DATA_DB_*` password export** — completed 2026-12-21 (U3, §6; details in G1 evidence §5).
+1. **Authoritative dated CME Sep–Dec 2026 schedule** — pinned 2026-12-21 (U2, §4.4; SHA-256 `d4dba0e79604ab87464a2561aaf8e5dd6c912d24676d92effb9b044f1264d860`; [calendar provenance evidence](2026-12-21-tp-m1-calendar-provenance-evidence.md)).
+2. **TimescaleDB startup + `MARKET_DATA_DB_*` password export** — completed 2026-12-21 (U3, §6; details in G1 evidence §5).
 
-**G1 closure:** all G1 threshold components are recorded in [2026-12-21-tp-m1-g1-readiness-evidence.md](2026-12-21-tp-m1-g1-readiness-evidence.md). **No TP-M1.0/G1 decision or local-readiness items remain; account-specific written confirmation and verified storage, backup, and purge controls remain pending before licensed acquisition (G1 evidence §1, §7).**
+**Pending item:**
+
+1. **G1 written rights authorization (U1)** — maintainer policy/terms record recorded 2026-12-21 (§3); explicit TP-M1.1 implementation go-ahead recorded under D-R11. Account-scoped written vendor authorization and verified storage, backup, and purge controls remain pending.
+
+**G1 PENDING:** U2 and U3 are closed; U1 remains open. Evidence is in [2026-12-21-tp-m1-g1-readiness-evidence.md](2026-12-21-tp-m1-g1-readiness-evidence.md). **Licensed acquisition/persistence stays blocked at `SYNTHETIC_ONLY` pending account-scoped written vendor authorization and verified storage, backup, and purge controls (G1 evidence §1, §7).** `TpM1Acquisition` is an implemented host class verified synthetically and constructed only in tests; no production Spring/application composition invokes `TpM1Acquisition`, `resolveContract`, or the pinned calendar, and the production CSV replay app verifies only the calendar version; production composition remains pending (D3 spec adds no new CLI subcommand).
 
 ## 9. Reproducibility notes
 

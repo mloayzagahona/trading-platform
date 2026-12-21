@@ -19,7 +19,8 @@ public record MarketDataMetadata(
     List<CoverageWindow> windows,
     ScheduleVersion schedule,
     List<NoTradeEvidence> noTradeEvidence,
-    Map<String, String> manifestHashes) {
+    Map<String, String> manifestHashes,
+    Rights rights) {
 
   public MarketDataMetadata {
     Objects.requireNonNull(sourceIdentity, "sourceIdentity");
@@ -27,6 +28,7 @@ public record MarketDataMetadata(
       throw new IllegalArgumentException("sourceIdentity must not be blank");
     }
     Objects.requireNonNull(schedule, "schedule");
+    Objects.requireNonNull(rights, "rights");
     contracts =
         Collections.unmodifiableList(
             new ArrayList<>(Objects.requireNonNull(contracts, "contracts")));
@@ -75,6 +77,24 @@ public record MarketDataMetadata(
       Objects.requireNonNull(end, "end");
       if (!start.isBefore(end)) {
         throw new IllegalArgumentException("schedule start must be before end");
+      }
+    }
+  }
+
+  /** Rights identity recorded in dataset manifests. */
+  public record Rights(String reference, String source, String account) {
+    public Rights {
+      Objects.requireNonNull(reference, "reference");
+      Objects.requireNonNull(source, "source");
+      Objects.requireNonNull(account, "account");
+      if (reference.isBlank()) {
+        throw new IllegalArgumentException("rights reference must not be blank");
+      }
+      if (source.isBlank()) {
+        throw new IllegalArgumentException("rights source must not be blank");
+      }
+      if (account.isBlank()) {
+        throw new IllegalArgumentException("rights account must not be blank");
       }
     }
   }

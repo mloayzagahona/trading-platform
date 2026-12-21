@@ -534,6 +534,9 @@ public final class TimescaleM1Stager implements DatasetStager {
   private String frozenMetadataJson() {
     Map<String, Object> m = new LinkedHashMap<>();
     m.put("sourceIdentity", metadata.sourceIdentity());
+    m.put("rightsReference", metadata.rights().reference());
+    m.put("rightsSource", metadata.rights().source());
+    m.put("rightsAccount", metadata.rights().account());
     m.put(
         "contracts",
         metadata.contracts().stream()

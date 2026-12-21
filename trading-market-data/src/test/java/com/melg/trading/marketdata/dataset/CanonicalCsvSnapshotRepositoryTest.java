@@ -103,7 +103,8 @@ class CanonicalCsvSnapshotRepositoryTest {
         List.of(new CoverageWindow(CONTRACT, start, end)),
         new MarketDataMetadata.ScheduleVersion("2026.12", start, end),
         evidence,
-        Map.of("schedule", "synthetic-schedule"));
+        Map.of("schedule", "synthetic-schedule"),
+        new MarketDataMetadata.Rights("rights-ref-1", "synthetic-source", "acct-1"));
   }
 
   private static CalendarDefinition calendar(Instant start, Instant end) {

@@ -135,6 +135,9 @@ public final class CanonicalM1 {
 
       Map<String, Object> manifest = new LinkedHashMap<>();
       manifest.put("schemaVersion", SCHEMA_VERSION);
+      manifest.put("rights_reference", metadata.rights().reference());
+      manifest.put("rights_source", metadata.rights().source());
+      manifest.put("rights_account", metadata.rights().account());
       manifest.put("logicalDigest", digest);
       manifest.put("metadataDigest", metadataDigest);
       manifest.put("coverage", coverageJson);
@@ -186,6 +189,7 @@ public final class CanonicalM1 {
       if (!SCHEMA_VERSION.equals(manifest.get("schemaVersion"))) {
         throw new M1Exception(M1Exception.Code.M1_ARTIFACT_INVALID, "unsupported schema version");
       }
+      verifyRights(manifest, metadata.rights());
       String metadataDigest = (String) manifest.get("metadataDigest");
       if (!metadataDigest(metadata).equals(metadataDigest)) {
         throw new M1Exception(M1Exception.Code.M1_ARTIFACT_INVALID, "metadata identity mismatch");
@@ -264,6 +268,20 @@ public final class CanonicalM1 {
   }
 
   /* ---------- internals ---------- */
+
+  private static void verifyRights(Map<String, Object> manifest, MarketDataMetadata.Rights rights) {
+    requireManifestRight(manifest, "rights_reference", rights.reference());
+    requireManifestRight(manifest, "rights_source", rights.source());
+    requireManifestRight(manifest, "rights_account", rights.account());
+  }
+
+  private static void requireManifestRight(
+      Map<String, Object> manifest, String field, String expected) {
+    Object value = manifest.get(field);
+    if (!(value instanceof String text) || text.isBlank() || !text.equals(expected)) {
+      throw new M1Exception(M1Exception.Code.M1_ARTIFACT_INVALID, "manifest rights mismatch");
+    }
+  }
 
   static void requireNoSymlinks(Path root, Path target) {
     Path absoluteRoot = root.toAbsolutePath().normalize();
@@ -554,6 +572,9 @@ public final class CanonicalM1 {
   static String canonicalMetadataString(MarketDataMetadata metadata) {
     Map<String, Object> m = new LinkedHashMap<>();
     m.put("sourceIdentity", metadata.sourceIdentity());
+    m.put("rightsReference", metadata.rights().reference());
+    m.put("rightsSource", metadata.rights().source());
+    m.put("rightsAccount", metadata.rights().account());
     m.put(
         "contracts",
         metadata.contracts().stream()

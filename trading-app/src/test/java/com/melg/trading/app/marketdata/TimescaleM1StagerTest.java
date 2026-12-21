@@ -141,7 +141,8 @@ class TimescaleM1StagerTest {
                 Instant.parse("2026-12-18T14:32:00Z"),
                 MarketDataMetadata.NoTradeEvidence.Kind.SCHEDULED_CLOSURE,
                 "session close")),
-        Map.of("rawEvidence", "sha256-of-raw-fixture"));
+        Map.of("rawEvidence", "sha256-of-raw-fixture"),
+        new MarketDataMetadata.Rights("rights-ref-1", "synthetic-source", "acct-1"));
   }
 
   private static MarketDataMetadata zeroRowMetadata() {
@@ -168,7 +169,8 @@ class TimescaleM1StagerTest {
                 START.plusSeconds(120),
                 MarketDataMetadata.NoTradeEvidence.Kind.SCHEDULED_CLOSURE,
                 "session close")),
-        Map.of("rawEvidence", "sha256-of-raw-fixture"));
+        Map.of("rawEvidence", "sha256-of-raw-fixture"),
+        new MarketDataMetadata.Rights("rights-ref-1", "synthetic-source", "acct-1"));
   }
 
   private static MinuteBar bar(
@@ -451,6 +453,8 @@ class TimescaleM1StagerTest {
       String frozen = rows.getString(4);
       assertTrue(frozen.contains("synthetic-source"), frozen);
       assertTrue(frozen.contains("sha256-of-raw-fixture"), frozen);
+      assertTrue(frozen.contains("rights-ref-1"), frozen);
+      assertTrue(frozen.contains("acct-1"), frozen);
     }
 
     try (var connection = connectAs(MIGRATOR);

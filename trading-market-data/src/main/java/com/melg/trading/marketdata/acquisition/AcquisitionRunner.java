@@ -246,7 +246,8 @@ public final class AcquisitionRunner {
         windows,
         new ScheduleVersion(plan.scheduleVersion(), plan.windowStart(), plan.windowEnd()),
         closed,
-        Map.of("schedule", plan.scheduleHash()));
+        Map.of("schedule", plan.scheduleHash()),
+        new MarketDataMetadata.Rights(plan.rightsReference(), plan.source(), plan.account()));
   }
 
   private static void addClosures(

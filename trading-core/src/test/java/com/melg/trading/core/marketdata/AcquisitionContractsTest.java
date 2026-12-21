@@ -72,7 +72,8 @@ class AcquisitionContractsTest {
                 "synthetic",
                 "acct-1",
                 List.of(new OpenSession(LocalDate.parse("2026-03-20"), COVERAGE)),
-                5));
+                5,
+                "rights-ref-1"));
   }
 
   @Test
@@ -89,6 +90,37 @@ class AcquisitionContractsTest {
     assertThrows(
         IllegalArgumentException.class,
         () -> planWith(Duration.ofHours(4), COVERAGE, COVERAGE, null));
+  }
+
+  @Test
+  void planAndRightsRejectBlankValues() {
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            new AcquisitionPlan(
+                "plan-1",
+                AS_OF,
+                WINDOW_START,
+                WINDOW_END,
+                Duration.ofHours(4),
+                COVERAGE,
+                COVERAGE,
+                List.of(candidate()),
+                "2026.12-d1",
+                "schedule-hash",
+                9,
+                "request-fingerprint",
+                "synthetic",
+                "acct-1",
+                List.of(new OpenSession(LocalDate.parse("2026-03-20"), COVERAGE)),
+                5,
+                " "));
+    assertThrows(
+        IllegalArgumentException.class, () -> new MarketDataMetadata.Rights(" ", "s", "a"));
+    assertThrows(
+        IllegalArgumentException.class, () -> new MarketDataMetadata.Rights("r", " ", "a"));
+    assertThrows(
+        IllegalArgumentException.class, () -> new MarketDataMetadata.Rights("r", "s", " "));
   }
 
   @Test
@@ -147,7 +179,8 @@ class AcquisitionContractsTest {
         "synthetic",
         "acct-1",
         List.of(new OpenSession(LocalDate.parse("2026-03-20"), COVERAGE)),
-        5);
+        5,
+        "rights-ref-1");
   }
 
   private static AcquisitionPlan planWith(
@@ -171,7 +204,8 @@ class AcquisitionContractsTest {
         "synthetic",
         "acct-1",
         List.of(new OpenSession(LocalDate.parse("2026-03-20"), COVERAGE)),
-        5);
+        5,
+        "rights-ref-1");
   }
 
   private static ContractCandidate candidate() {

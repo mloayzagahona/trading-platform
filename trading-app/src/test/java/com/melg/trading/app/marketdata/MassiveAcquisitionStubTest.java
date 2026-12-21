@@ -39,14 +39,17 @@ class MassiveAcquisitionStubTest {
   private static final Instant END = START.plusSeconds(180);
   private static final DatasetId DATASET = new DatasetId("dataset-1");
   private static final String PATH = "/futures/v1/aggs/MNQZ6";
+  private static final String RIGHTS_REFERENCE = "rights-ref-1";
   @TempDir Path dir;
   private final PacedRequestsTest.VirtualClock clock = new PacedRequestsTest.VirtualClock();
   private final AtomicLong monotonic = new AtomicLong();
   private StubMarketDataServer stub;
+  private Stager stager;
 
   @BeforeEach
   void start() throws Exception {
     stub = new StubMarketDataServer();
+    stager = new Stager();
     Files.writeString(dir.resolve("history.json"), "{\"startsMillis\":[]}");
   }
 
@@ -98,6 +101,9 @@ class MassiveAcquisitionStubTest {
     var outcome = acquisition(Origin.LICENSED).collect(request(), purge());
     assertEquals(
         AcquisitionLifecycle.STAGED, outcome.state(), outcome.category() + outcome.reason());
+    assertEquals(RIGHTS_REFERENCE, stager.rightsReference);
+    assertEquals("massive", stager.rightsSource);
+    assertEquals("acct-1", stager.rightsAccount);
     assertEquals(4, stub.requests.size());
     assertEquals("/futures/v1/contracts", stub.requests.getFirst().uri().getPath());
     assertEquals("/futures/v1/products", stub.requests.get(1).uri().getPath());
@@ -159,7 +165,7 @@ class MassiveAcquisitionStubTest {
                         START.plusSeconds(3_000_000),
                         true)));
     return new TpM1Acquisition(
-        provider, entitlement, metadata -> new Stager(), dir.resolve("acquisition"), clock);
+        provider, entitlement, metadata -> stager, dir.resolve("acquisition"), clock);
   }
 
   private TpM1Acquisition.Request request() throws Exception {
@@ -187,7 +193,8 @@ class MassiveAcquisitionStubTest {
         List.of(LocalDate.parse("2026-11-20")),
         START,
         clock.instant().plusSeconds(600),
-        8);
+        8,
+        RIGHTS_REFERENCE);
   }
 
   private PurgeEvidence purge() {
@@ -228,6 +235,10 @@ class MassiveAcquisitionStubTest {
   }
 
   private static final class Stager implements DatasetStager {
+    private String rightsReference;
+    private String rightsSource;
+    private String rightsAccount;
+
     @Override
     public StagingResult stage(DatasetId id, Path artifact) {
       try {
@@ -235,6 +246,9 @@ class MassiveAcquisitionStubTest {
             JsonMapper.builder()
                 .build()
                 .readTree(Files.readAllBytes(artifact.resolve("manifest.json")));
+        rightsReference = requiredText(manifest, "rights_reference");
+        rightsSource = requiredText(manifest, "rights_source");
+        rightsAccount = requiredText(manifest, "rights_account");
         return StagingResult.staged(
             new StagedDataset(
                 id,
@@ -243,6 +257,14 @@ class MassiveAcquisitionStubTest {
       } catch (Exception e) {
         throw new AssertionError(e);
       }
+    }
+
+    private static String requiredText(tools.jackson.databind.JsonNode manifest, String field) {
+      var value = manifest.path(field);
+      if (!value.isTextual() || value.asText().isBlank()) {
+        throw new AssertionError("missing canonical manifest field " + field);
+      }
+      return value.asText();
     }
 
     @Override

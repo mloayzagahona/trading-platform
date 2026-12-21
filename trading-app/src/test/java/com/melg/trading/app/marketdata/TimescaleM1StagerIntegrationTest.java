@@ -174,7 +174,8 @@ class TimescaleM1StagerIntegrationTest {
         "synthetic",
         "acct",
         List.of(new OpenSession(tradingDate, interval)),
-        5);
+        5,
+        "rights-ref-1");
   }
 
   private static DataSource writerSource() {

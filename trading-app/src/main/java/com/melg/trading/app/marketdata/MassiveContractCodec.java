@@ -37,7 +37,11 @@ final class MassiveContractCodec {
 
   static MassiveContract resolve(
       JsonNode envelope, String productCode, String ticker, LocalDate asOfDate) {
-    JsonNode results = results(envelope, 1000);
+    return resolveResults(results(envelope, 1000), productCode, ticker, asOfDate);
+  }
+
+  static MassiveContract resolveResults(
+      JsonNode results, String productCode, String ticker, LocalDate asOfDate) {
     JsonNode match = null;
     for (JsonNode result : results) {
       if (ticker.equals(optionalText(result, "ticker"))) {
@@ -51,53 +55,30 @@ final class MassiveContractCodec {
     if (!responseTicker.equals(ticker) || !responseProduct.equals(productCode)) {
       throw metadata("Contract metadata does not match the requested product and ticker");
     }
-    if (isSpread(match)) throw metadata("Spread or combination contract is not an outright");
-    String venue = text(match, "trading_venue");
-    BigDecimal tickSize = positiveDecimal(match, "trade_tick_size");
-    String currency = optionalText(match, "currency");
-    if (currency == null) currency = "USD";
-    if (!currency.equalsIgnoreCase("USD")) throw metadata("Unsupported contract currency");
-    LocalDate first = date(match, "first_trade_date");
-    LocalDate last = date(match, "last_trade_date");
-    LocalDate settlement = optionalDate(match, "settlement_date");
-    if (settlement == null) settlement = last;
-    if (first.isAfter(last) || last.isAfter(settlement)) {
-      throw metadata("Contract dates are inconsistent");
-    }
-    BigDecimal multiplier = optionalPositiveDecimal(match, "multiplier");
-    if (multiplier == null) multiplier = optionalPositiveDecimal(match, "contract_multiplier");
-    if (multiplier == null) multiplier = MULTIPLIERS.get(productCode.toUpperCase(Locale.ROOT));
-    if (multiplier == null) throw metadata("Unknown contract multiplier");
-    boolean active =
-        match.has("active")
-            ? booleanValue(match, "active")
-            : !asOfDate.isBefore(first) && !asOfDate.isAfter(last);
-    if (!active || asOfDate.isBefore(first) || asOfDate.isAfter(last)) {
-      throw metadata("Contract is not active on the as-of date");
-    }
-    List<LocalDate> tradeDates = tradeDates(match, first, last);
+    PolicyFacts facts = validatePolicy(match, productCode, asOfDate);
     String groupCode = optionalText(match, "group_code");
     if (groupCode == null) groupCode = productCode;
-    String contractId = productCode + "|" + venue + "|" + ticker + "|" + settlement;
+    String contractId =
+        productCode + "|" + facts.venue() + "|" + ticker + "|" + facts.settlementDate();
     return new MassiveContract(
         productCode,
         productCode,
         groupCode,
         ticker,
-        venue,
+        facts.venue(),
         contractId,
-        tickSize,
-        multiplier,
-        currency,
-        first,
-        last,
-        settlement,
+        facts.tickSize(),
+        facts.multiplier(),
+        facts.currency(),
+        facts.firstTradeDate(),
+        facts.lastTradeDate(),
+        facts.settlementDate(),
         asOfDate,
-        active,
-        tradeDates);
+        true,
+        facts.tradeDates());
   }
 
-  static ObjectNode canonicalContract(String root, JsonNode result) {
+  static ObjectNode canonicalContract(String root, JsonNode result, LocalDate asOfDate) {
     if (!root.equals(text(result, "product_code"))) {
       throw metadata("Contract metadata does not match the requested product");
     }
@@ -107,28 +88,72 @@ final class MassiveContractCodec {
       spread.put("spread", true);
       return spread;
     }
-    String ticker = text(result, "ticker");
-    String venue = text(result, "trading_venue");
-    BigDecimal tickSize = positiveDecimal(result, "trade_tick_size");
-    LocalDate first = date(result, "first_trade_date");
-    LocalDate last = date(result, "last_trade_date");
-    LocalDate settlement = optionalDate(result, "settlement_date");
+    PolicyFacts facts = validatePolicy(result, root, asOfDate);
+    ObjectNode contract = JsonNodeFactory.instance.objectNode();
+    contract.put("root", root);
+    contract.put("venue", facts.venue());
+    contract.put("ticker", facts.ticker());
+    contract.put(
+        "contractId",
+        root + "|" + facts.venue() + "|" + facts.ticker() + "|" + facts.settlementDate());
+    contract.put("expiry", facts.settlementDate().toString());
+    contract.put("tickSize", facts.tickSize().toPlainString());
+    contract.put("currency", facts.currency().toUpperCase(Locale.ROOT));
+    contract.put("multiplier", facts.multiplier().toPlainString());
+    contract.put("spread", false);
+    ArrayNode dates = contract.putArray("tradeDates");
+    for (LocalDate date : facts.tradeDates()) dates.add(date.toString());
+    return contract;
+  }
+
+  private static PolicyFacts validatePolicy(JsonNode node, String productCode, LocalDate asOfDate) {
+    if (isSpread(node)) throw metadata("Spread or combination contract is not an outright");
+    String ticker = text(node, "ticker");
+    String venue = text(node, "trading_venue");
+    BigDecimal tickSize = positiveDecimal(node, "trade_tick_size");
+    String currency = optionalText(node, "currency");
+    if (currency == null) currency = "USD";
+    if (!currency.equalsIgnoreCase("USD")) throw metadata("Unsupported contract currency");
+    LocalDate first = date(node, "first_trade_date");
+    LocalDate last = date(node, "last_trade_date");
+    LocalDate settlement = optionalDate(node, "settlement_date");
     if (settlement == null) settlement = last;
     if (first.isAfter(last) || last.isAfter(settlement)) {
       throw metadata("Contract dates are inconsistent");
     }
-    ObjectNode contract = JsonNodeFactory.instance.objectNode();
-    contract.put("root", root);
-    contract.put("venue", venue);
-    contract.put("ticker", ticker);
-    contract.put("contractId", root + "|" + venue + "|" + ticker + "|" + settlement);
-    contract.put("expiry", settlement.toString());
-    contract.put("tickSize", tickSize.toPlainString());
-    contract.put("spread", false);
-    ArrayNode dates = contract.putArray("tradeDates");
-    for (LocalDate date : tradeDates(result, first, last)) dates.add(date.toString());
-    return contract;
+    BigDecimal multiplier = optionalPositiveDecimal(node, "multiplier");
+    if (multiplier == null) multiplier = optionalPositiveDecimal(node, "contract_multiplier");
+    if (multiplier == null) multiplier = MULTIPLIERS.get(productCode.toUpperCase(Locale.ROOT));
+    if (multiplier == null) throw metadata("Unknown contract multiplier");
+    boolean active =
+        node.has("active")
+            ? booleanValue(node, "active")
+            : !asOfDate.isBefore(first) && !asOfDate.isAfter(last);
+    if (!active || asOfDate.isBefore(first) || asOfDate.isAfter(last)) {
+      throw metadata("Contract is not active on the as-of date");
+    }
+    return new PolicyFacts(
+        ticker,
+        venue,
+        tickSize,
+        multiplier,
+        currency,
+        first,
+        last,
+        settlement,
+        tradeDates(node, first, last));
   }
+
+  private record PolicyFacts(
+      String ticker,
+      String venue,
+      BigDecimal tickSize,
+      BigDecimal multiplier,
+      String currency,
+      LocalDate firstTradeDate,
+      LocalDate lastTradeDate,
+      LocalDate settlementDate,
+      List<LocalDate> tradeDates) {}
 
   static void requireTpM1Facts(MassiveContract contract, JsonNode products) {
     JsonNode outright = null;

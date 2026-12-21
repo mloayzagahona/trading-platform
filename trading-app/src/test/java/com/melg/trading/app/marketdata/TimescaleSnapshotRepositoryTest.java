@@ -261,7 +261,8 @@ class TimescaleSnapshotRepositoryTest {
         SOURCE,
         ACCOUNT,
         List.of(new OpenSession(tradeDates.getFirst(), new PlannedRange(start, end))),
-        5);
+        5,
+        RIGHTS_REFERENCE);
   }
 
   private static CalendarDefinition calendar(Instant start, Instant end, LocalDate tradingDate) {
@@ -484,7 +485,8 @@ class TimescaleSnapshotRepositoryTest {
         SOURCE,
         ACCOUNT,
         List.of(new OpenSession(tradeDates.getFirst(), new PlannedRange(START, END))),
-        5);
+        5,
+        RIGHTS_REFERENCE);
   }
 
   private static RollPolicy rollPolicy(boolean missingCutoff) {

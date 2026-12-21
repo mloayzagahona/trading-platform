@@ -61,7 +61,8 @@ class MinuteCoverageTest {
         List.of(new MarketDataMetadata.CoverageWindow(CONTRACT, start, end)),
         new MarketDataMetadata.ScheduleVersion("2026.12", start, end),
         evidence,
-        Map.of());
+        Map.of(),
+        new MarketDataMetadata.Rights("rights-ref-1", "synthetic-source", "acct-1"));
   }
 
   @Test

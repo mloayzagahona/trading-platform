@@ -80,9 +80,10 @@ final class ColdSyntheticProvider implements HistoricalMarketDataProvider {
                   .map(root ->
                       """
                       {"root":"%1$s","venue":"CME","ticker":"%1$sZ6","contractId":"%1$sZ6",
-                       "expiry":"%2$s","tickSize":"0.25","tradeDates":["%3$s","%4$s"],"spread":false}
+                       "expiry":"%2$s","tickSize":"0.25","currency":"USD","multiplier":"%3$s",
+                       "tradeDates":["%4$s","%5$s"],"spread":false}
                       """
-                          .formatted(root, EXPIRY, WARMUP, LAST))
+                          .formatted(root, EXPIRY, multiplier(root), WARMUP, LAST))
                   .collect(Collectors.joining(","));
           return metadata("{\"contracts\":[" + contracts + "]}");
         });
@@ -154,6 +155,16 @@ final class ColdSyntheticProvider implements HistoricalMarketDataProvider {
         null,
         null,
         null);
+  }
+
+  private static String multiplier(String root) {
+    return switch (root) {
+      case "NQ" -> "20";
+      case "ES" -> "50";
+      case "YM" -> "5";
+      case "GC" -> "100";
+      default -> throw new IllegalArgumentException("Unexpected root: " + root);
+    };
   }
 
   static final class Time extends Clock {

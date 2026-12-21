@@ -65,8 +65,24 @@ final class AggregateFrozenPayloads {
         hashes.put(entry.getKey(), String.valueOf(entry.getValue()));
       }
     }
+    MarketDataMetadata.Rights rights =
+        new MarketDataMetadata.Rights(
+            textOrBlank(root, "rightsReference"),
+            textOrBlank(root, "rightsSource"),
+            textOrBlank(root, "rightsAccount"));
     return new MarketDataMetadata(
-        root.path("sourceIdentity").asText(), contracts, windows, schedule, evidence, hashes);
+        root.path("sourceIdentity").asText(),
+        contracts,
+        windows,
+        schedule,
+        evidence,
+        hashes,
+        rights);
+  }
+
+  private static String textOrBlank(JsonNode root, String field) {
+    JsonNode node = root.path(field);
+    return node.isTextual() ? node.asText() : "";
   }
 
   static CoverageAssessment coverageFromJson(String json) {

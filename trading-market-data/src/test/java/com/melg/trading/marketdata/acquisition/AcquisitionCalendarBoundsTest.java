@@ -63,12 +63,60 @@ class AcquisitionCalendarBoundsTest {
             AS_OF.plus(Duration.ofDays(1)),
             "synthetic",
             "acct-1",
+            "rights-ref-1",
             calendar);
 
     AcquisitionPlan plan = planner.freeze(AS_OF, Duration.ZERO, provider);
 
     assertOpenSession(plan, "2026-11-02", "2026-11-01T23:00:00Z", "2026-11-02T22:00:00Z");
     assertEquals("test-calendar", plan.scheduleVersion());
+  }
+
+  @Test
+  void approvedCalendarSupersedesProviderInteriorSessionsForEveryRoot() {
+    List<CalendarSession> sessions = fallSessions();
+    var calendar = new YamlExchangeCalendar("CME", "test-calendar", NEW_YORK, Set.of(), sessions);
+    LocalDate missing = LocalDate.parse("2026-11-02");
+    LocalDate extra = LocalDate.parse("2026-11-07");
+    var providerSessions = new ArrayList<>(sessions);
+    providerSessions.removeIf(session -> session.tradingDay().equals(missing));
+    providerSessions.add(regularSession(extra));
+    Map<String, String> sessionsByRoot =
+        ROOTS.stream().collect(Collectors.toMap(root -> root, root -> sessionsJson(sessions)));
+    sessionsByRoot.put("ES", sessionsJson(providerSessions));
+    var provider =
+        new ScheduleProvider(
+            ROOTS.stream()
+                .map(AcquisitionCalendarBoundsTest::contract)
+                .collect(Collectors.joining(",")),
+            sessionsByRoot);
+    var planner =
+        new AcquisitionPlanner(
+            (scope, now) -> {},
+            Clock.fixed(AS_OF, ZoneOffset.UTC),
+            AS_OF.plus(Duration.ofDays(1)),
+            "synthetic",
+            "acct-1",
+            "rights-ref-1",
+            calendar);
+
+    AcquisitionPlan plan = planner.freeze(AS_OF, Duration.ZERO, provider);
+
+    List<OpenSession> approved = expectedSessions(sessions, plan.windowStart(), plan.windowEnd());
+    assertEquals(approved, plan.openSessions());
+    for (String root : ROOTS) {
+      var candidate =
+          plan.candidates().stream()
+              .filter(item -> item.root().equals(root))
+              .findFirst()
+              .orElseThrow();
+      assertEquals(approved, plan.productSessions().get(root));
+      assertEquals(approved, plan.sessionsFor(candidate));
+    }
+    assertTrue(
+        plan.openSessions().stream().anyMatch(session -> session.tradingDate().equals(missing)));
+    assertTrue(
+        plan.openSessions().stream().noneMatch(session -> session.tradingDate().equals(extra)));
   }
 
   @Test
@@ -87,6 +135,7 @@ class AcquisitionCalendarBoundsTest {
             AS_OF.plus(Duration.ofDays(1)),
             "synthetic",
             "acct-1",
+            "rights-ref-1",
             calendar);
 
     AcquisitionPlan plan = planner.freeze(AS_OF, Duration.ofHours(4), provider);
@@ -217,7 +266,8 @@ class AcquisitionCalendarBoundsTest {
         "synthetic",
         "acct",
         openSessions,
-        5);
+        5,
+        "rights-ref-1");
   }
 
   private static ContractCandidate candidate(String suffix, LocalDate... dates) {
@@ -240,6 +290,22 @@ class AcquisitionCalendarBoundsTest {
                     && session.range().startInclusive().equals(Instant.parse(start))
                     && session.range().endExclusive().equals(Instant.parse(end))),
         () -> "Missing open session " + tradingDate + " " + start + " " + end);
+  }
+
+  private static List<OpenSession> expectedSessions(
+      List<CalendarSession> sessions, Instant windowStart, Instant windowEnd) {
+    var expected = new ArrayList<OpenSession>();
+    for (CalendarSession session : sessions) {
+      for (TradingInterval interval : session.intervals()) {
+        Instant start = interval.open().isBefore(windowStart) ? windowStart : interval.open();
+        Instant end = interval.close().isAfter(windowEnd) ? windowEnd : interval.close();
+        if (start.isBefore(end)) {
+          expected.add(new OpenSession(session.tradingDay(), new PlannedRange(start, end)));
+        }
+      }
+    }
+    expected.sort(Comparator.comparing(session -> session.range().startInclusive()));
+    return List.copyOf(expected);
   }
 
   private static List<CalendarSession> fallSessions() {
@@ -290,18 +356,33 @@ class AcquisitionCalendarBoundsTest {
   private static String contract(String root) {
     return """
     {"root":"%1$s","venue":"CME","ticker":"%1$sZ6","contractId":"%1$s|CME|%1$sZ6",
-     "expiry":"2026-12-31","tickSize":"0.25","tradeDates":["2026-10-12","2026-12-17"],"spread":false}
+     "expiry":"2026-12-31","tickSize":"0.25","currency":"USD","multiplier":"%2$s",
+     "tradeDates":["2026-10-12","2026-12-17"],"spread":false}
     """
-        .formatted(root);
+        .formatted(root, multiplier(root));
+  }
+
+  private static String multiplier(String root) {
+    return switch (root) {
+      case "NQ" -> "20";
+      case "ES" -> "50";
+      case "YM" -> "5";
+      case "GC" -> "100";
+      default -> throw new IllegalArgumentException("Unexpected root: " + root);
+    };
   }
 
   private static final class ScheduleProvider implements HistoricalMarketDataProvider {
     private final String contracts;
-    private final String sessions;
+    private final Map<String, String> sessionsByRoot;
 
     ScheduleProvider(String contracts, String sessions) {
+      this(contracts, ROOTS.stream().collect(Collectors.toMap(root -> root, root -> sessions)));
+    }
+
+    ScheduleProvider(String contracts, Map<String, String> sessionsByRoot) {
       this.contracts = contracts;
-      this.sessions = sessions;
+      this.sessionsByRoot = Map.copyOf(sessionsByRoot);
     }
 
     @Override
@@ -317,7 +398,10 @@ class AcquisitionCalendarBoundsTest {
           {"version":"v-%s","hash":"%s","products":[{"root":"%s","sessions":[%s]}]}
           """
               .formatted(
-                  root, root.equals("GC") ? "1".repeat(64) : "0".repeat(64), root, sessions));
+                  root,
+                  root.equals("GC") ? "1".repeat(64) : "0".repeat(64),
+                  root,
+                  sessionsByRoot.get(root)));
     }
 
     @Override

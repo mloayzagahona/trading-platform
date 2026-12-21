@@ -124,7 +124,8 @@ class TimescaleRollPreparationTest {
             new CoverageWindow(CONTRACT_B, DAY_TWO_START, DAY_TWO_START.plusSeconds(120))),
         new ScheduleVersion("2026.12", DAY_ONE_START, CLOSED_THROUGH),
         List.of(),
-        Map.of("schedule", "synthetic-schedule-hash"));
+        Map.of("schedule", "synthetic-schedule-hash"),
+        new MarketDataMetadata.Rights("rights-ref-1", "synthetic-source", "acct-1"));
   }
 
   private static MinuteBar bar(String contract, Instant start, String price, long volume) {

@@ -2,6 +2,7 @@ package com.melg.trading.marketdata.dataset;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -58,7 +59,8 @@ class CanonicalM1Test {
         List.of(new MarketDataMetadata.CoverageWindow(CONTRACT, start, end)),
         new MarketDataMetadata.ScheduleVersion("2026.12", start, end),
         evidence,
-        Map.of("rawEvidence", "sha256-of-raw-fixture"));
+        Map.of("rawEvidence", "sha256-of-raw-fixture"),
+        new MarketDataMetadata.Rights("rights-ref-1", "synthetic-source", "acct-1"));
   }
 
   private static MinuteBar bar(
@@ -549,6 +551,72 @@ class CanonicalM1Test {
   }
 
   @Test
+  void manifestRecordsRightsAndRejectsRightsTampering() throws Exception {
+    Instant start = Instant.parse("2026-12-18T14:30:00Z");
+    Instant end = start.plusSeconds(60);
+    MarketDataMetadata meta = metadata(start, end, List.of(), List.of());
+    MinuteBar bar =
+        bar(
+            start,
+            new BigDecimal("1.00"),
+            new BigDecimal("1.50"),
+            new BigDecimal("0.75"),
+            new BigDecimal("1.25"),
+            100,
+            null,
+            null,
+            "source-x");
+    CanonicalM1.write(artifact(), java.util.stream.Stream.of(bar), meta);
+    Path manifestPath = artifact().resolve(CanonicalM1.MANIFEST_NAME);
+    Map<String, Object> written =
+        CanonicalM1.JSON.readValue(Files.readAllBytes(manifestPath), Map.class);
+    assertEquals("rights-ref-1", written.get("rights_reference"));
+    assertEquals("synthetic-source", written.get("rights_source"));
+    assertEquals("acct-1", written.get("rights_account"));
+
+    List<String> fields = List.of("rights_reference", "rights_source", "rights_account");
+    for (int i = 0; i < fields.size(); i++) {
+      String field = fields.get(i);
+      for (boolean remove : List.of(true, false)) {
+        Path tampered =
+            base.resolve("rights-tamper-" + i + "-" + remove)
+                .resolve("snapshots")
+                .resolve(GENERATION);
+        CanonicalM1.write(tampered, java.util.stream.Stream.of(bar), meta);
+        Path tamperedManifest = tampered.resolve(CanonicalM1.MANIFEST_NAME);
+        Map<String, Object> manifest =
+            CanonicalM1.JSON.readValue(Files.readAllBytes(tamperedManifest), Map.class);
+        if (remove) {
+          manifest.remove(field);
+        } else {
+          manifest.put(field, manifest.get(field) + "-changed");
+        }
+        Files.write(tamperedManifest, CanonicalM1.JSON.writeValueAsBytes(manifest));
+        M1Exception ex =
+            assertThrows(M1Exception.class, () -> CanonicalM1.open(tampered, meta).close());
+        assertEquals(M1Exception.Code.M1_ARTIFACT_INVALID, ex.code());
+      }
+    }
+  }
+
+  @Test
+  void metadataDigestChangesWhenRightsChange() {
+    Instant start = Instant.parse("2026-12-18T14:30:00Z");
+    Instant end = start.plusSeconds(60);
+    MarketDataMetadata baseline = metadata(start, end, List.of(), List.of());
+    MarketDataMetadata changed =
+        new MarketDataMetadata(
+            baseline.sourceIdentity(),
+            baseline.contracts(),
+            baseline.windows(),
+            baseline.schedule(),
+            baseline.noTradeEvidence(),
+            baseline.manifestHashes(),
+            new MarketDataMetadata.Rights("rights-ref-2", "synthetic-source", "acct-1"));
+    assertNotEquals(CanonicalM1.metadataDigest(baseline), CanonicalM1.metadataDigest(changed));
+  }
+
+  @Test
   void disjointWindowsForOneContractAreAccepted() throws java.io.IOException {
     Instant start = Instant.parse("2026-12-18T14:30:00Z");
     Instant scheduleEnd = Instant.parse("2026-12-18T15:00:00Z");
@@ -564,7 +632,8 @@ class CanonicalM1Test {
                     CONTRACT, start.plusSeconds(180), start.plusSeconds(300))),
             new MarketDataMetadata.ScheduleVersion("2026.12", start, scheduleEnd),
             List.of(),
-            Map.of("rawEvidence", "sha256-of-raw-fixture"));
+            Map.of("rawEvidence", "sha256-of-raw-fixture"),
+            new MarketDataMetadata.Rights("rights-ref-1", "synthetic-source", "acct-1"));
     List<MinuteBar> bars =
         List.of(
             bar(
@@ -638,7 +707,8 @@ class CanonicalM1Test {
                     CONTRACT, start.plusSeconds(60), start.plusSeconds(180))),
             new MarketDataMetadata.ScheduleVersion("2026.12", start, start.plusSeconds(300)),
             List.of(),
-            Map.of("rawEvidence", "sha256-of-raw-fixture"));
+            Map.of("rawEvidence", "sha256-of-raw-fixture"),
+            new MarketDataMetadata.Rights("rights-ref-1", "synthetic-source", "acct-1"));
     assertInvalid(
         artifact(),
         meta,
@@ -665,7 +735,8 @@ class CanonicalM1Test {
         List.of(new MarketDataMetadata.CoverageWindow(contractId, start, end)),
         new MarketDataMetadata.ScheduleVersion("2026.12", start, end),
         List.of(),
-        Map.of("rawEvidence", "sha256-of-raw-fixture"));
+        Map.of("rawEvidence", "sha256-of-raw-fixture"),
+        new MarketDataMetadata.Rights("rights-ref-1", "synthetic-source", "acct-1"));
   }
 
   @Test
@@ -684,7 +755,8 @@ class CanonicalM1Test {
                 Instant.parse("2026-12-18T15:00:00Z"),
                 Instant.parse("2026-12-18T16:00:00Z")),
             meta.noTradeEvidence(),
-            meta.manifestHashes());
+            meta.manifestHashes(),
+            new MarketDataMetadata.Rights("rights-ref-1", "synthetic-source", "acct-1"));
     assertInvalid(
         base.resolve("outside-schedule").resolve("snapshots").resolve(GENERATION),
         wrongSchedule,

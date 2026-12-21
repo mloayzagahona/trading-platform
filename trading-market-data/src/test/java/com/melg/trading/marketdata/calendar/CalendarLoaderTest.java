@@ -8,9 +8,12 @@ import com.melg.trading.marketdata.MarketDataInputException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.HexFormat;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -52,6 +55,39 @@ class CalendarLoaderTest {
 
     assertTrue(failure.diagnostic().contains("file is missing or unreadable"));
     assertEquals(dir.resolve("absent.yaml").toString(), failure.file());
+  }
+
+  @Test
+  void loadPinnedAcceptsMatchingDigest() throws IOException {
+    Path file = write(VALID_CALENDAR);
+
+    YamlExchangeCalendar calendar = CalendarLoader.loadPinned(file, sha256Hex(file));
+
+    assertEquals("XNYS", calendar.id());
+    assertEquals("2026-01", calendar.version());
+    assertEquals(ZoneId.of("America/New_York"), calendar.exchangeTimeZone());
+    assertEquals(Set.of(LocalDate.of(2026, 1, 19)), calendar.closedDates());
+    assertEquals(1, calendar.sessions().size());
+    assertEquals(LocalDate.of(2026, 1, 15), calendar.sessions().get(0).tradingDay());
+  }
+
+  @Test
+  void loadPinnedRejectsDigestMismatch() throws IOException {
+    Path file = write(VALID_CALENDAR);
+
+    MarketDataInputException failure =
+        assertThrows(
+            MarketDataInputException.class, () -> CalendarLoader.loadPinned(file, "0".repeat(64)));
+
+    assertTrue(failure.diagnostic().contains("calendar digest mismatch"));
+    assertEquals(file.toString(), failure.file());
+  }
+
+  @Test
+  void loadPinnedRejectsMissingFile() {
+    assertThrows(
+        IOException.class,
+        () -> CalendarLoader.loadPinned(dir.resolve("absent.yaml"), "0".repeat(64)));
   }
 
   @Test
@@ -251,5 +287,14 @@ class CalendarLoaderTest {
     Path file = dir.resolve("calendar.yaml");
     Files.writeString(file, content);
     return file;
+  }
+
+  private static String sha256Hex(Path file) throws IOException {
+    try {
+      return HexFormat.of()
+          .formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file)));
+    } catch (NoSuchAlgorithmException e) {
+      throw new AssertionError(e);
+    }
   }
 }

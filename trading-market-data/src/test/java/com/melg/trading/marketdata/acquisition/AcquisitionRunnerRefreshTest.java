@@ -207,7 +207,8 @@ class AcquisitionRunnerRefreshTest {
             previous.source(),
             previous.account(),
             previous.openSessions(),
-            previous.planningAttempts());
+            previous.planningAttempts(),
+            previous.rightsReference());
     changedOverlap();
     var result = fixture.runner().refresh(previous, next, NEW_ID, OVERLAP);
     assertEquals(AcquisitionLifecycle.PENDING_REVIEW, result.state());

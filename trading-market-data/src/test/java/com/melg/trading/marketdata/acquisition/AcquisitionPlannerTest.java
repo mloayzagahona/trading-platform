@@ -6,10 +6,12 @@ import com.melg.trading.core.marketdata.*;
 import com.melg.trading.marketdata.calendar.CalendarSession;
 import com.melg.trading.marketdata.calendar.TradingInterval;
 import com.melg.trading.marketdata.calendar.YamlExchangeCalendar;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -42,6 +44,7 @@ class AcquisitionPlannerTest {
     assertEquals(new AccessScope.PlannedRange(START, END), plan.actualCoverage());
     assertEquals(Instant.parse("2026-12-18T12:45:00Z"), plan.requestedCoverage().endExclusive());
     assertEquals(WARMUP, plan.warmup());
+    assertEquals("rights-ref-1", plan.rightsReference());
     assertEquals(4, plan.candidates().size());
     assertEquals(5, provider.calls.size());
     assertEquals(
@@ -135,6 +138,42 @@ class AcquisitionPlannerTest {
   }
 
   @Test
+  void freezeCarriesCurrencyAndMultiplierIntoContractCandidates() {
+    var plan = planner.freeze(AS_OF, WARMUP, provider);
+    var expected =
+        Map.of(
+            "NQ", new BigDecimal("20"),
+            "ES", new BigDecimal("50"),
+            "YM", new BigDecimal("5"),
+            "GC", new BigDecimal("100"));
+    assertEquals(4, plan.candidates().size());
+    for (var candidate : plan.candidates()) {
+      assertEquals("USD", candidate.currency());
+      assertEquals(expected.get(candidate.root()), candidate.multiplier());
+    }
+  }
+
+  @Test
+  void freezeRejectsMissingOrInvalidContractCurrencyAndMultiplier() {
+    String valid = provider.contracts;
+    List<String> invalidContracts =
+        List.of(
+            valid.replace("\"currency\":\"USD\",", ""),
+            valid.replace("\"currency\":\"USD\"", "\"currency\":\"EUR\""),
+            valid.replace("\"multiplier\":\"20\",", ""),
+            valid.replace("\"multiplier\":\"20\"", "\"multiplier\":\"0\""),
+            valid.replace("\"multiplier\":\"20\"", "\"multiplier\":\"-1\""),
+            valid.replace("\"multiplier\":\"20\"", "\"multiplier\":\"bad\""));
+    for (String contracts : invalidContracts) {
+      provider.contracts = contracts;
+      assertEquals(
+          AcquisitionException.Category.MD_METADATA_UNKNOWN,
+          assertThrows(AcquisitionException.class, () -> planner.freeze(AS_OF, WARMUP, provider))
+              .category());
+    }
+  }
+
+  @Test
   void freezeRejectsWhenRootContractsDoNotCoverWindow() {
     provider.contracts =
         provider.contracts.replaceAll(
@@ -172,9 +211,10 @@ class AcquisitionPlannerTest {
     assertEquals(END, plan.windowEnd());
     var gold =
         plan.candidates().stream().filter(c -> c.root().equals("GC")).findFirst().orElseThrow();
+    assertEquals(plan.openSessions(), plan.sessionsFor(gold));
     assertTrue(
         plan.sessionsFor(gold).stream()
-            .noneMatch(session -> session.range().startInclusive().equals(provider.skipStart)));
+            .anyMatch(session -> session.tradingDate().equals(LocalDate.parse("2026-12-16"))));
   }
 
   @Test
@@ -207,8 +247,23 @@ class AcquisitionPlannerTest {
         plan.attemptBudget() > plan.planningAttempts() + 4 * (int) Math.ceil(minutes / 50_000.0));
   }
 
+  @Test
+  void freezeFingerprintIncludesRightsReference() {
+    var first = planner((scope, now) -> {}, "rights-ref-1").freeze(AS_OF, WARMUP, provider);
+    assertEquals("rights-ref-1", first.rightsReference());
+    var second = planner((scope, now) -> {}, "rights-ref-2").freeze(AS_OF, WARMUP, provider);
+    assertEquals("rights-ref-2", second.rightsReference());
+    assertNotEquals(first.requestFingerprint(), second.requestFingerprint());
+    assertNotEquals(first.planId(), second.planId());
+  }
+
   private static AcquisitionPlanner planner(DataAccessGate gate) {
-    return new AcquisitionPlanner(gate, CLOCK, DEADLINE, "synthetic", "acct-1", CALENDAR);
+    return planner(gate, "rights-ref-1");
+  }
+
+  private static AcquisitionPlanner planner(DataAccessGate gate, String rightsReference) {
+    return new AcquisitionPlanner(
+        gate, CLOCK, DEADLINE, "synthetic", "acct-1", rightsReference, CALENDAR);
   }
 
   private static CalendarSession session(String tradingDay, String open, String close) {
@@ -254,10 +309,21 @@ class AcquisitionPlannerTest {
             .map(root ->
                 """
                 {"root":"%1$s","venue":"CME","ticker":"%1$sZ6","contractId":"%1$s|CME|%1$sZ6",
-                 "expiry":"2026-12-31","tickSize":"0.25","tradeDates":["2025-09-01","2026-12-31"],"spread":false}
+                 "expiry":"2026-12-31","tickSize":"0.25","currency":"USD","multiplier":"%2$s",
+                 "tradeDates":["2025-09-01","2026-12-31"],"spread":false}
                 """
-                    .formatted(root))
+                    .formatted(root, multiplier(root)))
             .collect(Collectors.joining(","));
+
+    private static String multiplier(String root) {
+      return switch (root) {
+        case "NQ" -> "20";
+        case "ES" -> "50";
+        case "YM" -> "5";
+        case "GC" -> "100";
+        default -> throw new IllegalArgumentException("Unexpected root: " + root);
+      };
+    }
 
     @Override
     public RawPage discover(DiscoveryQuery query, Runnable beforeAttempt) {

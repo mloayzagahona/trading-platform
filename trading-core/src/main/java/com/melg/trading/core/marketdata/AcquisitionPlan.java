@@ -28,7 +28,8 @@ public record AcquisitionPlan(
     String account,
     List<OpenSession> openSessions,
     int planningAttempts,
-    Map<String, List<OpenSession>> productSessions) {
+    Map<String, List<OpenSession>> productSessions,
+    String rightsReference) {
 
   public AcquisitionPlan(
       String planId,
@@ -46,7 +47,8 @@ public record AcquisitionPlan(
       String source,
       String account,
       List<OpenSession> openSessions,
-      int planningAttempts) {
+      int planningAttempts,
+      String rightsReference) {
     this(
         planId,
         asOf,
@@ -64,7 +66,8 @@ public record AcquisitionPlan(
         account,
         openSessions,
         planningAttempts,
-        Map.of());
+        Map.of(),
+        rightsReference);
   }
 
   /** One trading-date-bearing open session interval frozen in the plan. */
@@ -101,6 +104,7 @@ public record AcquisitionPlan(
     requireNonBlank(requestFingerprint, "requestFingerprint");
     requireNonBlank(source, "source");
     requireNonBlank(account, "account");
+    requireNonBlank(rightsReference, "rightsReference");
     candidates = List.copyOf(candidates);
     openSessions = validatedSessions(openSessions, windowStart, windowEnd);
     productSessions =

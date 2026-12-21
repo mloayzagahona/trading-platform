@@ -80,7 +80,8 @@ class D4LineageVerifierTest {
         SOURCE,
         ACCOUNT,
         List.of(new OpenSession(LocalDate.parse("2026-12-18"), new PlannedRange(START, END))),
-        5);
+        5,
+        "rights-ref-1");
   }
 
   private static final class StubProvider

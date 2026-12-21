@@ -114,7 +114,8 @@ class TimescaleAggregatePreparationTest {
         List.of(new CoverageWindow(CONTRACT, START, END)),
         new ScheduleVersion("2026.12", START, END.plusSeconds(3600)),
         noTrade,
-        Map.of("schedule", "synthetic-schedule-hash"));
+        Map.of("schedule", "synthetic-schedule-hash"),
+        new MarketDataMetadata.Rights("rights-ref-1", "synthetic-source", "acct-1"));
   }
 
   private static MinuteBar bar(
@@ -518,7 +519,8 @@ class TimescaleAggregatePreparationTest {
               List.of(new CoverageWindow(CONTRACT, START, end)),
               new ScheduleVersion("2026.12", START, end),
               evidence,
-              Map.of("schedule", "synthetic-schedule-hash"));
+              Map.of("schedule", "synthetic-schedule-hash"),
+              new MarketDataMetadata.Rights("rights-ref-1", "synthetic-source", "acct-1"));
       CalendarDefinition calendar = calendar(ROOT, START, end);
       String digest = stage(id, metadata, List.of());
       StagedDataset staged =
@@ -582,7 +584,8 @@ class TimescaleAggregatePreparationTest {
               List.of(new CoverageWindow(CONTRACT, START, end)),
               new ScheduleVersion("2026.12", START, end),
               List.of(),
-              Map.of("schedule", "synthetic-schedule-hash"));
+              Map.of("schedule", "synthetic-schedule-hash"),
+              new MarketDataMetadata.Rights("rights-ref-1", "synthetic-source", "acct-1"));
       CalendarDefinition calendar = calendar(ROOT, START, end);
       String digest = stage(id, metadata, bars);
       StagedDataset staged =

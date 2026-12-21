@@ -147,7 +147,8 @@ class TimescaleSnapshotPublicationTest {
         SOURCE,
         ACCOUNT,
         List.of(new OpenSession(LocalDate.parse("2026-12-18"), new PlannedRange(START, END))),
-        5);
+        5,
+        RIGHTS_REFERENCE);
   }
 
   private static final class StubProvider

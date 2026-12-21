@@ -20,6 +20,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.AfterEach;
@@ -48,6 +49,15 @@ class MassiveHistoricalProviderTest {
         "spread_tick_size":"0.01","first_trade_date":"2025-09-19",
         "last_trade_date":"2026-12-18","settlement_date":"2026-12-18",
         "active":true,"currency":"USD","multiplier":"2"
+      }]}
+      """;
+  private static final String DISCOVER_CONTRACT =
+      """
+      {"request_id":"req-discover","status":"OK","results":[{
+        "ticker":"NQZ6","product_code":"NQ","trading_venue":"XCME",
+        "trade_tick_size":"0.25","first_trade_date":"2025-09-19",
+        "last_trade_date":"2026-12-18","settlement_date":"2026-12-18",
+        "active":true,"currency":"USD","multiplier":"20"
       }]}
       """;
   private static final String VALID_PRODUCT_ROW =
@@ -121,6 +131,97 @@ class MassiveHistoricalProviderTest {
     assertTrue(contract.tradeDates().contains(LocalDate.parse("2025-09-19")));
     assertTrue(contract.tradeDates().contains(LocalDate.parse("2026-12-18")));
     assertEquals(1, stub.requests.size());
+  }
+
+  @Test
+  void resolvesContractFromContinuedPage() {
+    String next = stub.origin() + CONTRACTS + "?cursor=page2";
+    String page1 =
+        """
+        {"request_id":"r","status":"OK","results":[{"ticker":"MNQZ5"}],"next_url":"%s"}
+        """
+            .formatted(next);
+    stub.responder =
+        req -> {
+          if (stub.requests.size() == 1) {
+            assertContractQuery(req.uri());
+            return new StubMarketDataServer.Response(200, page1);
+          }
+          assertEquals(CONTRACTS, req.uri().getPath());
+          assertEquals("cursor=page2", req.uri().getQuery());
+          return new StubMarketDataServer.Response(200, VALID_CONTRACT);
+        };
+    var attempts = new AtomicInteger();
+    MassiveContract contract =
+        provider.resolveContract(
+            "MNQ",
+            "MNQZ6",
+            Instant.parse("2026-11-20T17:00:00Z"),
+            deadline(600),
+            attempts::incrementAndGet);
+    assertEquals("MNQZ6", contract.ticker());
+    assertEquals(2, stub.requests.size());
+    assertEquals(2, attempts.get());
+  }
+
+  @Test
+  void contractLookupRejectsDuplicateContinuationCursor() {
+    String cycle = stub.origin() + CONTRACTS + "?cursor=2";
+    String body =
+        VALID_CONTRACT.replace(
+            "\"status\":\"OK\"", "\"status\":\"OK\",\"next_url\":\"" + cycle + "\"");
+    stub.responder = req -> new StubMarketDataServer.Response(200, body);
+    var error =
+        assertThrows(
+            AcquisitionException.class,
+            () ->
+                provider.resolveContract(
+                    "MNQ", "MNQZ6", Instant.parse("2026-11-20T17:00:00Z"), deadline(600)));
+    assertEquals(Category.MD_RESPONSE_INVALID, error.category());
+    assertEquals(2, stub.requests.size());
+  }
+
+  @Test
+  void contractContinuationWithMismatchedNonCursorParamIsRejectedBeforeRequest() {
+    String next = stub.origin() + CONTRACTS + "?limit=1&cursor=page2";
+    String body =
+        VALID_CONTRACT.replace(
+            "\"status\":\"OK\"", "\"status\":\"OK\",\"next_url\":\"" + next + "\"");
+    stub.responder = req -> new StubMarketDataServer.Response(200, body);
+    var error =
+        assertThrows(
+            AcquisitionException.class,
+            () ->
+                provider.resolveContract(
+                    "MNQ", "MNQZ6", Instant.parse("2026-11-20T17:00:00Z"), deadline(600)));
+    assertEquals(Category.MD_RESPONSE_INVALID, error.category());
+    assertEquals(1, stub.requests.size());
+  }
+
+  @Test
+  void contractLookupRejectsNonOkContinuedStatus() {
+    String next = stub.origin() + CONTRACTS + "?cursor=page2";
+    String page1 =
+        """
+        {"request_id":"r","status":"OK","results":[{"ticker":"MNQZ5"}],"next_url":"%s"}
+        """
+            .formatted(next);
+    for (int status : List.of(400, 404, 410)) {
+      stub.requests.clear();
+      stub.responder =
+          req ->
+              stub.requests.size() == 1
+                  ? new StubMarketDataServer.Response(200, page1)
+                  : new StubMarketDataServer.Response(status, "{}");
+      var error =
+          assertThrows(
+              AcquisitionException.class,
+              () ->
+                  provider.resolveContract(
+                      "MNQ", "MNQZ6", Instant.parse("2026-11-20T17:00:00Z"), deadline(600)));
+      assertEquals(Category.MD_RESPONSE_INVALID, error.category());
+      assertEquals(2, stub.requests.size());
+    }
   }
 
   @Test
@@ -270,6 +371,111 @@ class MassiveHistoricalProviderTest {
     var error = assertThrows(AcquisitionException.class, () -> provider.discover(query));
     assertEquals(Category.MD_RESPONSE_INVALID, error.category());
     assertEquals(2, stub.requests.size());
+  }
+
+  @Test
+  void discoverCanonicalContractIncludesCurrencyAndMultiplierForEachRoot() throws Exception {
+    stub.responder =
+        req -> {
+          String root = queryParam(req.uri(), "product_code");
+          return new StubMarketDataServer.Response(
+              200,
+              """
+              {"request_id":"req-discover","status":"OK","results":[{
+                "ticker":"%sZ6","product_code":"%s","trading_venue":"XCME",
+                "trade_tick_size":"0.25","first_trade_date":"2025-09-19",
+                "last_trade_date":"2026-12-18","settlement_date":"2026-12-18",
+                "active":true
+              }]}
+              """
+                  .formatted(root, root));
+        };
+    RawPage page =
+        provider.discover(
+            new DiscoveryQuery(
+                "synthetic", List.of("NQ", "ES", "YM", "GC"), TP_AS_OF, deadline(600)));
+    assertEquals(RawPage.Status.OK, page.status());
+    JsonNode contracts = JSON.readTree(page.body()).path("contracts");
+    assertEquals(4, contracts.size());
+    var multipliers =
+        Map.of(
+            "NQ", "20",
+            "ES", "50",
+            "YM", "5",
+            "GC", "100");
+    var roots = new java.util.HashSet<String>();
+    for (JsonNode contract : contracts) {
+      String root = contract.path("root").asText();
+      roots.add(root);
+      assertEquals("USD", contract.path("currency").asText());
+      assertEquals(multipliers.get(root), contract.path("multiplier").asText());
+      assertFalse(contract.path("spread").asBoolean());
+    }
+    assertEquals(multipliers.keySet(), roots);
+  }
+
+  @Test
+  void discoverRejectsContractsThatViolateCanonicalPolicy() {
+    var query = new DiscoveryQuery("synthetic", List.of("NQ"), TP_AS_OF, deadline(600));
+    List<String> invalid =
+        List.of(
+            DISCOVER_CONTRACT.replace("\"active\":true", "\"active\":false"),
+            DISCOVER_CONTRACT.replace(
+                "\"last_trade_date\":\"2026-12-18\"", "\"last_trade_date\":\"2026-10-18\""),
+            DISCOVER_CONTRACT.replace("\"currency\":\"USD\"", "\"currency\":\"EUR\""),
+            DISCOVER_CONTRACT.replace("\"multiplier\":\"20\"", "\"multiplier\":\"0\""),
+            DISCOVER_CONTRACT.replace("\"multiplier\":\"20\"", "\"multiplier\":\"-1\""),
+            DISCOVER_CONTRACT.replace("\"multiplier\":\"20\"", "\"multiplier\":\"bad\""),
+            DISCOVER_CONTRACT.replace("\"product_code\":\"NQ\"", "\"product_code\":\"ES\""),
+            DISCOVER_CONTRACT.replace(
+                "\"first_trade_date\":\"2025-09-19\"", "\"first_trade_date\":\"2027-01-01\""));
+    for (String body : invalid) {
+      stub.responder = req -> new StubMarketDataServer.Response(200, body);
+      assertMetadataUnknown(() -> provider.discover(query));
+    }
+  }
+
+  @Test
+  void discoverSkipsSpreadRowsAndKeepsOutrights() {
+    stub.responder =
+        req ->
+            new StubMarketDataServer.Response(
+                200,
+                """
+                {"request_id":"req-discover","status":"OK","results":[
+                  {"ticker":"NQZ6","product_code":"NQ","trading_venue":"XCME",
+                   "trade_tick_size":"0.25","first_trade_date":"2025-09-19",
+                   "last_trade_date":"2026-12-18","settlement_date":"2026-12-18",
+                   "active":true,"currency":"USD","multiplier":"20"},
+                  {"ticker":"NQZ6-NQH7","product_code":"NQ","type":"spread",
+                   "trading_venue":"XCME","trade_tick_size":"0.25",
+                   "first_trade_date":"2025-09-19","last_trade_date":"2026-12-18",
+                   "settlement_date":"2026-12-18","active":true}
+                ]}
+                """);
+    RawPage page =
+        provider.discover(new DiscoveryQuery("synthetic", List.of("NQ"), TP_AS_OF, deadline(600)));
+    JsonNode contracts = JSON.readTree(page.body()).path("contracts");
+    assertEquals(2, contracts.size());
+    assertFalse(contracts.get(0).path("spread").asBoolean());
+    assertEquals("NQZ6", contracts.get(0).path("ticker").asText());
+    assertTrue(contracts.get(1).path("spread").asBoolean());
+    assertEquals("NQ", contracts.get(1).path("root").asText());
+  }
+
+  @Test
+  void discoverRejectsUnknownProductWithMissingMultiplier() {
+    stub.responder =
+        req ->
+            new StubMarketDataServer.Response(
+                200,
+                DISCOVER_CONTRACT
+                    .replace(
+                        "\"ticker\":\"NQZ6\",\"product_code\":\"NQ\"",
+                        "\"ticker\":\"CLZ6\",\"product_code\":\"CL\"")
+                    .replace(",\"multiplier\":\"20\"", ""));
+    var query = new DiscoveryQuery("synthetic", List.of("CL"), TP_AS_OF, deadline(600));
+    assertMetadataUnknown(() -> provider.discover(query));
   }
 
   @Test
@@ -624,6 +830,16 @@ class MassiveHistoricalProviderTest {
 
   private static String productEnvelope(String rows) {
     return "{\"request_id\":\"req-product\",\"status\":\"OK\",\"results\":[" + rows + "]}";
+  }
+
+  private static String queryParam(URI uri, String name) {
+    for (String pair : uri.getQuery().split("&")) {
+      int separator = pair.indexOf('=');
+      if (separator > 0 && pair.substring(0, separator).equals(name)) {
+        return pair.substring(separator + 1);
+      }
+    }
+    throw new AssertionError("Missing query parameter: " + name);
   }
 
   private static void assertContractQuery(URI uri) {

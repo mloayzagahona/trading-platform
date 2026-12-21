@@ -85,7 +85,8 @@ class CalendarBucketMapperTest {
         windows,
         new MarketDataMetadata.ScheduleVersion("2026.12", start, end),
         evidence,
-        Map.of());
+        Map.of(),
+        new MarketDataMetadata.Rights("rights-ref-1", "synthetic-source", "acct-1"));
   }
 
   private static MarketDataMetadata twoContracts(
@@ -106,7 +107,8 @@ class CalendarBucketMapperTest {
         windows,
         new MarketDataMetadata.ScheduleVersion("2026.12", start, end),
         evidence,
-        Map.of());
+        Map.of(),
+        new MarketDataMetadata.Rights("rights-ref-1", "synthetic-source", "acct-1"));
   }
 
   private static List<Instant> starts(BucketMapping mapping, String contractId, MarketFrame frame) {

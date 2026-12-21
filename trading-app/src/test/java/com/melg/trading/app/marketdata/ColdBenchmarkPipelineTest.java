@@ -122,7 +122,8 @@ class ColdBenchmarkPipelineTest {
   private ExecutionOutcome execute(ColdSyntheticProvider provider, Clock clock, Instant deadline) {
     var gate = new EntitlementGate(scope -> Origin.SYNTHETIC, (scope, at) -> Optional.empty());
     var plan =
-        new AcquisitionPlanner(gate, clock, deadline, SOURCE, ACCOUNT, plannerCalendar())
+        new AcquisitionPlanner(
+                gate, clock, deadline, SOURCE, ACCOUNT, "rights-ref-1", plannerCalendar())
             .freeze(ColdSyntheticProvider.AS_OF, Duration.ofDays(4), provider);
     var id = new DatasetId(UUID.randomUUID().toString());
     var writer = DATABASE.writerSource();

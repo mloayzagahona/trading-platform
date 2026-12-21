@@ -27,6 +27,7 @@ public final class SingleContractPlanner {
       Instant asOf,
       String source,
       String account,
+      String rightsReference,
       int planningAttempts,
       int attemptLimit) {
     var dates = selectedDates.stream().distinct().sorted().toList();
@@ -60,6 +61,7 @@ public final class SingleContractPlanner {
                 datasetId.value(),
                 source,
                 account,
+                rightsReference,
                 asOf,
                 contract,
                 calendar.version(),
@@ -81,6 +83,7 @@ public final class SingleContractPlanner {
         source,
         account,
         sessions,
-        planningAttempts);
+        planningAttempts,
+        rightsReference);
   }
 }

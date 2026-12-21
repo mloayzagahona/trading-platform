@@ -99,7 +99,7 @@ public final class MassiveHistoricalProvider implements HistoricalMarketDataProv
       String productCode, String ticker, Instant asOf, Instant deadline, Runnable beforeAttempt) {
     requireContractQuery(productCode, ticker, asOf, deadline);
     LocalDate asOfDate = asOf.atZone(NEW_YORK).toLocalDate();
-    URI uri =
+    URI first =
         path(CONTRACTS_PATH.substring(PREFIX.length()))
             .queryParam("product_code", productCode)
             .queryParam("ticker", ticker)
@@ -109,15 +109,27 @@ public final class MassiveHistoricalProvider implements HistoricalMarketDataProv
             .build()
             .encode()
             .toUri();
-    RawPage raw =
-        requestPage(
-            uri, deadline, "contracts:" + productCode + ":" + ticker, ticker, false, beforeAttempt);
-    if (raw.status() != RawPage.Status.OK) throw invalid();
-    Envelope envelope = parseEnvelope(raw.body(), CONTRACTS_PATH, 1000);
-    if (envelope.nextUrl() != null) {
-      throw new AcquisitionException(MD_METADATA_UNKNOWN, "Ambiguous paginated contract metadata");
-    }
-    return MassiveContractCodec.resolve(envelope.node(), productCode, ticker, asOfDate);
+    ArrayNode results = JSON.createArrayNode();
+    String cursor = null;
+    var seen = new HashSet<String>();
+    do {
+      URI uri =
+          cursor == null ? first : MassiveContinuation.forRequest(cursor, origin, first, apiKey);
+      RawPage raw =
+          requestPage(
+              uri,
+              deadline,
+              "contracts:" + productCode + ":" + ticker + (cursor == null ? "" : ":" + cursor),
+              ticker,
+              cursor != null,
+              beforeAttempt);
+      if (raw.status() != RawPage.Status.OK) throw invalid();
+      Envelope envelope = parseEnvelope(raw.body(), CONTRACTS_PATH, 1000);
+      for (JsonNode result : envelope.results()) results.add(result);
+      cursor = envelope.nextUrl();
+      if (cursor != null && !seen.add(cursor)) throw invalid();
+    } while (cursor != null);
+    return MassiveContractCodec.resolveResults(results, productCode, ticker, asOfDate);
   }
 
   MassiveContract resolveTpM1Contract(Instant asOf, Instant deadline, Runnable beforeAttempt) {
@@ -166,7 +178,7 @@ public final class MassiveHistoricalProvider implements HistoricalMarketDataProv
         if (raw.status() != RawPage.Status.OK) throw invalid();
         Envelope envelope = parseEnvelope(raw.body(), CONTRACTS_PATH, 1000);
         for (JsonNode result : envelope.results()) {
-          contracts.add(MassiveContractCodec.canonicalContract(root, result));
+          contracts.add(MassiveContractCodec.canonicalContract(root, result, asOfDate));
         }
         cursor = envelope.nextUrl();
         if (cursor != null && !seen.add(cursor)) throw invalid();

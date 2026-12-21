@@ -166,7 +166,8 @@ final class D5SyntheticSnapshots {
             SOURCE,
             ACCOUNT,
             List.of(new OpenSession(LocalDate.parse("2026-12-13"), coverage)),
-            5);
+            5,
+            RIGHTS_REFERENCE);
     AcquisitionRunner runner =
         new AcquisitionRunner(
             (scope, at) -> {},

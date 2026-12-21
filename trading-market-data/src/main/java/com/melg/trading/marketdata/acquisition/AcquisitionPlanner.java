@@ -46,6 +46,7 @@ public final class AcquisitionPlanner {
   private final Instant deadline;
   private final String source;
   private final String account;
+  private final String rightsReference;
   private final YamlExchangeCalendar calendar;
 
   public AcquisitionPlanner(
@@ -54,12 +55,14 @@ public final class AcquisitionPlanner {
       Instant deadline,
       String source,
       String account,
+      String rightsReference,
       YamlExchangeCalendar calendar) {
     this.gate = gate;
     this.clock = clock;
     this.deadline = deadline;
     this.source = source;
     this.account = account;
+    this.rightsReference = rightsReference;
     this.calendar = Objects.requireNonNull(calendar, "calendar");
   }
 
@@ -102,8 +105,16 @@ public final class AcquisitionPlanner {
     }
     ScheduleDocument.Window frozen = ScheduleRules.window(schedules, searchStart, cutoff);
     PlannedRange actual = calendarWindow(frozen);
-    var schedulesByRoot =
+    String approvedHash = fingerprint(calendar.sessions());
+    var approvedSchedules =
         schedules.stream()
+            .map(schedule ->
+                new ScheduleDocument.Schedule(
+                    schedule.root(), calendar.version(), approvedHash, calendar.sessions()))
+            .toList();
+    var approved = approvedSchedules.getFirst();
+    var schedulesByRoot =
+        approvedSchedules.stream()
             .collect(Collectors.toMap(ScheduleDocument.Schedule::root, Function.identity()));
     List<ContractCandidate> candidates =
         candidates(read(discovery)).stream()
@@ -116,7 +127,7 @@ public final class AcquisitionPlanner {
       throw new AcquisitionException(
           MD_METADATA_UNKNOWN, "A requested root has no dated contract in the frozen window");
     }
-    for (var schedule : schedules) {
+    for (var schedule : approvedSchedules) {
       ScheduleRules.requireCandidateCoverage(schedule, candidates, actual);
     }
     Instant start = actual.startInclusive();
@@ -126,18 +137,9 @@ public final class AcquisitionPlanner {
     if (!requestedStart.isBefore(cutoff)) {
       throw new AcquisitionException(MD_SCHEDULE_UNKNOWN, "Calendar lookback has no coverage");
     }
-    var vendor = schedules.getFirst();
-    var approved =
-        new ScheduleDocument.Schedule(
-            vendor.root(),
-            calendar.version(),
-            fingerprint(calendar.sessions()),
-            calendar.sessions());
     int providerPages = ScheduleRules.pageBudget(candidates, schedules, actual);
-    schedules.set(0, approved);
-    ScheduleRules.requireCandidateCoverage(approved, candidates, actual);
     var productSessions = new TreeMap<String, List<AcquisitionPlan.OpenSession>>();
-    for (var schedule : schedules) {
+    for (var schedule : approvedSchedules) {
       productSessions.put(schedule.root(), ScheduleRules.openSessions(schedule, actual));
     }
     String fingerprint =
@@ -145,13 +147,15 @@ public final class AcquisitionPlanner {
             List.of(
                 source,
                 account,
+                rightsReference,
                 start.toString(),
                 end.toString(),
                 candidates,
                 approved.version(),
                 approved.hash(),
                 productSessions));
-    int pages = Math.max(providerPages, ScheduleRules.pageBudget(candidates, schedules, actual));
+    int pages =
+        Math.max(providerPages, ScheduleRules.pageBudget(candidates, approvedSchedules, actual));
     int budget = Math.addExact(planningAttempts[0], Math.multiplyExact(pages, 2));
     return new AcquisitionPlan(
         "plan-" + fingerprint.substring(0, 16),
@@ -170,7 +174,8 @@ public final class AcquisitionPlanner {
         account,
         productSessions.get(approved.root()),
         planningAttempts[0],
-        productSessions);
+        productSessions,
+        rightsReference);
   }
 
   private PlannedRange calendarWindow(ScheduleDocument.Window frozen) {
@@ -206,10 +211,15 @@ public final class AcquisitionPlanner {
         for (JsonNode date : array(node, "tradeDates", MD_METADATA_UNKNOWN)) {
           dates.add(LocalDate.parse(date.asText("")));
         }
+        String currency = text(node, "currency", MD_METADATA_UNKNOWN);
+        if (!"USD".equals(currency)) {
+          throw new AcquisitionException(MD_METADATA_UNKNOWN, "Unsupported contract currency");
+        }
         BigDecimal tick = new BigDecimal(text(node, "tickSize", MD_METADATA_UNKNOWN));
-        if (dates.isEmpty() || tick.signum() <= 0) {
+        BigDecimal multiplier = new BigDecimal(text(node, "multiplier", MD_METADATA_UNKNOWN));
+        if (dates.isEmpty() || tick.signum() <= 0 || multiplier.signum() <= 0) {
           throw new AcquisitionException(
-              MD_METADATA_UNKNOWN, "Missing trade dates or invalid tick size");
+              MD_METADATA_UNKNOWN, "Missing trade dates or invalid tick size or multiplier");
         }
         roots.add(root);
         candidates.add(
@@ -220,9 +230,12 @@ public final class AcquisitionPlanner {
                 text(node, "ticker", MD_METADATA_UNKNOWN),
                 LocalDate.parse(text(node, "expiry", MD_METADATA_UNKNOWN)),
                 tick,
-                List.copyOf(dates)));
+                List.copyOf(dates),
+                currency,
+                multiplier));
       } catch (DateTimeException | NumberFormatException e) {
-        throw new AcquisitionException(MD_METADATA_UNKNOWN, "Invalid contract date or tick size");
+        throw new AcquisitionException(
+            MD_METADATA_UNKNOWN, "Invalid contract date, tick size, or multiplier");
       }
     }
     if (roots.size() != ROOTS.size()) {

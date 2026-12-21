@@ -50,7 +50,8 @@ public final class TpM1Acquisition {
       List<LocalDate> tradingDates,
       Instant metadataAsOf,
       Instant deadline,
-      int maxAttempts) {
+      int maxAttempts,
+      String rightsReference) {
     public Request {
       Objects.requireNonNull(datasetId);
       Objects.requireNonNull(account);
@@ -60,6 +61,10 @@ public final class TpM1Acquisition {
       Objects.requireNonNull(metadataAsOf);
       Objects.requireNonNull(deadline);
       if (maxAttempts < 3) throw new IllegalArgumentException("Approved attempt limit is too low");
+      Objects.requireNonNull(rightsReference);
+      if (rightsReference.isBlank()) {
+        throw new IllegalArgumentException("rightsReference must not be blank");
+      }
     }
   }
 
@@ -157,6 +162,7 @@ public final class TpM1Acquisition {
             request.metadataAsOf(),
             SOURCE,
             request.account(),
+            request.rightsReference(),
             planningAttempts[0],
             request.maxAttempts());
     var runner =
