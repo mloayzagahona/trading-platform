@@ -44,6 +44,8 @@
 
 - [ ] **Step 1: Preflight — re-verify the baseline facts against the working tree**
 
+Execute on `main` — step 9 commits directly there (Global Constraints). If the current checkout is a working branch at the same revision as `main` (as of 2026-12-20, `feature/d6` points at `main`), run `git switch main` first; the check below expects `main`.
+
 Run from the repository root and require each result:
 
 ```sh
@@ -57,13 +59,22 @@ grep -rln 'class Revocation\|class Purge\|class ColdBenchmark\|class RealDataRea
 # expect: ABSENT
 grep -n 'class EntitlementGate' trading-market-data/src/main/java/com/melg/trading/marketdata/governance/EntitlementGate.java
 # expect: the gate exists
+# --- facts step 3 cites: open-time gating only, and the post-split CSV seams ---
+grep -n 'requireProfile\|requireDataset' trading-app/src/main/java/com/melg/trading/app/marketdata/SnapshotAccess.java
+# expect: both open-time gating methods exist
+grep -n 'void require' trading-core/src/main/java/com/melg/trading/core/marketdata/DataAccessGate.java
+# expect: the entitlement gate interface exists
+grep -n 'AccessGate\|EntitlementGate\|Revocation\|Entitlement' trading-app/src/main/java/com/melg/trading/app/marketdata/TimescaleSnapshotHandle.java || echo NO_GATE
+# expect: NO_GATE — find() checks range/contract only; no per-read entitlement check
+ls trading-market-data/src/main/java/com/melg/trading/marketdata/dataset/CsvRepositoryAuthorization.java trading-market-data/src/main/java/com/melg/trading/marketdata/dataset/CsvGenerationVerifier.java
+# expect: both post-split seams exist
 ```
 
 If any fact has drifted, stop and re-derive the affected step before editing; do not edit on stale facts.
 
 - [ ] **Step 2: Fix the stale D5 dependency link**
 
-In the draft's **Global Constraints**, replace `[D5](2026-12-18-timescaledb-d5-pinned-replay.md)` with the December 20 lineage: the [D5 UML + EARS specification](../specs/2026-12-20-timescaledb-market-data-d5-pinned-replay-UML-EARS-Specification.md) and the [D5 plan](2026-12-20-timescaledb-market-data-d5-pinned-replay.md), noting that D5 is merged to `main` (implementation `10ea850`–`5ac3dbf`, tracker closeout `182960e`). Keep the D1 link unchanged; it is still valid.
+In the draft's **Global Constraints**, replace `[D5](2026-12-18-timescaledb-d5-pinned-replay.md)` with the December 20 lineage: the [D5 UML + EARS specification](../specs/2026-12-20-timescaledb-market-data-d5-pinned-replay-UML-EARS-Specification.md) and the [D5 plan](2026-12-20-timescaledb-market-data-d5-pinned-replay.md), noting that D5 is merged to `main` (D5 lineage `10ea850`–`5ac3dbf`, tracker closeout `182960e`). Keep the D1 link unchanged; it is still valid.
 
 Check: `grep -c '2026-12-18-timescaledb-d5-pinned-replay.md' <draft>` is `0`; `grep -c '2026-12-20-timescaledb-market-data-d5-pinned-replay-UML-EARS-Specification.md' <draft>` is `1`.
 
@@ -84,7 +95,7 @@ Check: `grep -c 'DatabaseReadinessMigrationVerifier' <draft>` is ≥ 1.
 
 - [ ] **Step 5: Add the D5→D6 host-composition contract section**
 
-Insert a short section before D6.1 stating that the `ResearchReplayRunner` host contract — `Map<Store, Supplier<SnapshotRepository>>` stores, `BiFunction<Store, DatasetId, PlannedRange> trustedCoverage`, the `Inputs` authorization callbacks, and the single-writer-per-profile assumption — is currently specified only by test fixtures (three-axis review V14/F-ARCH-12). D6.1's revocation gates must compose against a real host composition; this section pins the contract D6 inherits.
+Insert a short section before D6.1 stating that the D5→D6 host-composition contract — the `ResearchReplayRunner` constructor's `Map<Store, Supplier<SnapshotRepository>>` stores and `BiFunction<Store, DatasetId, PlannedRange> trustedCoverage`, the `Inputs` authorization callbacks supplied to `CanonicalCsvSnapshotRepository` through those store suppliers, and the single-writer-per-profile assumption — is currently specified only by test fixtures. D6.1's revocation gates must compose against a real host composition; this section pins the contract D6 inherits.
 
 Check: `grep -c 'ResearchReplayRunner' <draft>` is ≥ 1.
 
@@ -103,15 +114,16 @@ Check: every UC id (08.2, 08.3, 08.4, 09) appears in the mapping; any acceptance
 
 Confirm D6.3 retains "Keep the licensed benchmark marked unverified until separately authorized and measured; never substitute stub results", and add one explicit sentence: the licensed run and the measured `<600 s` result are separate evidence gates outside the `BACKTEST`-only POC scope.
 
-Check: the separation sentence is present in the D6.3 region; `grep -c 'BACKTEST' <draft>` is ≥ 1 there.
+Check: the D6.3 region (the draft's last section) contains the separation sentence and at least one `BACKTEST` mention: `sed -n '/### D6.3/,$p' <draft> | grep -c 'BACKTEST'` is ≥ 1.
 
 - [ ] **Step 8: Record the baseline approval, update the status, and update the tracker**
 
 1. In the draft's **Spec** line, record: UC-08.2–08.4 and UC-09 approved as D6's working spec baseline by the maintainer on 2026-12-20; the design document remains "Draft for approval" for the broader scope, which is out of scope.
 2. Replace the draft's **Status** line ("Draft for review...") with: "Reviewed 2026-12-20 — ready for implementation; reconciled against the merged D5 codebase (`501ce53`). Execution method TBD at maintainer handoff."
 3. In `progress.md`, change the D6 row's `[Draft for review](docs/superpowers/plans/2026-12-18-timescaledb-d6-governance-acceptance.md)` to `[Ready for implementation](docs/superpowers/plans/2026-12-18-timescaledb-d6-governance-acceptance.md)`; change nothing else in the row.
+4. In the same file's **Current status** paragraph, replace the trailing clause "D6 remains a draft implementation plan for review" with "D6's implementation plan is reviewed and ready for implementation" so the paragraph cannot contradict the updated row.
 
-Check: `grep -c 'Reviewed 2026-12-20' <draft>` is `1`; `grep -c 'Ready for implementation' progress.md` is `1`.
+Check: `grep -c 'Reviewed 2026-12-20' <draft>` is `1`; `grep -c 'Ready for implementation' progress.md` is `1`; `grep -c 'D6 remains a draft' progress.md` is `0`.
 
 - [ ] **Step 9: Review the docs-only diff and commit**
 
