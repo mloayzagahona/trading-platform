@@ -4,7 +4,7 @@
 |---|---|
 | Date | 2026-12-21 |
 | Milestone / gate | TP-M1.0 / **G1 — Rights and readiness** |
-| Branch / commit | `feature/tp-m1-plan` @ `4916ce9` (implementation) plus this G1 evidence record |
+| Branch / commit | `feature/tp-m1-plan` — TP-M1.1 implementation baseline `4916ce9`; G1 closure record `0274a5c`; evidence updates through `5fabb32` and later TP-M1 evidence commits |
 | Specification | [TradingPlatform-M1-HistoricalBacktesting-Specification-v0.1.md](../../specifications/Platform/TradingPlatform-M1-HistoricalBacktesting-Specification-v0.1.md) §10.1 |
 | Plan | [2026-12-21-tp-m1-historical-backtesting-plan.md](2026-12-21-tp-m1-historical-backtesting-plan.md) §3, §5.0 |
 | Status | **G1 PASS** — all four threshold components recorded |
@@ -65,10 +65,11 @@ Pinned local calendar file: `data/licensed/calendar.yaml` (gitignored under `dat
   - `market_data_reader`: `DatabaseReady profile=timescaledb`, exit `0`.
   - `market_data_writer`: `DatabaseReady profile=timescaledb`, exit `0`.
 - **Startup test:** `DatabaseProfileStartupTest` — 14 tests, 0 failures, 0 errors, 0 skipped.
+- **Durable operator workflow:** `scripts/market-data/local_db_readiness.py` with packaged Flyway 12.11.0 helper `scripts/market-data/FlywayMigrate.java`; see [local DB runbook](2026-12-21-tp-m1-local-db-runbook.md) for prerequisites, owner-only env template, migration/readiness commands, credential rotation, and sanitized command evidence.
 
 ## 6. Synthetic CI
 
-- `./mvnw -B verify`: **BUILD SUCCESS** — 298 `trading-app` tests, 0 failures/errors/skipped; compilation with Error Prone, architecture checks, Spotless, and aggregate JaCoCo coverage gate green.
+- `./mvnw -B verify`: **BUILD SUCCESS** — 305 `trading-app` tests, 0 failures/errors/skipped (re-verified 2026-12-21 after TP-M1 review fixes at code revision `29e9e50`; the initial G1 closure `0274a5c` recorded 298 tests); compilation with Error Prone, architecture checks, Spotless, and aggregate JaCoCo coverage gate green. Reproducible sanitized command evidence: [TP-M1 command evidence](2026-12-21-tp-m1-command-evidence.md).
 - Network-disabled offline smoke (`unshare --user --map-current-user --net -- ./mvnw -B -o -pl trading-app -am '-Dtest=SyntheticReplayTest,DatabaseProfileStartupTest#offlineReplayDoesNotCreateOrConnectToDatabase' -Dsurefire.failIfNoSpecifiedTests=false test`): **BUILD SUCCESS** — 3 tests, 0 failures/errors/skipped.
 
 ## 7. G1 decision

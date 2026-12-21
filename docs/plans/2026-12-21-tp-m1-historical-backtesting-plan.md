@@ -2,13 +2,13 @@
 
 | Attribute | Value |
 |---|---|
-| Status | **ready** — approved 2026-12-21; preflight recorded; **G1 PASS**; U1–U4 closed; TP-M1.1 implemented |
+| Status | **ready** — approved 2026-12-21; preflight recorded; **G1 PASS**; U1–U4 closed; TP-M1.1 implemented including calendar-bounds planner wiring (`29e9e50`) |
 | Date | 2026-12-21 |
 | Specification | [TradingPlatform-M1-HistoricalBacktesting-Specification-v0.1.md](../../specifications/Platform/TradingPlatform-M1-HistoricalBacktesting-Specification-v0.1.md) (Proposed, 2026-12-20) |
 | Companion analysis | [_bmad-output/m1-trading-business-analysis.md](../../_bmad-output/m1-trading-business-analysis.md) |
 | Vendor references | [docs/massive-rest-api.md](../massive-rest-api.md), [docs/databento-rest-api.md](../databento-rest-api.md) |
 | Execution mode | BACKTEST_ONLY — no broker, no paper, no live routes (TP-M1-R01) |
-| Branch | `feature/tp-m1-plan` from `main` (`52855d0`; D6 merged 2026-12-21) |
+| Branch | `feature/tp-m1-plan` from `main` (`ed782c4`; D6 merged 2026-12-21) |
 
 ## 1. Objective and non-goals
 
@@ -31,7 +31,7 @@
 | D-R7 | Databento | Deferred; TP-M1.6 records `SKIPPED: not authorized in milestone scope` (TP-M1-R28); entitlement already verified, cheap to add post-acceptance |
 | D-R8 | Native rules (D05) | Freeze definitions from installed P3 implementation + archived fixtures; produce `native-rule-coverage.csv` (implemented/excluded/not-applicable + justification) for maintainer review |
 | D-R9 | Git | Draft untracked; on approval commit this plan + `docs/massive-rest-api.md` + `docs/databento-rest-api.md` + progress.md section on `feature/tp-m1-plan` from `main` |
-| D-R10 | D6 sequencing | Superseded by live state (verified 2026-12-21): D6 is already merged to `main` (`9cd2811` ancestor of `52855d0`). TP-M1.1+ is now gated only on G1 rights confirmation + maintainer go-ahead; revocation/purge tooling is available |
+| D-R10 | D6 sequencing | Superseded by live state (verified 2026-12-21): D6 is already merged to `main` (`9cd2811` ancestor of `ed782c4`). The TP-M1.1+ gate was satisfied 2026-12-21 (U1 confirmation, D-R11 go-ahead); revocation/purge tooling is available |
 | D-R11 | Cadence | Execution starts only on explicit maintainer go-ahead; same branch for plan and implementation; each package closes with `./mvnw -B verify` evidence (+ network-disabled smoke when replay/CLI startup is touched); hard stops for maintainer at G1 and G3 |
 | D-R12 | Tracking | Minimal TP-M1 section in `progress.md`; no OpenSpec |
 
@@ -39,10 +39,12 @@
 
 ### 3.1 Gate status (spec §10.1)
 
+> **Provenance note:** The specification is a `Proposed` 2026-12-20 proposal; its §10.1 gate table is the point-in-time proposal snapshot and is intentionally not rewritten here. Live gate status is maintained in this section and in `progress.md`.
+
 | Gate | Threshold (summary) | Status | Plan home |
 |---|---|---|---|
 | G0 Connectivity | Contract + M1 response/pagination verified | **PASS** — connector probe (58,635 bars, 0 invalid OHLC) + local REST probes 2026-12-21 (point-in-time contracts, 1-min aggregates, pagination contiguity; see [preflight evidence](2026-12-21-tp-m1-preflight-evidence.md)) | TP-M1.0 ✓ |
-| G1 Rights & readiness | Written scoped authorization; approved calendar/metadata/profile policies; local DB; synthetic CI | **PASS 2026-12-21** — U1 rights confirmed; U2 calendar pinned (`data/licensed/calendar.yaml`, SHA-256 `d4dba0e79604ab87464a2561aaf8e5dd6c912d24676d92effb9b044f1264d860`); metadata/profile policies approved; U3 local DB healthy, migrated V001–V007, reader/writer readiness pass; synthetic CI + offline smoke green — [G1 evidence](2026-12-21-tp-m1-g1-readiness-evidence.md); [calendar provenance](2026-12-21-tp-m1-calendar-provenance-evidence.md) | TP-M1.0 preflight |
+| G1 Rights & readiness | Written scoped authorization; approved calendar/metadata/profile policies; local DB; synthetic CI | **PASS 2026-12-21** — U1 rights confirmed; U2 calendar pinned (`data/licensed/calendar.yaml`, SHA-256 `d4dba0e79604ab87464a2561aaf8e5dd6c912d24676d92effb9b044f1264d860`); metadata/profile policies approved (MNQ multiplier vendor-verified, [metadata evidence](2026-12-21-tp-m1-metadata-evidence.md)); U3 local DB healthy, migrated V001–V007, reader/writer readiness pass ([runbook](2026-12-21-tp-m1-local-db-runbook.md)); synthetic CI + offline smoke green — [G1 evidence](2026-12-21-tp-m1-g1-readiness-evidence.md); [calendar provenance](2026-12-21-tp-m1-calendar-provenance-evidence.md) | TP-M1.0 preflight |
 | G2 Certified snapshot | 0 canonical-key conflicts/invalid OHLC/off-tick/unresolved relevant gaps; 7-frame SQL/Java parity; atomic publish | PENDING | TP-M1.2 |
 | G3 Correctness | Mandatory synthetic + approved real fixtures pass; valid positive entries verified | PENDING — real fixtures blocked on D-R3 sourcing | TP-M1.4 |
 | G4 Baseline execution | Frozen November run completes; 0 look-ahead; 0 real orders; full traceability | PENDING | TP-M1.5 |
@@ -54,7 +56,7 @@
 | Blocking item | Resolved by |
 |---|---|
 | Local key entitlement + storage rights | TP-M1.0 preflight task 3; maintainer written confirmation (G1) |
-| Official dated exchange schedule incl. anomalies | TP-M1.0 task 4 (obtain + pin CME Nov-2026 schedule); TP-M1.2 reconciliation |
+| Official dated exchange schedule incl. anomalies | **Resolved by TP-M1.0 task 4 / U2** — pinned CME Sep–Dec 2026 calendar 2026-12-21 (85 sessions; SHA-256 `d4dba0e…`; [provenance](2026-12-21-tp-m1-calendar-provenance-evidence.md)); TP-M1.2 reconciliation remains |
 | Actual repository/config mapping | TP-M1.0 task 1 (recon below already seeds it) |
 | Reviewed native unresolved policy definitions | TP-M1.4 task 2 coverage map → maintainer review (D-R8) |
 | Known historical trade examples + labels | Parallel fixture-sourcing workstream, TP-M1.4 task 4 (D-R3/D-R4); G3 pending meanwhile |
@@ -77,11 +79,11 @@ Grounding for TP-M1.0's mapping tasks — TP-M1.0 verifies and extends this, it 
 
 Decomposition rules: a subtask is the smallest unit carrying its own test cycle that a reviewer could meaningfully reject while approving its neighbor; setup/scaffolding folds into the subtask that needs it; every subtask ends in a green test, an evidence artifact, or a recorded decision; user actions are tracked as gates (U#), never as agent subtasks. Each package still closes with `./mvnw -B verify` (+ network-disabled smoke when replay/CLI startup is touched) per D-R11.
 
-**TP-M1.0 remainder — user actions (gates, not agent work)**
+**TP-M1.0 user actions — all closed 2026-12-21 (gates, not agent work)**
 
 - [x] **U1** G1 written rights confirmation — terms cover local storage of licensed raw data + derived aggregates + backups; terms reference recorded in every dataset-manifest rights field (D-R5). Recorded 2026-12-21 (`MASSIVE-TOS-2026-11-24/2026-11-03`, preflight §3; Massive provider, no direct CME account); explicit TP-M1.1 go-ahead recorded. Unblocks: all of TP-M1.1.
 - [x] **U2** Authoritative dated CME Sep–Dec 2026 schedule (or authorization of a user-supplied `data/licensed/calendar.yaml`). Pinned 2026-12-21 at `data/licensed/calendar.yaml` (`id: CME`, `version: CME-MNQ-2026-12-21`, SHA-256 `d4dba0e79604ab87464a2561aaf8e5dd6c912d24676d92effb9b044f1264d860`; 85 sessions Sep 1–Dec 31 2026); verified against live Massive `/futures/v1/schedules` (518 records / 259 distinct events, 0 UTC interval differences); reproducible check: `python3 scripts/market-data/verify_tp_m1_calendar.py [--env-file ... --fetch-massive]`; provenance: [calendar provenance evidence](2026-12-21-tp-m1-calendar-provenance-evidence.md). Unblocks: 2.1 → 2.2.
-- [x] **U3** TimescaleDB startup (`docker compose -f compose.timescaledb.yaml up -d --wait`) + export `MARKET_DATA_DB_{ADMIN,MIGRATOR,READER,WRITER}_PASSWORD`; then verify migrations current + `DatabaseProfileStartupTest`. Completed 2026-12-21 — container healthy on loopback; local secrets in owner-only `/tmp/opencode/tp-m1-db.env`; migrations V001–V007 applied; reader/writer readiness CLI pass; `DatabaseProfileStartupTest` 14/14. Unblocks: 2.4.
+- [x] **U3** TimescaleDB startup (`docker compose -f compose.timescaledb.yaml up -d --wait`) + export `MARKET_DATA_DB_{ADMIN,MIGRATOR,READER,WRITER}_PASSWORD`; then verify migrations current + `DatabaseProfileStartupTest`. Completed 2026-12-21 — container healthy on loopback; local secrets in owner-only `/tmp/opencode/tp-m1-db.env`; migrations V001–V007 applied; reader/writer readiness CLI pass; `DatabaseProfileStartupTest` 14/14. Operator workflow: `scripts/market-data/local_db_readiness.py`; [local DB runbook](2026-12-21-tp-m1-local-db-runbook.md). Unblocks: 2.4.
 - [x] **U4** Commit preflight records (`docs/plans/2026-12-21-tp-m1-preflight-evidence.md` + plan/progress updates); flip plan status draft → `ready`.
 
 **TP-M1.1 — Acquire (gate: U1 + explicit go-ahead)**
@@ -141,7 +143,7 @@ Decomposition rules: a subtask is the smallest unit carrying its own test cycle 
 | 2 | Confirm effective config/profile names against §5.2 overlay; enumerate TTFM native defaults for the effective manifest (min stop 8 ticks, 2R target, entry offset, cutoffs 11:00/14:00 ET, flatten 1 min before close) |
 | 3 | **Rights preflight (G1, D-R5):** confirm `MASSIVE_API_KEY` env access (never echo); verify REST auth locally; maintainer confirms plan terms cover local storage + derived aggregates + backups; record written confirmation reference; **stop for maintainer gate** |
 | 4 | Obtain dated CME schedule for Sep–Dec 2026 (Nov 1 DST, Veterans Day, Thanksgiving Nov 25–27) via contracted Massive schedules; pin calendar hash (D04) — [provenance](2026-12-21-tp-m1-calendar-provenance-evidence.md) |
-| 5 | Verify MNQZ6 effective exchange metadata via read-only contract probe (tick 0.25, multiplier USD 2/point, expiry 2026-12-18 > eval window close); resolve contract identity (D03/D06) |
+| 5 | Verify MNQZ6 effective exchange metadata via read-only contract probe (tick 0.25, multiplier USD 2/point, expiry 2026-12-18 > eval window close); resolve contract identity (D03/D06) — [metadata evidence](2026-12-21-tp-m1-metadata-evidence.md) (`scripts/market-data/verify_tp_m1_metadata.py`) |
 | 6 | Verify local DB readiness via D1 tooling; migrations current; synthetic pipeline smoke passes |
 | 7 | Resolve/record D01 (operator rights+budget), D05 (coverage map request), D06 (cost model: `POC_BASE`, no broker-cost claims) |
 
@@ -155,7 +157,7 @@ Tasks: extend `MassiveHistoricalProvider`/acquisition stack for MNQZ6 — histor
 
 Tests: T03–T07 (stub HTTP at ports). **EARS:** R03–R07. **Exit:** authorized raw archive + canonical generation candidate; no partial data on any failure path.
 
-**TP-M1.1 executed 2026-12-21:** `MassiveHistoricalProvider` now resolves historical contracts by product/ticker/as-of date with multiplier/currency/date validation, uses the real `resolution=1min` / `window_start.gte/lt` / `sort=window_start.asc` / `limit=50000` aggregate query, validates and sanitizes `next_url` against the origin/path allowlist (credential query parameters removed and never persisted), and returns actual Massive-shaped pages. `MinutePages` normalizes the actual nanosecond `window_start`, decimal OHLC, `volume`, nullable `transactions`/`dollar_volume`, and page lineage. `TradingDateBounds` resolves selected trading dates from the approved calendar to exact UTC edges across DST and early closes (flagging naive UTC-midnight bounds as partial). Evidence: `MassiveHistoricalProviderTest`, `MassiveAcquisitionStubTest`, `MinutePagesTest`, `TradingDateBoundsTest`, `PacedRequestsTest`, `AcquisitionRunnerTest`; `./mvnw -B verify` green with 298 trading-app tests and 0 skipped; network-disabled offline smoke green. G1 also closed 2026-12-21 (U2/U3), so TP-M1.2 is unblocked.
+**TP-M1.1 executed 2026-12-21:** `MassiveHistoricalProvider` now resolves historical contracts by product/ticker/as-of date with multiplier/currency/date validation, uses the real `resolution=1min` / `window_start.gte/lt` / `sort=window_start.asc` / `limit=50000` aggregate query, validates and sanitizes `next_url` against the origin/path allowlist (credential query parameters removed and never persisted), and returns actual Massive-shaped pages. `MinutePages` normalizes the actual nanosecond `window_start`, decimal OHLC, `volume`, nullable `transactions`/`dollar_volume`, and page lineage. `TradingDateBounds` resolves selected trading dates from the approved calendar to exact UTC edges across DST and early closes (flagging naive UTC-midnight bounds as partial); review fix `29e9e50` carries explicit `tradingDate` provenance into canonical schedule parsing and validates/plans acquisition windows from dated approved-calendar sessions rather than UTC-midnight envelopes. Evidence: `MassiveHistoricalProviderTest`, `MassiveAcquisitionStubTest`, `MassiveSchedulesTest`, `MinutePagesTest`, `TradingDateBoundsTest`, `AcquisitionCalendarBoundsTest`, `PacedRequestsTest`, `AcquisitionRunnerTest`; full `./mvnw -B verify` green on code revision `29e9e50` with 305 `trading-app` tests and 0 skipped (initial TP-M1.1 commit `4916ce9` recorded 298); network-disabled offline smoke green. G1 also closed 2026-12-21 (U2/U3), so TP-M1.2 is unblocked.
 
 ### TP-M1.2 — Certify and publish
 
@@ -215,4 +217,4 @@ Per spec §9: `dataset-manifest.json`, `data-quality.json`, `effective-config.ya
 
 ---
 
-*Draft prepared via grilling session 2026-12-21. Not executed: no code changed, no ingestion, no labels created by this document. Approval converts status to `ready` and triggers the D-R9 commit.*
+*Prepared via grilling session 2026-12-21 and approved 2026-12-21. This plan document itself performed no execution, ingestion, or label creation; implementation and verification evidence live in the linked TP-M1 evidence documents.*

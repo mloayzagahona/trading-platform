@@ -3,10 +3,10 @@
 | Attribute | Value |
 |---|---|
 | Date | 2026-12-21 |
-| Branch / commit | `feature/tp-m1-plan` @ `ed782c4` (tree clean) |
+| Branch / commit | `feature/tp-m1-plan` — preflight execution baseline `ed782c4`; evidence recorded in `15481ca` and updated in later TP-M1 evidence commits (working tree was clean at acquisition workflow; later TP-M1.1 code changes are separate) |
 | Plan | [2026-12-21-tp-m1-historical-backtesting-plan.md](2026-12-21-tp-m1-historical-backtesting-plan.md) §5 TP-M1.0 tasks 1–7 |
 | Specification | [TradingPlatform-M1-HistoricalBacktesting-Specification-v0.1.md](../../specifications/Platform/TradingPlatform-M1-HistoricalBacktesting-Specification-v0.1.md) |
-| Execution mode | Read-only probes against installed entitlement; **no vendor price data persisted; no code changed; no spend** |
+| Execution mode | Read-only probes against installed entitlement during TP-M1.0 preflight; **no vendor price data persisted; no code changed by preflight; no spend** (later TP-M1.1 code changes are separate) |
 
 ## 0. Rights and data-hygiene statement
 
@@ -171,7 +171,7 @@ unshare --user --map-current-user --net -- ./mvnw -B -o -pl trading-app -am \
 
 Result: `Tests run: 1, Failures: 0, Errors: 0, Skipped: 0` — `BUILD SUCCESS`, exit 0.
 
-**TimescaleDB readiness — PASS (U3, 2026-12-21).** Pinned compose service started healthy on loopback; four local passwords generated and held only in owner-only `/tmp/opencode/tp-m1-db.env` (outside the repository). Flyway 12.11.0 applied packaged migrations `V001`–`V007` as `market_data_migrator` (`migrated=7 target=007`); packaged readiness CLI reported `DatabaseReady profile=timescaledb` (exit 0) for both `market_data_reader` and `market_data_writer`; `DatabaseProfileStartupTest` passed 14/14. See [G1 readiness evidence §5](2026-12-21-tp-m1-g1-readiness-evidence.md).
+**TimescaleDB readiness — PASS (U3, 2026-12-21).** Pinned compose service started healthy on loopback; four local passwords generated and held only in owner-only `/tmp/opencode/tp-m1-db.env` (outside the repository). Flyway 12.11.0 applied packaged migrations `V001`–`V007` as `market_data_migrator` (`migrated=7 target=007`); packaged readiness CLI reported `DatabaseReady profile=timescaledb` (exit 0) for both `market_data_reader` and `market_data_writer`; `DatabaseProfileStartupTest` passed 14/14. Operator workflow: `scripts/market-data/local_db_readiness.py`; see [local DB runbook](2026-12-21-tp-m1-local-db-runbook.md) and [G1 readiness evidence §5](2026-12-21-tp-m1-g1-readiness-evidence.md).
 
 ## 7. Task 7 — decision records (D01, D05, D06)
 
