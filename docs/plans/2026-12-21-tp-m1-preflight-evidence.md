@@ -157,7 +157,7 @@ Point-in-time probe `GET /futures/v1/contracts?ticker=MNQZ6&date=2026-11-20` →
 
 - **Expiry check:** last trade / settlement 2026-12-18 **> evaluation window close** (2026-12-01 exclusive) → MNQZ6 is live for the entire November evaluation window ✓.
 - **Tick check:** 0.25 matches `TtfmProfileConfig` native default `tickSize` ✓ (§2.3).
-- **Multiplier:** the contracts endpoint returns **no multiplier field**. CME MNQ contract spec = USD 2 per point — recorded as a spec-level fact, **not vendor-verified**; confirm against official CME contract specs during TP-M1.2 certification.
+- **Multiplier:** the contracts endpoint returns **no multiplier field**. CME MNQ contract unit = **USD 2 per point**, vendor-verified on 2026-12-21 through live Massive `GET /futures/v1/products?product_code=MNQ&date=2026-11-20` (`type=single`, `unit_of_measure=IPNT`, `unit_of_measure_qty=2.0`, `trade_currency_code=USD`, price quotation `U.S. dollars and cents per index point`) and corroborated by official CME contract specifications and Rulebook Chapter 361. See [metadata evidence](2026-12-21-tp-m1-metadata-evidence.md); reproducible check: `python3 scripts/market-data/verify_tp_m1_metadata.py --env-file /tmp/opencode/massive.env`. TP-M1.2 certification pins both the `/contracts` and `/products` records in the dataset manifest.
 - **Identity resolution (D03):** dataset manifest pins ticker `MNQZ6`, product `MNQ`, venue `XCME`; point-in-time as-of lookup (`date` param) verified working for TP-M1.1's historical contract lookup gap (§1 gap 1).
 
 ## 6. Task 6 — local DB readiness and synthetic smoke
