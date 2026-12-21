@@ -1,0 +1,18 @@
+TP-M1 local TimescaleDB readiness
+Revision: 0315b6d66030ba4e02890b3a9bfcc6c0d692e4c2
+Command: python3 scripts/market-data/local_db_readiness.py --env-file /tmp/opencode/tp-m1-db.env --run-tests
+Exit code: 0
+Captured (UTC): 2026-12-21T17:46:36Z
+Raw log SHA-256: 5bc07e1a4fd61469a10f1566fef6787edb07a4b356036a8876381e9e417fd5a2
+Raw log bytes: 570
+
+Output:
+env: owner-only file mode=0600 required=4 MARKET_DATA_DB_* variables present
+compose: up --wait ok
+service: timescaledb status=healthy image=2.23.1-pg17 port=5432
+migrations: Flyway 12.11.0 files=7 FlywayMigration executed=0 applied=001,002,003,004,005,006,007 validated=true
+readiness: role=market_data_reader status=pass output=DatabaseReady profile=timescaledb
+readiness: role=market_data_writer status=pass output=DatabaseReady profile=timescaledb
+tests: DatabaseProfileStartupTest Tests run: 14, Failures: 0, Errors: 0, Skipped: 0
+TP-M1 local database readiness OK
+secret_values_present_in_output=false

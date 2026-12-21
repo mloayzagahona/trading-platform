@@ -289,6 +289,8 @@ is destructive and is only for a disposable local POC dataset.
 
 ## 8. Verified status and sanitized command evidence
 
+Cross-check evidence for this run and the full TP-M1 verification/offline smoke is recorded in [TP-M1 command evidence](2026-12-21-tp-m1-command-evidence.md).
+
 Verified on 2026-12-21 against the current local service:
 
 - Container `trading-platform-timescaledb-1` running `healthy` on

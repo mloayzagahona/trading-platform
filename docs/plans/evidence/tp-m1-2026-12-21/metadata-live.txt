@@ -1,0 +1,11 @@
+TP-M1 MNQ metadata live Massive verification
+Revision: 0315b6d66030ba4e02890b3a9bfcc6c0d692e4c2
+Command: python3 scripts/market-data/verify_tp_m1_metadata.py --env-file /tmp/opencode/massive.env
+Exit code: 0
+Captured (UTC): 2026-12-21T17:46:36Z
+Raw log SHA-256: de5c5e1145c3f4327d39e1bee7dca8f1481925c3df0e6a24b44ebbc3d37781ed
+Raw log bytes: 221
+
+Output:
+TP-M1 MNQ metadata OK as_of=2026-11-20 product=MNQ type=single unit=U.S. dollars and cents per index point unit_of_measure=IPNT unit_of_measure_qty=2.0 currency=USD ticker=MNQZ6 tick=0.25 last_trade=2026-12-18 venue=XCME
+secret_values_present_in_output=false
