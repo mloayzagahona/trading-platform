@@ -4,6 +4,8 @@ import com.melg.trading.core.marketdata.AccessScope;
 import com.melg.trading.core.marketdata.DataAccessDeniedException;
 import com.melg.trading.core.marketdata.DataAccessDeniedException.Reason;
 import com.melg.trading.core.marketdata.DataAccessGate;
+import com.melg.trading.core.marketdata.DatasetId;
+import com.melg.trading.core.marketdata.RevocationGate;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
 import java.time.Instant;
 import java.util.Objects;
@@ -12,10 +14,17 @@ import java.util.Objects;
 public final class EntitlementGate implements DataAccessGate {
   private final InputOriginVerifier origins;
   private final EntitlementLookup evidence;
+  private final RevocationGate revocations;
 
   public EntitlementGate(InputOriginVerifier origins, EntitlementLookup evidence) {
+    this(origins, evidence, RevocationGate.NONE);
+  }
+
+  public EntitlementGate(
+      InputOriginVerifier origins, EntitlementLookup evidence, RevocationGate revocations) {
     this.origins = Objects.requireNonNull(origins, "origins");
     this.evidence = Objects.requireNonNull(evidence, "evidence");
+    this.revocations = Objects.requireNonNull(revocations, "revocations");
   }
 
   @Override
@@ -28,6 +37,9 @@ public final class EntitlementGate implements DataAccessGate {
         || (scope.datasetId() != null && scope.datasetId().isBlank())
         || (scope.datasetId() == null) == (scope.plannedRange() == null)) {
       throw new DataAccessDeniedException(Reason.INVALID_REQUEST);
+    }
+    if (scope.datasetId() != null && revocations != RevocationGate.NONE) {
+      revocations.requireActive(new DatasetId(scope.datasetId()));
     }
     Origin origin = verifiedOrigin(scope);
     if (origin == Origin.SYNTHETIC) {

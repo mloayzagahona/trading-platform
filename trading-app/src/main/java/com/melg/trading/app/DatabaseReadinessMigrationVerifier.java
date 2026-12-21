@@ -10,7 +10,7 @@ import org.flywaydb.core.api.MigrationInfo;
 import org.flywaydb.core.api.MigrationState;
 import org.flywaydb.core.api.MigrationVersion;
 
-/** Verifies packaged migrations 001 through 006 using sanitized Flyway logging. */
+/** Verifies packaged migrations 001 through 007 using sanitized Flyway logging. */
 final class DatabaseReadinessMigrationVerifier {
   private DatabaseReadinessMigrationVerifier() {}
 
@@ -31,13 +31,14 @@ final class DatabaseReadinessMigrationVerifier {
           && hasCompletedMigration(applied, "004")
           && hasCompletedMigration(applied, "005")
           && hasCompletedMigration(applied, "006")
+          && hasCompletedMigration(applied, "007")
           && flyway.validateWithResult().validationSuccessful) {
         return;
       }
     } catch (FlywayException exception) {
-      throw failure("DB_SCHEMA", "could not verify packaged migrations 001 through 006");
+      throw failure("DB_SCHEMA", "could not verify packaged migrations 001 through 007");
     }
-    throw failure("DB_SCHEMA", "expected completed packaged migrations 001 through 006");
+    throw failure("DB_SCHEMA", "expected completed packaged migrations 001 through 007");
   }
 
   private static boolean hasCompletedMigration(MigrationInfo[] applied, String expectedVersion) {

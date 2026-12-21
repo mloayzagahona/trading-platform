@@ -75,8 +75,18 @@ public final class AcquisitionRunner {
         () -> {
           var refresh = refreshCollection.resume(plan, id);
           if (refresh.isPresent()) return finishRefresh(plan, id, refresh.orElseThrow());
-          var loop = new RangeFetchLoop(provider, archive, checkpoints, plan, deadline, clock);
+          var loop =
+              new RangeFetchLoop(
+                  provider,
+                  archive,
+                  checkpoints,
+                  plan,
+                  deadline,
+                  clock,
+                  null,
+                  () -> requireAccess(plan, id.value()));
           var bars = loop.fetch().values();
+          requireAccess(plan, id.value());
           Path artifact = artifact(plan, id);
           String digest = canonicalize(plan, root, artifact, bars);
           loop.complete();
@@ -129,15 +139,7 @@ public final class AcquisitionRunner {
   private CollectionOutcome authorized(AcquisitionPlan plan, DatasetId id, Operation operation)
       throws IOException {
     try {
-      gate.require(
-          new AccessScope(
-              AccessScope.Operation.ACQUIRE,
-              plan.planId(),
-              plan.source(),
-              plan.account(),
-              id.value(),
-              null),
-          clock.instant());
+      requireAccess(plan, id.value());
       if (!AcquisitionFiles.safeComponent(plan.planId())
           || !AcquisitionFiles.safeComponent(id.value())) {
         throw new AcquisitionException(MD_PLAN_INVALID, "Unsafe plan or dataset identity");
@@ -177,6 +179,18 @@ public final class AcquisitionRunner {
             failure(FAILED, MD_ARCHIVE_INVALID.name(), "Canonical artifact could not be verified");
       };
     }
+  }
+
+  private void requireAccess(AcquisitionPlan plan, String datasetId) {
+    gate.require(
+        new AccessScope(
+            AccessScope.Operation.ACQUIRE,
+            plan.planId(),
+            plan.source(),
+            plan.account(),
+            datasetId,
+            null),
+        clock.instant());
   }
 
   private boolean hasDurableCheckpoint(AcquisitionPlan plan) throws IOException {
@@ -249,8 +263,10 @@ public final class AcquisitionRunner {
   private CollectionOutcome stage(
       AcquisitionPlan plan, DatasetId id, Path artifact, String digest, boolean direct)
       throws IOException {
+    requireAccess(plan, id.value());
     StagingResult result = stagers.apply(metadata(plan, root)).stage(id, artifact);
     if (result.status() == StagingResult.Status.STAGED) {
+      requireAccess(plan, id.value());
       refreshCollection.recordStage(plan, id, digest, direct);
       return new CollectionOutcome(STAGED, null, null, id, digest, result);
     }

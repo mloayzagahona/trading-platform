@@ -35,6 +35,7 @@ final class RangeFetchLoop {
   private final Clock clock;
   private final List<String> candidateIds;
   private final List<Target> targets;
+  private final Runnable requireAccess;
 
   private record Target(ContractCandidate candidate, PlannedRange interval, String id) {}
 
@@ -54,7 +55,7 @@ final class RangeFetchLoop {
       Instant deadline,
       Clock clock)
       throws IOException {
-    this(provider, archive, checkpoints, plan, deadline, clock, null);
+    this(provider, archive, checkpoints, plan, deadline, clock, null, () -> {});
   }
 
   RangeFetchLoop(
@@ -64,8 +65,11 @@ final class RangeFetchLoop {
       AcquisitionPlan plan,
       Instant deadline,
       Clock clock,
-      Map<String, List<PlannedRange>> requestedRanges)
+      Map<String, List<PlannedRange>> requestedRanges,
+      Runnable requireAccess)
       throws IOException {
+    this.requireAccess = requireAccess;
+    requireAccess.run();
     this.provider = provider;
     this.archive = archive;
     this.checkpoints = checkpoints;
@@ -138,6 +142,7 @@ final class RangeFetchLoop {
     String verifiedKey = range == null ? null : range.lastVerifiedKey();
     int epoch = range == null ? 0 : range.requeryEpoch();
     do {
+      requireAccess.run();
       if (!clock.instant().isBefore(deadline))
         throw new AcquisitionException(MD_DEADLINE, "Collection deadline reached");
       var query = query(target, cursor);
@@ -162,6 +167,7 @@ final class RangeFetchLoop {
           if (e.category() != MD_DEADLINE && durable) save();
           throw e;
         }
+        requireAccess.run();
         if (cursor != null && !requery && raw.status() == RawPage.Status.CURSOR_EXPIRED) {
           if (!query.requestIdentity().equals(raw.requestIdentity())) throw invalidContinuation();
           seen.clear();
@@ -178,6 +184,7 @@ final class RangeFetchLoop {
         page = MinutePages.verify(raw, query, target.candidate());
         if (page.cursor() != null && !seen.add(page.cursor())) throw invalidContinuation();
         merge(page.rows());
+        requireAccess.run();
         digest =
             archive.store(
                 plan.planId(),
@@ -221,6 +228,7 @@ final class RangeFetchLoop {
     String digest = null;
     String lastKey = null;
     for (int ordinal = 0; ordinal < range.nextPageOrdinal(); ordinal++) {
+      requireAccess.run();
       if (ordinal > 0 && cursor == null) throw invalidCheckpoint();
       var query = query(target, cursor);
       var metadata =
@@ -246,6 +254,7 @@ final class RangeFetchLoop {
   }
 
   void complete() throws IOException {
+    requireAccess.run();
     if (ranges.isEmpty()) return;
     ranges.replaceAll((id, range) ->
         new RangeProgress(
@@ -259,6 +268,7 @@ final class RangeFetchLoop {
   }
 
   private void recordAttempt() {
+    requireAccess.run();
     if (attempts >= plan.attemptBudget()) {
       throw new AcquisitionException(MD_BUDGET_DENIED, "Collection attempt budget exhausted");
     }

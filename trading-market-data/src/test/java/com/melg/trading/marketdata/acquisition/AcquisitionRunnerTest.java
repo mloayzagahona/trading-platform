@@ -6,6 +6,8 @@ import com.melg.trading.core.marketdata.*;
 import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
 import com.melg.trading.core.marketdata.AcquisitionException.Category;
 import com.melg.trading.core.marketdata.AcquisitionPlan.ContractCandidate;
+import com.melg.trading.marketdata.governance.EntitlementGate;
+import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -57,6 +59,30 @@ class AcquisitionRunnerTest {
     assertEquals(result.canonicalDigest(), result.staging().staged().digest());
     assertTrue(Files.isDirectory(root.resolve("artifacts/plan-1/dataset-1")));
     assertEquals(16, fixture.rowCount());
+  }
+
+  @Test
+  void suspensionDiscardsInFlightProviderPageBeforeArchivingOrStaging() throws IOException {
+    var revocations = new RevocationCoordinator(Clock.fixed(END, ZoneOffset.UTC));
+    fixture.gate =
+        new EntitlementGate(
+            scope -> Origin.SYNTHETIC,
+            (scope, at) -> {
+              throw new AssertionError("synthetic evidence lookup");
+            },
+            revocations);
+    fixture.reply =
+        query -> {
+          revocations.suspend(new RevocationScope(ID), END);
+          return page(query, range(0, 4), null);
+        };
+
+    var outcome = fixture.collect(plan);
+    assertEquals(AcquisitionLifecycle.AUTH_BLOCKED, outcome.state());
+    assertEquals("DATA_ACCESS_DENIED", outcome.category());
+    assertEquals(1, fixture.calls.size());
+    assertFalse(Files.exists(root.resolve("raw")));
+    assertEquals(0, fixture.stages);
   }
 
   @Test

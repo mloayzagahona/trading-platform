@@ -26,6 +26,7 @@ import com.melg.trading.core.marketdata.PublicationEvidence;
 import com.melg.trading.core.marketdata.Quality;
 import com.melg.trading.core.marketdata.RawPage;
 import com.melg.trading.core.marketdata.ResearchSnapshot;
+import com.melg.trading.core.marketdata.RevocationGate;
 import com.melg.trading.core.marketdata.RollDecision;
 import com.melg.trading.core.marketdata.RollPolicy;
 import com.melg.trading.core.marketdata.RollPolicy.Candidate;
@@ -1235,7 +1236,7 @@ class TimescaleSnapshotRepositoryTest {
       for (int iteration = 0; iteration < 40; iteration++) {
         CountDownLatch start = new CountDownLatch(1);
         TimescaleSnapshotHandle handle =
-            new TimescaleSnapshotHandle(faulty, published.id(), metadata);
+            new TimescaleSnapshotHandle(faulty, published.id(), metadata, RevocationGate.NONE);
         List<Future<Object>> futures =
             IntStream.range(0, 4)
                 .mapToObj(unused ->
@@ -1302,7 +1303,8 @@ class TimescaleSnapshotRepositoryTest {
     }
     FaultyDataSource faulty = new FaultyDataSource(DATABASE.readerSource());
     faulty.injectFailure();
-    TimescaleSnapshotHandle pin = new TimescaleSnapshotHandle(faulty, fixture.dbId(), metadata);
+    TimescaleSnapshotHandle pin =
+        new TimescaleSnapshotHandle(faulty, fixture.dbId(), metadata, RevocationGate.NONE);
     SnapshotRepository selected =
         new SnapshotRepository() {
           @Override

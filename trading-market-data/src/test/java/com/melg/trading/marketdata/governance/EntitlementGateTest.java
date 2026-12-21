@@ -14,7 +14,12 @@ import com.melg.trading.core.marketdata.AccessScope;
 import com.melg.trading.core.marketdata.AccessScope.Operation;
 import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
 import com.melg.trading.core.marketdata.DataAccessDeniedException;
+import com.melg.trading.core.marketdata.DatasetId;
+import com.melg.trading.core.marketdata.RevocationCoordinator;
+import com.melg.trading.core.marketdata.RevocationScope;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -98,6 +103,23 @@ class EntitlementGateTest {
             });
     var request = new AccessScope(operation, "trusted fixture", "fixture", null, DATASET, null);
     assertDoesNotThrow(() -> gate.require(request, NOW));
+  }
+
+  @Test
+  void revokedDatasetDeniesBeforeOriginAndEvidence() {
+    var revocations = new RevocationCoordinator(Clock.fixed(NOW, ZoneOffset.UTC));
+    revocations.suspend(new RevocationScope(new DatasetId(DATASET)), NOW);
+    var gate =
+        new EntitlementGate(
+            scope -> {
+              throw new AssertionError("revoked scope reached provenance lookup");
+            },
+            (scope, now) -> {
+              throw new AssertionError("revoked scope reached evidence lookup");
+            },
+            revocations);
+    assertThrows(
+        DataAccessDeniedException.class, () -> gate.require(datasetRequest(Operation.REPLAY), NOW));
   }
 
   @Test

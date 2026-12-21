@@ -5,6 +5,7 @@ import com.melg.trading.core.marketdata.CalendarDefinition;
 import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.MarketDataMetadata;
 import com.melg.trading.core.marketdata.PublicationEvidence.Rights;
+import com.melg.trading.core.marketdata.RevocationGate;
 import com.melg.trading.core.marketdata.RollPolicy;
 import com.melg.trading.core.marketdata.SnapshotException;
 import com.melg.trading.core.marketdata.SnapshotHandle;
@@ -24,11 +25,22 @@ public final class CanonicalCsvSnapshotRepository implements SnapshotRepository 
   private final Path root;
   private final CsvRepositoryAuthorization authorization;
   private final CsvGenerationVerifier verifier;
+  private final RevocationGate revocations;
 
   public CanonicalCsvSnapshotRepository(
       Path root, Consumer<String> authorizeProfile, Function<DatasetId, Inputs> authorizeDataset) {
+    this(root, authorizeProfile, authorizeDataset, RevocationGate.NONE);
+  }
+
+  public CanonicalCsvSnapshotRepository(
+      Path root,
+      Consumer<String> authorizeProfile,
+      Function<DatasetId, Inputs> authorizeDataset,
+      RevocationGate revocations) {
     this.root = Objects.requireNonNull(root, "root");
-    this.authorization = new CsvRepositoryAuthorization(authorizeProfile, authorizeDataset);
+    this.revocations = Objects.requireNonNull(revocations, "revocations");
+    this.authorization =
+        new CsvRepositoryAuthorization(authorizeProfile, authorizeDataset, revocations);
     this.verifier = new CsvGenerationVerifier(root);
   }
 
@@ -73,9 +85,11 @@ public final class CanonicalCsvSnapshotRepository implements SnapshotRepository 
     return new VerifiedGeneration(handle, verified.manifestDigest(), database);
   }
 
-  private static SnapshotHandle materialize(DatasetId id, Inputs inputs, Verified verified) {
+  private SnapshotHandle materialize(DatasetId id, Inputs inputs, Verified verified) {
+    revocations.requireReadable(id);
     try {
-      return CsvSnapshotMaterializer.materialize(id, inputs, verified.manifest(), verified.rows());
+      return CsvSnapshotMaterializer.materialize(
+          id, inputs, verified.manifest(), verified.rows(), revocations);
     } catch (SnapshotException exception) {
       if ("MD_SNAPSHOT_CORRUPT".equals(exception.category())) {
         throw exception;

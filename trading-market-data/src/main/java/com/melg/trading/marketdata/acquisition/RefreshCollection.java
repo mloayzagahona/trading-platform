@@ -124,15 +124,14 @@ final class RefreshCollection {
         new StageReceipt(plan.requestFingerprint(), id.value(), digest, direct));
   }
 
-  /** Entitlement for the previous generation must pass before any durable refresh side effect. */
-  private void requirePreviousScope(AcquisitionPlan previous, StageReceipt receipt) {
+  private void requireScope(AcquisitionPlan plan, String datasetId) {
     gate.require(
         new AccessScope(
             AccessScope.Operation.ACQUIRE,
-            previous.planId(),
-            previous.source(),
-            previous.account(),
-            receipt.datasetId(),
+            plan.planId(),
+            plan.source(),
+            plan.account(),
+            datasetId,
             null),
         clock.instant());
   }
@@ -158,7 +157,7 @@ final class RefreshCollection {
           || !intent.overlap().equals(overlap)) throw invalidPlan();
       Prepared prepared = resolve(next, id, refreshId, intent);
       if (!prepared.isIncomplete()) return prepared;
-      requirePreviousScope(previous, intent.previous());
+      requireScope(previous, intent.previous().datasetId());
     } else {
       if (!AcquisitionFiles.safeComponent(previous.planId())
           || !AcquisitionFiles.safeComponent(previous.requestFingerprint())) throw invalidPlan();
@@ -169,14 +168,22 @@ final class RefreshCollection {
               .orElseThrow(RefreshCollection::invalidPlan);
       if (!receipt.fingerprint().equals(previous.requestFingerprint())
           || receipt.datasetId().equals(id.value())) throw invalidPlan();
-      requirePreviousScope(previous, receipt);
+      requireScope(previous, receipt.datasetId());
       intent = new Intent(previous.planId(), receipt, next.requestFingerprint(), overlap, null);
       AcquisitionFiles.writeRecord(intentPath(refreshId), intent);
     }
     var receipt = intent.previous();
+    Runnable requireBoth =
+        () -> {
+          requireScope(previous, receipt.datasetId());
+          requireScope(next, id.value());
+        };
+    requireBoth.run();
     List<MinuteBar> prior;
     if (receipt.direct()) {
-      var replay = new RangeFetchLoop(provider, archive, checkpoints, previous, deadline, clock);
+      var replay =
+          new RangeFetchLoop(
+              provider, archive, checkpoints, previous, deadline, clock, null, requireBoth);
       prior =
           replay.replayComplete().values().stream()
               .sorted(
@@ -206,7 +213,8 @@ final class RefreshCollection {
                 next, refreshId, fingerprint, ScheduleRules.budgetForRanges(ranges.values())),
             deadline,
             clock,
-            ranges);
+            ranges,
+            requireBoth);
     var fresh = loop.fetch();
     PlannedRange review = RefreshWindow.reviewRange(next, previous, overlap);
     var changes = changedKeys(prior, fresh, matching, review);
@@ -218,6 +226,7 @@ final class RefreshCollection {
         combined.put(RangeFetchLoop.key(bar), bar);
       }
     }
+    requireBoth.run();
     String digest =
         AcquisitionRunner.canonicalize(
             next, root, artifact(next.planId(), id.value()), combined.values());

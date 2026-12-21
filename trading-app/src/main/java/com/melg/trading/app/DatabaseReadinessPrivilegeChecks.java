@@ -21,6 +21,19 @@ final class DatabaseReadinessPrivilegeChecks {
       CROSS JOIN pg_namespace
       WHERE rolname = current_user AND nspname = 'market_data'
       """;
+  static final String REVOCATION_AUTHORITY_CHECK =
+      """
+      SELECT EXISTS (
+        SELECT 1 FROM pg_roles WHERE rolname = 'market_data_migrator' AND rolcreaterole
+      ) AND EXISTS (
+        SELECT 1 FROM pg_auth_members
+        WHERE roleid = 'market_data_reader'::regrole
+          AND member = 'market_data_migrator'::regrole
+          AND admin_option
+      ) AND pg_has_role('market_data_migrator', 'pg_signal_backend', 'USAGE')
+        AND NOT pg_has_role('market_data_migrator', 'market_data_reader', 'USAGE')
+        AND NOT pg_has_role('market_data_migrator', 'market_data_reader', 'SET')
+      """;
   static final String HISTORY_ACCESS_CHECK =
       """
       SELECT has_table_privilege('market_data.flyway_schema_history', 'SELECT')
@@ -45,7 +58,8 @@ final class DatabaseReadinessPrivilegeChecks {
           'market_data.roll_decision',
           'market_data.strict_eligibility',
           'market_data.roll_attestation',
-          'market_data.dataset_snapshot_evidence'
+          'market_data.dataset_snapshot_evidence',
+          'market_data.access_revocation'
         ]) AS relation
         WHERE has_table_privilege(current_user, relation,
                                   'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN')
@@ -74,7 +88,10 @@ final class DatabaseReadinessPrivilegeChecks {
         ('market_data.roll_attest(uuid,text,text,text,text,timestamptz,text,text,text)'),
         ('market_data.roll_attestation_row(uuid)'),
         ('market_data.publication_status(text,uuid)'),
-        ('market_data.publish_snapshot(text,uuid,uuid,jsonb)')
+        ('market_data.publish_snapshot(text,uuid,uuid,jsonb)'),
+        ('market_data.revoke_access(uuid,timestamptz)'),
+        ('market_data.drain_revoked_readers(uuid)'),
+        ('market_data.restore_reader_access(uuid)')
       ) AS functions(identity)
       """;
   static final String READER_INTERFACE_DENIED_CHECK =
@@ -97,7 +114,14 @@ final class DatabaseReadinessPrivilegeChecks {
         ('market_data.roll_attestation_row(uuid)'),
         ('market_data.publication_status(text,uuid)'),
         ('market_data.publish_snapshot(text,uuid,uuid,jsonb)'),
-        ('market_data.snapshot_assert_published(uuid)')
+        ('market_data.snapshot_assert_published(uuid)'),
+        ('market_data.snapshot_assert_integrity(uuid)'),
+        ('market_data.snapshot_assert_active(uuid)'),
+        ('market_data.scheduled_reader_drain(integer,jsonb)'),
+        ('market_data.access_revoked(uuid,timestamptz)'),
+        ('market_data.revoke_access(uuid,timestamptz)'),
+        ('market_data.drain_revoked_readers(uuid)'),
+        ('market_data.restore_reader_access(uuid)')
       ) AS functions(identity)
       """;
   static final String READER_READ_ACCESS_CHECK =
@@ -114,6 +138,10 @@ final class DatabaseReadinessPrivilegeChecks {
       SELECT NOT bool_or(has_function_privilege(current_user, identity, 'EXECUTE'))
       FROM (VALUES
         ('market_data.snapshot_assert_published(uuid)'),
+        ('market_data.snapshot_assert_integrity(uuid)'),
+        ('market_data.snapshot_assert_active(uuid)'),
+        ('market_data.scheduled_reader_drain(integer,jsonb)'),
+        ('market_data.access_revoked(uuid,timestamptz)'),
         ('market_data.current_snapshot_id(text)'),
         ('market_data.snapshot_metadata(uuid)'),
         ('market_data.snapshot_bars(uuid,text,text,timestamptz,timestamptz)')

@@ -2,14 +2,21 @@ package com.melg.trading.app.marketdata;
 
 import com.melg.trading.core.marketdata.MarketFrame;
 import com.melg.trading.core.marketdata.SnapshotBar;
+import com.melg.trading.core.marketdata.SnapshotException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 
-/** JDBC adapter over the migrator-owned V006 published-only reader interface. */
+/** JDBC adapter over the migrator-owned published-only reader interface. */
 final class ControlledSnapshotSql {
+  static SnapshotException readFailure(SQLException failure, String reason) {
+    return "MD006".equals(failure.getSQLState())
+        ? new SnapshotException("DATA_ACCESS_DENIED", "snapshot access suspended")
+        : new SnapshotException("MD_SNAPSHOT_UNAVAILABLE", reason);
+  }
+
   String currentSnapshotId(Connection connection, String profileId) throws SQLException {
     try (PreparedStatement statement =
         connection.prepareStatement("SELECT market_data.current_snapshot_id(?)")) {

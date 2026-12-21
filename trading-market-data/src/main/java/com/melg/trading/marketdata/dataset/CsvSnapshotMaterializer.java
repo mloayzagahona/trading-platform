@@ -7,6 +7,7 @@ import com.melg.trading.core.marketdata.CoverageAssessment;
 import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.MarketFrame;
 import com.melg.trading.core.marketdata.MinuteBar;
+import com.melg.trading.core.marketdata.RevocationGate;
 import com.melg.trading.core.marketdata.RollDecision;
 import com.melg.trading.core.marketdata.SnapshotBar;
 import com.melg.trading.core.marketdata.SnapshotException;
@@ -31,7 +32,8 @@ final class CsvSnapshotMaterializer {
       DatasetId id,
       CanonicalCsvSnapshotRepository.Inputs inputs,
       CsvSnapshotManifest manifest,
-      List<MinuteBar> rows) {
+      List<MinuteBar> rows,
+      RevocationGate revocations) {
     Map<String, PlannedRange> listing = new LinkedHashMap<>();
     inputs
         .marketData()
@@ -99,7 +101,7 @@ final class CsvSnapshotMaterializer {
         addBar(bars, snapshotBar);
       }
     }
-    return new CsvSnapshotHandle(id, metadata, bars);
+    return new CsvSnapshotHandle(id, metadata, bars, revocations);
   }
 
   private static void addBar(

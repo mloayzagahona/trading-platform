@@ -36,7 +36,7 @@ flowchart TD
     Strategies --> Backtesting["trading-backtesting<br/>risk, simulated execution, ledger"]
     Backtesting --> Reports["Reports and manifests<br/>JSON, CSV, SHA-256 provenance"]
     APP --> DB{"profile=timescaledb"}
-    DB -- "yes" --> Ready["DatabaseReadiness<br/>V001–V006 + role grants"]
+    DB -- "yes" --> Ready["DatabaseReadiness<br/>V001–V007 + role grants"]
     DB -- "no" --> Replay
     MD --> Stager["DatasetStager<br/>TimescaleM1Stager"]
     Stager --> Ready
@@ -91,7 +91,7 @@ The test starts the Spring Boot CLI twice in fresh JVMs, feeds it one closed `MN
 
 ## Local TimescaleDB readiness
 
-The `timescaledb` profile is a readiness command for the synthetic-only market-data POC. It verifies the local service, schema (migrations V001 through V006), controlled-interface function security, and the selected operational role's narrowed grants before reporting `DatabaseReady profile=timescaledb`. It does not start replay or ingestion.
+The `timescaledb` profile is a readiness command for the synthetic-only market-data POC. It verifies the local service, schema (migrations V001 through V007), controlled-interface function security, and the selected operational role's narrowed grants before reporting `DatabaseReady profile=timescaledb`. It does not start replay or ingestion.
 
 Under the same profile, Spring exposes only the D4 services for the selected role: the reader composes `TimescaleSnapshotRepository`, while the writer composes aggregate preparation, roll preparation, and `TimescaleSnapshotPublisher`. Trusted dataset/profile scopes, acquisition plans, rights, lineage root, and clock enter through `SnapshotComposition`; absent host inputs fail closed. The readiness CLI output remains unchanged.
 

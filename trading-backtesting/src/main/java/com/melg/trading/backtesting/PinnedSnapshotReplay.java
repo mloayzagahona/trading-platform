@@ -2,10 +2,12 @@ package com.melg.trading.backtesting;
 
 import com.melg.trading.core.ReplayRange;
 import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
+import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.MarketFrame;
 import com.melg.trading.core.marketdata.ResearchReplaySink;
 import com.melg.trading.core.marketdata.ResearchReplaySink.RootSeed;
 import com.melg.trading.core.marketdata.ResearchSnapshot;
+import com.melg.trading.core.marketdata.RevocationGate;
 import com.melg.trading.core.marketdata.RollDecision;
 import com.melg.trading.core.marketdata.SnapshotBar;
 import com.melg.trading.core.marketdata.SnapshotHandle;
@@ -21,7 +23,15 @@ import java.util.TreeSet;
 
 /** Merges pinned bars and causal rolls into one deterministic chronological event stream. */
 public final class PinnedSnapshotReplay {
-  public PinnedSnapshotReplay() {}
+  private final RevocationGate revocations;
+
+  public PinnedSnapshotReplay() {
+    this(RevocationGate.NONE);
+  }
+
+  public PinnedSnapshotReplay(RevocationGate revocations) {
+    this.revocations = Objects.requireNonNull(revocations, "revocations");
+  }
 
   public void replay(
       SnapshotHandle pin,
@@ -36,9 +46,12 @@ public final class PinnedSnapshotReplay {
     Objects.requireNonNull(warmupBars, "warmupBars");
     Objects.requireNonNull(authorizedCoverage, "authorizedCoverage");
     Objects.requireNonNull(sink, "sink");
+    DatasetId id = pin.id();
+    revocations.requireReadable(id);
     List<SnapshotBar> loaded = PinnedReplayBars.load(pin, range, warmupFrom, authorizedCoverage);
     ReplayRollState state = new ReplayRollState(pin.metadata(), warmupBars, loaded);
     for (RootSeed seed : state.bootstrapSeeds(range.start())) {
+      revocations.requireReadable(id);
       sink.onReset(seed);
     }
     Map<Instant, List<SnapshotBar>> groups = new TreeMap<>();
@@ -71,9 +84,11 @@ public final class PinnedSnapshotReplay {
     watermarks.addAll(rolls.keySet());
     for (Instant watermark : watermarks) {
       for (RollDecision decision : rolls.getOrDefault(watermark, List.of())) {
+        revocations.requireReadable(id);
         sink.onRoll(decision);
         RootSeed seed = state.applyRoll(decision, watermark);
         if (seed != null) {
+          revocations.requireReadable(id);
           sink.onReset(seed);
         }
       }
@@ -81,9 +96,12 @@ public final class PinnedSnapshotReplay {
       if (groupBars.isEmpty()) {
         continue;
       }
+      revocations.requireReadable(id);
       sink.onSnapshot(new ResearchSnapshot(watermark, watermark, groupBars));
       if (!warmupBars.isEmpty()) {
-        sink.onStrict(watermark, state.strictInputs(watermark));
+        var strict = state.strictInputs(watermark);
+        revocations.requireReadable(id);
+        sink.onStrict(watermark, strict);
       }
     }
   }

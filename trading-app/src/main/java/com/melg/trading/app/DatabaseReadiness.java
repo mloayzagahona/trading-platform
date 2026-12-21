@@ -5,11 +5,13 @@ import static com.melg.trading.app.DatabaseReadinessConstraintChecks.CONTROLLED_
 import static com.melg.trading.app.DatabaseReadinessConstraintChecks.NO_D4_MAINTENANCE_CHECK;
 import static com.melg.trading.app.DatabaseReadinessConstraintChecks.RELATION_OWNER_CHECK;
 import static com.melg.trading.app.DatabaseReadinessConstraintChecks.V006_CONSTRAINT_CHECK;
+import static com.melg.trading.app.DatabaseReadinessConstraintChecks.V007_CONSTRAINT_CHECK;
 import static com.melg.trading.app.DatabaseReadinessPrivilegeChecks.BASE_RELATION_ACCESS_CHECK;
 import static com.melg.trading.app.DatabaseReadinessPrivilegeChecks.HISTORY_ACCESS_CHECK;
 import static com.melg.trading.app.DatabaseReadinessPrivilegeChecks.OPERATIONAL_ROLE_CHECK;
 import static com.melg.trading.app.DatabaseReadinessPrivilegeChecks.READER_INTERFACE_DENIED_CHECK;
 import static com.melg.trading.app.DatabaseReadinessPrivilegeChecks.READER_READ_ACCESS_CHECK;
+import static com.melg.trading.app.DatabaseReadinessPrivilegeChecks.REVOCATION_AUTHORITY_CHECK;
 import static com.melg.trading.app.DatabaseReadinessPrivilegeChecks.WRITER_INTERFACE_ACCESS_CHECK;
 import static com.melg.trading.app.DatabaseReadinessPrivilegeChecks.WRITER_READ_DENIED_CHECK;
 import static com.melg.trading.app.DatabaseReadinessSchemaChecks.STAGING_RELATIONS_CHECK;
@@ -20,6 +22,7 @@ import static com.melg.trading.app.DatabaseReadinessSchemaChecks.V005_FUNCTIONS_
 import static com.melg.trading.app.DatabaseReadinessSchemaChecks.V005_RELATIONS_CHECK;
 import static com.melg.trading.app.DatabaseReadinessSchemaChecks.V006_FUNCTIONS_CHECK;
 import static com.melg.trading.app.DatabaseReadinessSchemaChecks.V006_RELATIONS_CHECK;
+import static com.melg.trading.app.DatabaseReadinessSchemaChecks.V007_SCHEMA_CHECK;
 import static com.melg.trading.app.DatabaseReadinessSchemaChecks.VERSION_CHECK;
 
 import java.sql.Connection;
@@ -82,6 +85,13 @@ public final class DatabaseReadiness {
           connection, V006_RELATIONS_CHECK, "DB_SCHEMA", "V006 publication relations are missing");
       require(
           connection, V006_FUNCTIONS_CHECK, "DB_SCHEMA", "V006 publication functions are missing");
+      require(connection, V007_SCHEMA_CHECK, "DB_SCHEMA", "V007 revocation schema is missing");
+      require(connection, V007_CONSTRAINT_CHECK, "DB_SCHEMA", "V007 constraints are missing");
+      require(
+          connection,
+          REVOCATION_AUTHORITY_CHECK,
+          "DB_ROLE",
+          "revocation authority is not provisioned");
       require(
           connection,
           CONTROLLED_FUNCTION_SECURITY_CHECK,

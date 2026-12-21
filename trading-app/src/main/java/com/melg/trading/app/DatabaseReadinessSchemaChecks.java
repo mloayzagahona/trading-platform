@@ -1,6 +1,6 @@
 package com.melg.trading.app;
 
-/** Catalog existence checks for V002 staging through V006 publication schema. */
+/** Catalog existence checks for the market-data schema. */
 final class DatabaseReadinessSchemaChecks {
   private DatabaseReadinessSchemaChecks() {}
 
@@ -73,5 +73,16 @@ final class DatabaseReadinessSchemaChecks {
              AND to_regprocedure(
                  'market_data.snapshot_bars(uuid,text,text,timestamptz,timestamptz)')
                  IS NOT NULL
+      """;
+  static final String V007_SCHEMA_CHECK =
+      """
+      SELECT to_regclass('market_data.access_revocation') IS NOT NULL
+             AND to_regprocedure('market_data.access_revoked(uuid,timestamptz)') IS NOT NULL
+             AND to_regprocedure('market_data.revoke_access(uuid,timestamptz)') IS NOT NULL
+             AND to_regprocedure('market_data.drain_revoked_readers(uuid)') IS NOT NULL
+             AND to_regprocedure('market_data.scheduled_reader_drain(integer,jsonb)') IS NOT NULL
+             AND to_regprocedure('market_data.snapshot_assert_active(uuid)') IS NOT NULL
+             AND to_regprocedure('market_data.restore_reader_access(uuid)') IS NOT NULL
+             AND to_regprocedure('market_data.snapshot_assert_integrity(uuid)') IS NOT NULL
       """;
 }

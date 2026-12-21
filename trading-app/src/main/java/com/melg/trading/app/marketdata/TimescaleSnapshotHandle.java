@@ -2,6 +2,7 @@ package com.melg.trading.app.marketdata;
 
 import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.MarketFrame;
+import com.melg.trading.core.marketdata.RevocationGate;
 import com.melg.trading.core.marketdata.SnapshotBar;
 import com.melg.trading.core.marketdata.SnapshotException;
 import com.melg.trading.core.marketdata.SnapshotHandle;
@@ -21,12 +22,15 @@ final class TimescaleSnapshotHandle implements SnapshotHandle {
   private final DataSource source;
   private final DatasetId id;
   private final SnapshotMetadata metadata;
+  private final RevocationGate revocations;
   private final Set<ControlledSnapshotSql.BarsCursor> cursors = ConcurrentHashMap.newKeySet();
   private final Object stateLock = new Object();
   private final ControlledSnapshotSql sql = new ControlledSnapshotSql();
   private volatile boolean closed;
 
-  TimescaleSnapshotHandle(DataSource source, DatasetId id, SnapshotMetadata metadata) {
+  TimescaleSnapshotHandle(
+      DataSource source, DatasetId id, SnapshotMetadata metadata, RevocationGate revocations) {
+    this.revocations = revocations;
     this.source = source;
     this.id = id;
     this.metadata = metadata;
@@ -39,6 +43,7 @@ final class TimescaleSnapshotHandle implements SnapshotHandle {
 
   @Override
   public SnapshotMetadata metadata() {
+    requireReadable();
     return metadata;
   }
 
@@ -56,6 +61,7 @@ final class TimescaleSnapshotHandle implements SnapshotHandle {
         || !startInclusive.isBefore(endExclusive)) {
       throw new SnapshotException("MD_RANGE_INVALID", "snapshot range is invalid");
     }
+    requireReadable();
     boolean knownContract =
         metadata.contracts().stream()
             .anyMatch(contract -> contract.contractId().equals(contractId));
@@ -69,7 +75,7 @@ final class TimescaleSnapshotHandle implements SnapshotHandle {
       cursor = sql.bars(connection, id.value(), contractId, frame, startInclusive, endExclusive);
     } catch (SQLException exception) {
       closeQuietly(connection);
-      throw mapSql(exception);
+      throw ControlledSnapshotSql.readFailure(exception, "snapshot range read failed");
     } catch (RuntimeException exception) {
       closeQuietly(connection);
       throw new SnapshotException("MD_SNAPSHOT_UNAVAILABLE", "snapshot range read failed");
@@ -83,7 +89,11 @@ final class TimescaleSnapshotHandle implements SnapshotHandle {
     }
     Spliterator<SnapshotBar> spliterator =
         new SnapshotBarSpliterator(
-            cursor, () -> closed, this::closeCursor, () -> cursors.remove(cursor));
+            cursor,
+            () -> closed,
+            this::requireReadable,
+            this::closeCursor,
+            () -> cursors.remove(cursor));
     return StreamSupport.stream(spliterator, false).onClose(() -> closeCursor(cursor));
   }
 
@@ -97,6 +107,10 @@ final class TimescaleSnapshotHandle implements SnapshotHandle {
     for (ControlledSnapshotSql.BarsCursor cursor : snapshot) {
       closeCursor(cursor);
     }
+  }
+
+  private void requireReadable() {
+    revocations.requireReadable(id);
   }
 
   private void closeCursor(ControlledSnapshotSql.BarsCursor cursor) {
@@ -115,9 +129,5 @@ final class TimescaleSnapshotHandle implements SnapshotHandle {
     } catch (SQLException ignored) {
       // best effort
     }
-  }
-
-  private static SnapshotException mapSql(SQLException exception) {
-    return new SnapshotException("MD_SNAPSHOT_UNAVAILABLE", "snapshot range read failed");
   }
 }

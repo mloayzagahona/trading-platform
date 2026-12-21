@@ -45,9 +45,11 @@ class DatabaseReadinessTest {
     execute(
         """
         CREATE EXTENSION IF NOT EXISTS timescaledb;
-        CREATE ROLE market_data_migrator LOGIN PASSWORD 'synthetic-database-test';
+        CREATE ROLE market_data_migrator LOGIN CREATEROLE PASSWORD 'synthetic-database-test';
         CREATE ROLE market_data_writer LOGIN PASSWORD 'synthetic-database-test';
         CREATE ROLE market_data_reader LOGIN PASSWORD 'synthetic-database-test';
+        GRANT market_data_reader TO market_data_migrator WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;
+        GRANT pg_signal_backend TO market_data_migrator;
         CREATE SCHEMA market_data AUTHORIZATION market_data_migrator;
         GRANT USAGE ON SCHEMA market_data TO market_data_writer, market_data_reader;
         """);
@@ -245,6 +247,49 @@ class DatabaseReadinessTest {
     } finally {
       execute(
           "ALTER FUNCTION market_data.snapshot_assert_published(uuid) OWNER TO market_data_migrator");
+    }
+  }
+
+  @Test
+  void v007ContractAndGrantLeaksFailClosed() throws Exception {
+    int checksum = (int) readChecksum("007");
+    String history = "UPDATE market_data.flyway_schema_history SET checksum = ";
+    assertTamperRejected(
+        history + "0 WHERE version = '007'",
+        history + checksum + " WHERE version = '007'",
+        "DB_SCHEMA");
+    assertTamperRejected(
+        "ALTER FUNCTION market_data.revoke_access(uuid,timestamptz) RENAME TO revoke_backup",
+        "ALTER FUNCTION market_data.revoke_backup(uuid,timestamptz) RENAME TO revoke_access",
+        "DB_SCHEMA");
+    assertTamperRejected(
+        "ALTER TABLE market_data.access_revocation RENAME TO revocation_backup",
+        "ALTER TABLE market_data.revocation_backup RENAME TO access_revocation",
+        "DB_SCHEMA");
+    assertTamperRejected(
+        "REVOKE pg_signal_backend FROM market_data_migrator",
+        "GRANT pg_signal_backend TO market_data_migrator",
+        "DB_ROLE");
+    String executeGrant = " EXECUTE ON FUNCTION market_data.revoke_access(uuid,timestamptz)";
+    for (String grantee : new String[] {"PUBLIC", READER}) {
+      assertTamperRejected(
+          "GRANT" + executeGrant + " TO " + grantee,
+          "REVOKE" + executeGrant + " FROM " + grantee,
+          "DB_ROLE");
+    }
+    assertTamperRejected(
+        "GRANT SELECT (dataset_id) ON market_data.access_revocation TO market_data_reader",
+        "REVOKE SELECT (dataset_id) ON market_data.access_revocation FROM market_data_reader",
+        "DB_ROLE");
+  }
+
+  private void assertTamperRejected(String tamper, String restore, String category)
+      throws Exception {
+    execute(tamper);
+    try {
+      assertRejected(start(READER, DATABASE), category);
+    } finally {
+      execute(restore);
     }
   }
 
@@ -561,7 +606,7 @@ class DatabaseReadinessTest {
           UPDATE market_data.flyway_schema_history SET success = false | UPDATE market_data.flyway_schema_history SET success = true | DB_SCHEMA
           ALTER TABLE market_data.flyway_schema_history RENAME TO unapplied_history | ALTER TABLE market_data.unapplied_history RENAME TO flyway_schema_history | DB_SCHEMA
           REVOKE USAGE ON SCHEMA market_data FROM market_data_reader | GRANT USAGE ON SCHEMA market_data TO market_data_reader | DB_ROLE
-          GRANT market_data_migrator TO market_data_reader | REVOKE market_data_migrator FROM market_data_reader | DB_ROLE
+          REVOKE market_data_reader FROM market_data_migrator; GRANT market_data_migrator TO market_data_reader | REVOKE market_data_migrator FROM market_data_reader; GRANT market_data_reader TO market_data_migrator WITH ADMIN TRUE, INHERIT FALSE, SET FALSE | DB_ROLE
           """)
   void failedOrUnappliedMigrationAndBadGrantsFail(String arrange, String cleanup, String category)
       throws Exception {

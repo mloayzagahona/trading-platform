@@ -3,6 +3,7 @@ package com.melg.trading.app.marketdata;
 import com.melg.trading.core.marketdata.AccessScope;
 import com.melg.trading.core.marketdata.DataAccessDeniedException;
 import com.melg.trading.core.marketdata.DatasetId;
+import com.melg.trading.core.marketdata.RevocationGate;
 import com.melg.trading.core.marketdata.SnapshotException;
 import com.melg.trading.core.marketdata.SnapshotHandle;
 import com.melg.trading.core.marketdata.SnapshotMetadata;
@@ -16,11 +17,18 @@ import javax.sql.DataSource;
 public final class TimescaleSnapshotRepository implements SnapshotRepository {
   private final DataSource source;
   private final SnapshotAccess access;
+  private final RevocationGate revocations;
   private final ControlledSnapshotSql sql = new ControlledSnapshotSql();
 
   public TimescaleSnapshotRepository(DataSource source, SnapshotAccess access) {
+    this(source, access, RevocationGate.NONE);
+  }
+
+  public TimescaleSnapshotRepository(
+      DataSource source, SnapshotAccess access, RevocationGate revocations) {
     this.source = Objects.requireNonNull(source, "source");
     this.access = Objects.requireNonNull(access, "access");
+    this.revocations = Objects.requireNonNull(revocations, "revocations");
   }
 
   @Override
@@ -37,7 +45,7 @@ public final class TimescaleSnapshotRepository implements SnapshotRepository {
     try (Connection connection = source.getConnection()) {
       resolved = sql.currentSnapshotId(connection, profileId);
     } catch (SQLException exception) {
-      throw new SnapshotException("MD_SNAPSHOT_UNAVAILABLE", "snapshot pointer unavailable");
+      throw ControlledSnapshotSql.readFailure(exception, "snapshot pointer unavailable");
     }
     if (resolved == null || resolved.isBlank()) {
       throw new SnapshotException("MD_PROFILE_INVALID", "profile has no current snapshot");
@@ -69,6 +77,7 @@ public final class TimescaleSnapshotRepository implements SnapshotRepository {
   }
 
   private SnapshotHandle openAuthorized(DatasetId id) {
+    revocations.requireReadable(id);
     SnapshotMetadata metadata;
     try (Connection connection = source.getConnection()) {
       String json = sql.metadataJson(connection, id.value());
@@ -83,7 +92,8 @@ public final class TimescaleSnapshotRepository implements SnapshotRepository {
     } catch (SQLException exception) {
       throw mapSql(exception);
     }
-    return new TimescaleSnapshotHandle(source, id, metadata);
+    revocations.requireReadable(id);
+    return new TimescaleSnapshotHandle(source, id, metadata, revocations);
   }
 
   private static SnapshotException mapSql(SQLException exception) {
@@ -97,6 +107,6 @@ public final class TimescaleSnapshotRepository implements SnapshotRepository {
     if ("MD002".equals(state)) {
       return new SnapshotException("MD_SNAPSHOT_UNAVAILABLE", "snapshot unavailable");
     }
-    return new SnapshotException("MD_SNAPSHOT_UNAVAILABLE", "snapshot read unavailable");
+    return ControlledSnapshotSql.readFailure(exception, "snapshot read unavailable");
   }
 }

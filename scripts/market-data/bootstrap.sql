@@ -4,9 +4,11 @@
 
 CREATE EXTENSION IF NOT EXISTS timescaledb;
 
-CREATE ROLE market_data_migrator LOGIN PASSWORD :'migrator_password';
+CREATE ROLE market_data_migrator LOGIN CREATEROLE PASSWORD :'migrator_password';
 CREATE ROLE market_data_reader LOGIN PASSWORD :'reader_password';
 CREATE ROLE market_data_writer LOGIN PASSWORD :'writer_password';
+GRANT market_data_reader TO market_data_migrator WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;
+GRANT pg_signal_backend TO market_data_migrator;
 
 REVOKE CONNECT ON DATABASE market_data FROM PUBLIC;
 GRANT CONNECT ON DATABASE market_data

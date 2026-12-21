@@ -75,9 +75,11 @@ class TimescaleM1StagerIntegrationTest {
     execute(
         """
         CREATE EXTENSION IF NOT EXISTS timescaledb;
-        CREATE ROLE market_data_migrator LOGIN PASSWORD 'synthetic-database-test';
+        CREATE ROLE market_data_migrator LOGIN CREATEROLE PASSWORD 'synthetic-database-test';
         CREATE ROLE market_data_writer LOGIN PASSWORD 'synthetic-database-test';
         CREATE ROLE market_data_reader LOGIN PASSWORD 'synthetic-database-test';
+        GRANT market_data_reader TO market_data_migrator WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;
+        GRANT pg_signal_backend TO market_data_migrator;
         CREATE SCHEMA market_data AUTHORIZATION market_data_migrator;
         GRANT USAGE ON SCHEMA market_data TO market_data_writer, market_data_reader;
         """);

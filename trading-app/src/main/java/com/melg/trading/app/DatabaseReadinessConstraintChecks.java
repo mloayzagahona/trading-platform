@@ -47,6 +47,17 @@ final class DatabaseReadinessConstraintChecks {
                    AND pg_get_constraintdef(c.oid) LIKE '%btrim%'
                    AND c.convalidated)
       """;
+  static final String V007_CONSTRAINT_CHECK =
+      """
+      SELECT count(*) = 2
+      FROM pg_constraint
+      WHERE conrelid = 'market_data.access_revocation'::regclass AND convalidated
+        AND ((conname = 'access_revocation_pkey' AND contype = 'p'
+              AND pg_get_constraintdef(oid) = 'PRIMARY KEY (dataset_id)')
+             OR (conname = 'access_revocation_dataset_id_fkey' AND contype = 'f'
+                 AND confrelid = 'market_data.dataset_generation'::regclass
+                 AND pg_get_constraintdef(oid) LIKE 'FOREIGN KEY (dataset_id)%'))
+      """;
   static final String CONTROLLED_FUNCTION_SECURITY_CHECK =
       """
       SELECT bool_and(
@@ -80,6 +91,13 @@ final class DatabaseReadinessConstraintChecks {
         ('market_data.publication_status(text,uuid)'),
         ('market_data.publish_snapshot(text,uuid,uuid,jsonb)'),
         ('market_data.snapshot_assert_published(uuid)'),
+        ('market_data.snapshot_assert_integrity(uuid)'),
+        ('market_data.access_revoked(uuid,timestamptz)'),
+        ('market_data.revoke_access(uuid,timestamptz)'),
+        ('market_data.drain_revoked_readers(uuid)'),
+        ('market_data.scheduled_reader_drain(integer,jsonb)'),
+        ('market_data.snapshot_assert_active(uuid)'),
+        ('market_data.restore_reader_access(uuid)'),
         ('market_data.current_snapshot_id(text)'),
         ('market_data.snapshot_metadata(uuid)'),
         ('market_data.snapshot_bars(uuid,text,text,timestamptz,timestamptz)')

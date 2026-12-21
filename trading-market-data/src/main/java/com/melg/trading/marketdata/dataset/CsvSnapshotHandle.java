@@ -2,6 +2,7 @@ package com.melg.trading.marketdata.dataset;
 
 import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.MarketFrame;
+import com.melg.trading.core.marketdata.RevocationGate;
 import com.melg.trading.core.marketdata.SnapshotBar;
 import com.melg.trading.core.marketdata.SnapshotException;
 import com.melg.trading.core.marketdata.SnapshotHandle;
@@ -17,12 +18,15 @@ final class CsvSnapshotHandle implements SnapshotHandle {
   private final DatasetId id;
   private final SnapshotMetadata metadata;
   private final Map<String, Map<MarketFrame, NavigableMap<Instant, SnapshotBar>>> bars;
+  private final RevocationGate revocations;
   private volatile boolean closed;
 
   CsvSnapshotHandle(
       DatasetId id,
       SnapshotMetadata metadata,
-      Map<String, Map<MarketFrame, NavigableMap<Instant, SnapshotBar>>> bars) {
+      Map<String, Map<MarketFrame, NavigableMap<Instant, SnapshotBar>>> bars,
+      RevocationGate revocations) {
+    this.revocations = revocations;
     this.id = Objects.requireNonNull(id, "id");
     this.metadata = Objects.requireNonNull(metadata, "metadata");
     this.bars = Objects.requireNonNull(bars, "bars");
@@ -35,6 +39,7 @@ final class CsvSnapshotHandle implements SnapshotHandle {
 
   @Override
   public SnapshotMetadata metadata() {
+    revocations.requireReadable(id);
     return metadata;
   }
 
@@ -52,6 +57,7 @@ final class CsvSnapshotHandle implements SnapshotHandle {
         || !startInclusive.isBefore(endExclusive)) {
       throw new SnapshotException("MD_RANGE_INVALID", "snapshot range is invalid");
     }
+    revocations.requireReadable(id);
     if (metadata.contracts().stream()
         .noneMatch(contract -> contract.contractId().equals(contractId))) {
       throw new SnapshotException("MD_RANGE_INVALID", "contract is not in this snapshot");
@@ -64,7 +70,14 @@ final class CsvSnapshotHandle implements SnapshotHandle {
     if (frameBars == null) {
       return Stream.empty();
     }
-    return frameBars.subMap(startInclusive, true, endExclusive, false).values().stream();
+    Stream<SnapshotBar> range =
+        frameBars.subMap(startInclusive, true, endExclusive, false).values().stream();
+    return revocations == RevocationGate.NONE
+        ? range
+        : range.filter(bar -> {
+          revocations.requireReadable(id);
+          return true;
+        });
   }
 
   @Override
