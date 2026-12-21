@@ -1,0 +1,154 @@
+# TP-M1 Historical Backtesting — Execution Plan
+
+| Attribute | Value |
+|---|---|
+| Status | **draft** — untracked pending maintainer approval |
+| Date | 2026-12-21 |
+| Specification | [TradingPlatform-M1-HistoricalBacktesting-Specification-v0.1.md](../../specifications/Platform/TradingPlatform-M1-HistoricalBacktesting-Specification-v0.1.md) (Proposed, 2026-12-20) |
+| Companion analysis | [_bmad-output/m1-trading-business-analysis.md](../../_bmad-output/m1-trading-business-analysis.md) |
+| Vendor references | [docs/massive-rest-api.md](../massive-rest-api.md), [docs/databento-rest-api.md](../databento-rest-api.md) |
+| Execution mode | BACKTEST_ONLY — no broker, no paper, no live routes (TP-M1-R01) |
+| Branch | `feature/tp-m1-plan` from `main` (`52855d0`; D6 merged 2026-12-21) |
+
+## 1. Objective and non-goals
+
+**Objective.** Demonstrate on licensed MNQZ6 historical data that the POC and Market Data Platform v0.2 operate together through their existing contracts: acquire → normalize → validate → publish → replay → evaluate Restricted TTFM 2027 → simulate → reproducible decision-level evidence.
+
+**Non-goals.** Proof of financial edge (§10.1: edge remains `NOT_ESTABLISHED`); strategy tuning; continuous/roll data; Databento comparison in this milestone (deferred, §4 D-R7); new trading rules; OpenSpec objects (spec §1.2: requirements are SDD-tool-independent).
+
+**Acceptance philosophy.** M1 proves the machine works, not that the strategy works. A zero-trade November is a pre-agreed, non-defect G4/G5 outcome (D-R6).
+
+## 2. Decision register (settled in grilling session, 2026-12-21)
+
+| ID | Decision | Detail |
+|---|---|---|
+| D-R1 | Scope | Whole milestone TP-M1.0 → TP-M1.6 in this plan; TP-M1.0 immediately executable; TP-M1.1+ gated on rights + D6 merge |
+| D-R2 | Format/location | This document; own format, not the superpowers plan template |
+| D-R3 | Fixture source | Synthetic simulator oracles are the backbone; G3 stays PENDING until maintainer supplies verified annotated MNQ/MNQZ6 examples (§8.1 rules); SRC-05 lesson examples are screening notes only, never fixtures |
+| D-R4 | Reviewer model | Solo: owner-reviewed labels support engineering validation; ≥14-day blind relabel required before any formal source-fidelity claim |
+| D-R5 | Rights | Massive entitlement/storage rights treated as UNRESOLVED; blocking preflight in TP-M1.0/1.1; written confirmation must be recorded (terms reference) in the dataset manifest rights field; API probes are not license evidence |
+| D-R6 | Zero-trade | Pre-agreed acceptable non-defect G4/G5 outcome; carried into acceptance-report template |
+| D-R7 | Databento | Deferred; TP-M1.6 records `SKIPPED: not authorized in milestone scope` (TP-M1-R28); entitlement already verified, cheap to add post-acceptance |
+| D-R8 | Native rules (D05) | Freeze definitions from installed P3 implementation + archived fixtures; produce `native-rule-coverage.csv` (implemented/excluded/not-applicable + justification) for maintainer review |
+| D-R9 | Git | Draft untracked; on approval commit this plan + `docs/massive-rest-api.md` + `docs/databento-rest-api.md` + progress.md section on `feature/tp-m1-plan` from `main` |
+| D-R10 | D6 sequencing | Superseded by live state (verified 2026-12-21): D6 is already merged to `main` (`9cd2811` ancestor of `52855d0`). TP-M1.1+ is now gated only on G1 rights confirmation + maintainer go-ahead; revocation/purge tooling is available |
+| D-R11 | Cadence | Execution starts only on explicit maintainer go-ahead; same branch for plan and implementation; each package closes with `./mvnw -B verify` evidence (+ network-disabled smoke when replay/CLI startup is touched); hard stops for maintainer at G1 and G3 |
+| D-R12 | Tracking | Minimal TP-M1 section in `progress.md`; no OpenSpec |
+
+## 3. Gates and blocking items
+
+### 3.1 Gate status (spec §10.1)
+
+| Gate | Threshold (summary) | Status | Plan home |
+|---|---|---|---|
+| G0 Connectivity | Contract + M1 response/pagination verified | PARTIAL — connector probe PASS (58,635 bars, 0 invalid OHLC); local REST/entitlement PENDING | TP-M1.0 |
+| G1 Rights & readiness | Written scoped authorization; approved calendar/metadata/profile policies; local DB; synthetic CI | **PENDING — maintainer action (D-R5)** | TP-M1.0 preflight |
+| G2 Certified snapshot | 0 canonical-key conflicts/invalid OHLC/off-tick/unresolved relevant gaps; 7-frame SQL/Java parity; atomic publish | PENDING | TP-M1.2 |
+| G3 Correctness | Mandatory synthetic + approved real fixtures pass; valid positive entries verified | PENDING — real fixtures blocked on D-R3 sourcing | TP-M1.4 |
+| G4 Baseline execution | Frozen November run completes; 0 look-ahead; 0 real orders; full traceability | PENDING | TP-M1.5 |
+| G5 Reproducibility | Two-JVM canonical digest equality + causal prefix parity | PENDING | TP-M1.6 |
+| G6 Operations | Recovery + revocation drills; bounded resources; performance evidence | PENDING | TP-M1.2 (recovery), TP-M1.6 (drills/perf) |
+
+### 3.2 Spec §11 blocking items → plan tasks
+
+| Blocking item | Resolved by |
+|---|---|
+| Local key entitlement + storage rights | TP-M1.0 preflight task 3; maintainer written confirmation (G1) |
+| Official dated exchange schedule incl. anomalies | TP-M1.0 task 4 (obtain + pin CME Nov-2026 schedule); TP-M1.2 reconciliation |
+| Actual repository/config mapping | TP-M1.0 task 1 (recon below already seeds it) |
+| Reviewed native unresolved policy definitions | TP-M1.4 task 2 coverage map → maintainer review (D-R8) |
+| Known historical trade examples + labels | Parallel fixture-sourcing workstream, TP-M1.4 task 4 (D-R3/D-R4); G3 pending meanwhile |
+| Adequate lookback | TP-M1.2 task 2 warmup-readiness calculation; extend backward on same contract if needed |
+| Snapshot publishing | TP-M1.2 (reuses D4 publication tooling) |
+
+## 4. Recon baseline (facts gathered 2026-12-21, CodeGraph + grep)
+
+Grounding for TP-M1.0's mapping tasks — TP-M1.0 verifies and extends this, it does not re-guess:
+
+- Modules: `trading-core`, `trading-market-data`, `trading-analysis`, `trading-strategies`, `trading-backtesting`, `trading-app` (spec §3.1 matches reality).
+- Core SPIs in `trading-core/.../core/marketdata/`: `HistoricalMarketDataProvider`, `SnapshotRepository`, `SnapshotPublisher`, `SnapshotHandle`, `MarketDataPageProvider`, `MarketDataMetadataProvider`. The spec's conceptual `MarketDataProvider`/`PublishedSnapshotReader` pseudocode maps onto these installed interfaces; exact binding confirmation is TP-M1.0 task 1.
+- Acquisition stack exists in `trading-market-data/.../acquisition/`: `AcquisitionRunner`, `RangeFetchLoop`, `RawPageArchive`, `AcquisitionCheckpoint`, `AcquisitionPlan`, `RefreshCollection` (D3 work) — TP-M1.1 reuses this rather than building new.
+- **`MassiveHistoricalProvider` already exists** in `trading-app/.../app/marketdata/` — TP-M1.1 extends/productionizes it (bounded pacing, next_url pagination, durable checkpoint ordering, secret hygiene per §4.2).
+- Integration tests exist: `TimescaleM1StagerIntegrationTest`, `TimescaleSnapshotRepositoryTest`, `TimescaleSnapshotPublicationTest`, `DatabaseProfileStartupTest`, `D5SyntheticSnapshots`, `ColdSyntheticProvider`.
+
+## 5. Work packages
+
+### TP-M1.0 — Inventory and permission (start now; no spend, no persistence)
+
+| # | Task |
+|---|---|
+| 1 | Verify §4 recon against installed code: map `MassiveHistoricalProvider` + acquisition stack + snapshot SPIs to spec §3 components; document gaps (e.g., historical contract lookup, calendar-driven bounds) |
+| 2 | Confirm effective config/profile names against §5.2 overlay; enumerate TTFM native defaults for the effective manifest (min stop 8 ticks, 2R target, entry offset, cutoffs 11:00/14:00 ET, flatten 1 min before close) |
+| 3 | **Rights preflight (G1, D-R5):** confirm `MASSIVE_API_KEY` env access (never echo); verify REST auth locally; maintainer confirms plan terms cover local storage + derived aggregates + backups; record written confirmation reference; **stop for maintainer gate** |
+| 4 | Obtain dated CME schedule for Sep–Dec 2026 (Nov 1 DST, Veterans Day, Thanksgiving Nov 25–27); pin calendar hash (D04) |
+| 5 | Verify MNQZ6 effective exchange metadata via read-only contract probe (tick 0.25, multiplier USD 2/point, expiry 2026-12-18 > eval window close); resolve contract identity (D03/D06) |
+| 6 | Verify local DB readiness via D1 tooling; migrations current; synthetic pipeline smoke passes |
+| 7 | Resolve/record D01 (operator rights+budget), D05 (coverage map request), D06 (cost model: `POC_BASE`, no broker-cost claims) |
+
+**Exit:** existing synthetic build passes; preflight documented; G0 local-REST half flips to PASS; R01–R03, R14 evidence.
+
+### TP-M1.1 — Acquire (gated: G1 confirmed)
+
+Tasks: extend `MassiveHistoricalProvider`/acquisition stack for MNQZ6 — historical contract lookup by product_code+as-of date; calendar-resolved UTC bounds (no naive midnight filters); `resolution=1min`, `window_start.gte/lt`, `sort=window_start.asc`, `limit=50000`; follow `next_url` to completion with host/path allowlist validation; pacing ≤4 requests/min with 429 Retry-After backoff, bounded retry, 401/403 = blocked; durable archive-before-checkpoint ordering; secret-free logs/manifests.
+
+Tests: T03–T07 (stub HTTP at ports). **EARS:** R03–R07. **Exit:** authorized raw archive + canonical generation candidate; no partial data on any failure path.
+
+### TP-M1.2 — Certify and publish
+
+Tasks: reconcile vendor session labels vs pinned CME calendar with discrepancy evidence (Thanksgiving 2,295-candle group, Nov 11–12 short groups, Nov 1 DST); warmup-readiness calculation — extend warmup backward from 2026-10-01 on the same contract if lookbacks need it, log limitations; canonical CSV → COPY staging (D2 tooling) → digest parity; derive all seven aggregates from canonical M1 (D4 reducer + SQL parity); classify coverage (observed / scheduled closure / documented halt / verified no-trade / unknown gap); atomic publication + current pointer; interrupted-stage invisibility.
+
+Tests: T08–T13. **EARS:** R07–R13. **Exit:** pinned PUBLISHED generation, zero unresolved relevant issues → **G2**.
+
+### TP-M1.3 — Bridge and warm
+
+Tasks: bind Timescale snapshot repository to the POC market-data SPI in `trading-app` (read-only, stable ordering, pinned dataset id); registry resolves restricted profile `TTFM_2027_POC_FIXED_H4_M15`, validates + hashes effective config, rejects missing mandatory capability; warmup lifecycle (no entries, no ledger contributions, causal state preserved at boundary); CSV↔DB trace equivalence (E01, E02).
+
+Tests: T14–T17, T30. **EARS:** R12, R14–R16, R29. **Exit:** identical synthetic traces via CSV and DB paths.
+
+### TP-M1.4 — Golden fixtures and rule coverage
+
+Tasks:
+1. Synthetic simulator oracles — exact §8.1 numbers: buy continuation stop 20000, protection 19990, gap-through entry bar → modeled entry 20000.25 (1-tick slip), target 20020.75 (2×10.25), stop exit 19989.50; gross −21.50, fees 0.80, spread ledger 0.50, net −22.80; plus T21/T22 ambiguity cases and T23 ledger accounting.
+2. `native-rule-coverage.csv` from installed P3 code + archived fixtures — freeze CISD interleaving, objective precedence, EQ/4H-wick context definitions with algorithm version; **maintainer review required** (D-R8).
+3. Rule fixtures T18–T20 (bias/wick/alignment), lifecycle T24.
+4. **Parallel fixture-sourcing workstream (D-R3/D-R4):** maintainer supplies verified annotated MNQ/MNQZ6 examples when available; otherwise synthetic-only until labels exist; ≥14-day blind relabel before any source-fidelity claim. **G3 remains PENDING for real labels; G3 synthetic half can pass.**
+
+**EARS:** R17–R22, R26. **Exit:** synthetic oracle suite + coverage map reviewed; real-label gate status explicitly recorded.
+
+### TP-M1.5 — Historical run (November baseline)
+
+Tasks: freeze evaluation dates, dataset plan, effective profile **before** inspecting any evaluation trade (D09: no fitting); run lifecycle VALIDATING → WARMING → REPLAYING → FINALIZING; evaluation 2026-11-01 inclusive → 2026-12-01 exclusive; resting-stop fill model (`max(open, trigger)` + adverse slippage, no signal-bar fills); mark-open at end-of-data, no fabricated exits; full §9 report set with reason-coded undefined metrics; experiments E05 (+E08 zero-order control).
+
+Tests: T25. **EARS:** R19–R23, R30. **Exit:** COMPLETED baseline (any trade count, including zero) or transparent FAILED diagnostics → **G4**.
+
+### TP-M1.6 — Acceptance
+
+Tasks: two-fresh-JVM canonical digest equality (E06, T26); causal prefix parity with perturbed suffix (E07, T27); fault-injection FAILED path (T31); performance record vs <600s MDP target under approved quota (T32); Databento comparison recorded `SKIPPED: not authorized in milestone scope` (D-R7, R28); revocation/recovery drill evidence (G6, reuses D6 tooling); acceptance-report.md carrying the D-R6 zero-trade clause and "edge NOT_ESTABLISHED" line; all gates reviewed.
+
+**EARS:** R24–R31. **Exit:** `HISTORICAL_INTEGRATION_ACCEPTED` or honest `FAILED`/`BLOCKED`/`SYNTHETIC_ONLY` status — never a silent success claim (R27).
+
+## 6. Evidence artifacts
+
+Per spec §9: `dataset-manifest.json`, `data-quality.json`, `effective-config.yaml`, `native-rule-coverage.csv`, `run-manifest.json`, `events.jsonl`, `signals.csv`, `rejected-signals.csv`, `orders.csv`, `fills.csv`, `trades.csv`, `equity-curve.csv`, `backtest-results.json`, `golden-fixture-results.json`, `acceptance-report.md`. Canonical hashing excludes wall-clock/runtime IDs; rights reference in every manifest.
+
+## 7. Sequencing, branch, and verification
+
+1. **Now:** TP-M1.0 on `feature/tp-m1-plan` (cut from `main` once this draft is approved and committed per D-R9). No real-data contact until G1 recorded.
+2. **Parallel:** fixture-sourcing workstream runs independently.
+3. **TP-M1.1 onward:** only after G1 written confirmation + maintainer go-ahead (D-R10, D-R11). D6 governance tooling is already on `main` and is reused by TP-M1.2/TP-M1.6.
+4. **Every package:** `./mvnw spotless:apply` then `./mvnw -B verify` (Error Prone, tests, ArchUnit, JaCoCo gate); network-disabled offline replay smoke via `unshare --net` when replay/CLI startup changes (AGENTS.md). Licensed real-data tests stay opt-in, never in default CI.
+
+## 8. Risks and contingencies
+
+| Risk (from business analysis) | Plan contingency |
+|---|---|
+| R1 empty evaluation cohort | D-R6 pre-agreement; acceptance report states expected 0–5 trades; zero-trade run = G4 pass, no defect |
+| R2 MNQ strategy-fit unevidenced | G3 real half stays PENDING without labels; milestone never claims source fidelity or edge; E05 baseline proceeds regardless |
+| R3 optimistic margins at open/holiday | `POC_BASE` labeled; stressed-cost arms E11–E12 pre-registered as optional named diagnostics; no broker-cost claims (D06) |
+| R4 tier-rights mismatch | G1 blocking preflight; if rights denied → TP-M1 halts at `SYNTHETIC_ONLY` per R02, no silent scope change |
+| R5 paper/live boundary creep | R01 ArchUnit test T01; BACKTEST_ONLY enforced in code and plan language |
+| D6 sequencing | Resolved 2026-12-21 — D6 merged to `main`; revocation/purge tooling available to TP-M1.2/TP-M1.6 |
+
+---
+
+*Draft prepared via grilling session 2026-12-21. Not executed: no code changed, no ingestion, no labels created by this document. Approval converts status to `ready` and triggers the D-R9 commit.*

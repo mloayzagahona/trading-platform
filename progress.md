@@ -36,3 +36,15 @@ The [draft design and UML use-case catalog](docs/superpowers/specs/2026-12-18-ti
 | D6 — Governance and cold acceptance | D5 | Synthetic revocation and purge drill; cold acceptance harness; separately authorized and measured licensed benchmark | [UML + EARS spec](docs/superpowers/specs/2026-12-20-timescaledb-market-data-d6-governance-acceptance-UML-EARS-Specification.md) (`SPEC-MDG-001`); [plan](docs/superpowers/plans/2026-12-18-timescaledb-d6-governance-acceptance.md); [retention and acceptance runbook](docs/market-data-retention.md) — implemented and review-repaired on `feature/d6` (`145c8a5`, `9cd2811`); merged to `main` by fast-forward; migrations V001–V007; consolidated critical/high/medium and excluded Critical/High findings closed; `./mvnw -B verify` green with 294 trading-app tests and 0 skipped; network-disabled offline smoke green; licensed benchmark remains unverified and requires separate written authorization and measurement outside the `BACKTEST`-only POC |
 
 The follow-on is local and `BACKTEST`-only. Automated checks use synthetic fixtures. Real-data access and the licensed cold benchmark require separate written account-specific rights approval and verified retention controls. The [original P6 exit evidence](openspec/changes/archive/2026-12-18-p6-evaluation-reproducibility-architecture-review/implementation-evidence.md) applies to the archived POC.
+
+## TP-M1 Historical Backtesting
+
+First real-data end-to-end backtest milestone: actual MNQZ6, November 2026 evaluation window, Restricted TTFM 2027, `BACKTEST_ONLY`. No OpenSpec objects — requirements are EARS in the standalone spec.
+
+| Item | Artifact | Status |
+| --- | --- | --- |
+| Specification | [M1 Historical Backtesting v0.1](specifications/Platform/TradingPlatform-M1-HistoricalBacktesting-Specification-v0.1.md) | Proposed |
+| Execution plan | [2026-12-21 TP-M1 plan](docs/plans/2026-12-21-tp-m1-historical-backtesting-plan.md) | **Draft** — awaiting maintainer approval |
+| Gates | G0 partial (connector probe PASS); G1 rights PENDING (maintainer written confirmation); G2–G6 PENDING | See plan §3 |
+
+Sequencing: TP-M1.0 (inventory/preflight; no spend, no persistence) starts on plan approval; TP-M1.1+ real-data work additionally requires the recorded G1 rights confirmation. The D6 governance tooling is already on `main` and is reused by TP-M1.2/TP-M1.6.
