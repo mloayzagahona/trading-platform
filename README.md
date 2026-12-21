@@ -97,8 +97,16 @@ Under the same profile, Spring exposes only the D4 services for the selected rol
 
 Supply the four `MARKET_DATA_DB_{ADMIN,MIGRATOR,READER,WRITER}_PASSWORD` environment variables through your local secret mechanism. Keep them out of shell history and project configuration. Start the pinned service on loopback; the bootstrap SQL initializes roles on an empty local volume. Set `MARKET_DATA_DB_PORT` to override the host port.
 
+The durable operator workflow is documented in the [TP-M1 local TimescaleDB runbook](docs/plans/2026-12-21-tp-m1-local-db-runbook.md). `scripts/market-data/local_db_readiness.py` reads an owner-only env file, starts and checks the pinned service, applies the packaged Flyway 12.11.0 migrations without a separate Flyway CLI, and verifies both roles:
+
 ```sh
-docker compose -f compose.timescaledb.yaml up -d --wait
+python3 scripts/market-data/local_db_readiness.py --env-file /tmp/opencode/tp-m1-db.env
+```
+
+Manual commands remain available:
+
+```sh
+docker compose --env-file /tmp/opencode/tp-m1-db.env -f compose.timescaledb.yaml up -d --wait
 ```
 
 With Flyway CLI `12.11.0` and PostgreSQL support installed, apply the packaged migration separately as the migration role:
