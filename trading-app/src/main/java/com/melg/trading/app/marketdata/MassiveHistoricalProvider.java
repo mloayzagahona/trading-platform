@@ -157,20 +157,32 @@ public final class MassiveHistoricalProvider implements HistoricalMarketDataProv
 
   @Override
   public RawPage schedules(ScheduleQuery query, Runnable beforeAttempt) {
-    var uriBuilder =
-        path(SCHEDULES_PATH.substring(PREFIX.length()))
-            .queryParam("limit", 1000)
-            .queryParam("sort", "session_end_date.asc");
-    for (String root : query.roots()) uriBuilder.queryParam("product_code", root);
-    uriBuilder
-        .queryParam("session_end_date.gte", query.start().atZone(NEW_YORK).toLocalDate())
-        .queryParam("session_end_date.lte", query.end().atZone(NEW_YORK).toLocalDate());
-    URI uri = uriBuilder.build().encode().toUri();
-    RawPage raw = requestPage(uri, query.deadline(), "schedules", null, false, beforeAttempt);
-    if (raw.status() != RawPage.Status.OK) throw invalid();
-    Envelope envelope = parseEnvelope(raw.body(), SCHEDULES_PATH, 1000);
+    var codec = new MassiveScheduleCodec();
+    for (String root : query.roots()) {
+      String cursor = null;
+      var seen = new HashSet<String>();
+      do {
+        URI uri =
+            cursor == null
+                ? scheduleUri(root, query)
+                : MassiveContinuation.validate(cursor, origin, SCHEDULES_PATH, apiKey);
+        RawPage raw =
+            requestPage(
+                uri,
+                query.deadline(),
+                "schedules:" + root + (cursor == null ? "" : ":" + cursor),
+                null,
+                cursor != null,
+                beforeAttempt);
+        if (raw.status() != RawPage.Status.OK) throw invalid();
+        Envelope envelope = parseEnvelope(raw.body(), SCHEDULES_PATH, 1000);
+        codec.add(root, envelope.results());
+        cursor = envelope.nextUrl();
+        if (cursor != null && !seen.add(cursor)) throw invalid();
+      } while (cursor != null);
+    }
     return new RawPage(
-        RawPage.Status.OK, envelope.body(), "schedules", null, null, null, envelope.nextUrl());
+        RawPage.Status.OK, codec.canonicalBody(), "schedules", null, null, null, null);
   }
 
   @Override
@@ -215,6 +227,18 @@ public final class MassiveHistoricalProvider implements HistoricalMarketDataProv
         query.start(),
         query.end(),
         envelope.nextUrl());
+  }
+
+  private URI scheduleUri(String root, ScheduleQuery query) {
+    return path(SCHEDULES_PATH.substring(PREFIX.length()))
+        .queryParam("product_code", root)
+        .queryParam("session_end_date.gte", query.start().atZone(NEW_YORK).toLocalDate())
+        .queryParam("session_end_date.lte", query.end().atZone(NEW_YORK).toLocalDate())
+        .queryParam("limit", 1000)
+        .queryParam("sort", "session_end_date.asc")
+        .build()
+        .encode()
+        .toUri();
   }
 
   private URI contractUri(String root, LocalDate asOfDate) {
