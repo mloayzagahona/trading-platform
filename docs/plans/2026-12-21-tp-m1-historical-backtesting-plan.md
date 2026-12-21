@@ -86,12 +86,12 @@ Decomposition rules: a subtask is the smallest unit carrying its own test cycle 
 
 **TP-M1.1 — Acquire (gate: U1 + explicit go-ahead)**
 
-- [ ] **1.1** Historical contract lookup (product_code + as-of date) in the `MassiveHistoricalProvider` path — deliverable: as-of resolution returns pinned MNQZ6 metadata — verify: T03 (stub HTTP)
-- [ ] **1.2** Calendar-resolved UTC bounds, no naive midnight filters — deliverable: bounds derivation correct on holiday/early-close edges — verify: T04
-- [ ] **1.3** Paged fetch: `resolution=1min`, `window_start.gte/lt`, `sort=window_start.asc`, `limit=50000`, `next_url` with host/path allowlist — deliverable: full stub-window fetch, key never in logs — verify: T05
-- [ ] **1.4** Pacing + resilience: ≤4 requests/min, 429 Retry-After backoff, bounded retry, 401/403 = blocked — deliverable: stub 429/401 scenarios behave per spec — verify: T06
-- [ ] **1.5** Durable ordering: archive-before-checkpoint, no partial data on any failure path — deliverable: crash-injection recovery test green — verify: T07
-- [ ] **1.6** Package close: secret-free logs/manifests audit + verify/smoke evidence — deliverable: evidence line in `progress.md` — verify: `./mvnw -B verify`
+- [x] **1.1** Historical contract lookup (product_code + as-of date) in the `MassiveHistoricalProvider` path — deliverable: as-of resolution returns pinned MNQZ6 metadata — verify: T03 (stub HTTP)
+- [x] **1.2** Calendar-resolved UTC bounds, no naive midnight filters — deliverable: bounds derivation correct on holiday/early-close edges — verify: T04
+- [x] **1.3** Paged fetch: `resolution=1min`, `window_start.gte/lt`, `sort=window_start.asc`, `limit=50000`, `next_url` with host/path allowlist — deliverable: full stub-window fetch, key never in logs — verify: T05
+- [x] **1.4** Pacing + resilience: ≤4 requests/min, 429 Retry-After backoff, bounded retry, 401/403 = blocked — deliverable: stub 429/401 scenarios behave per spec — verify: T06
+- [x] **1.5** Durable ordering: archive-before-checkpoint, no partial data on any failure path — deliverable: crash-injection recovery test green — verify: T07
+- [x] **1.6** Package close: secret-free logs/manifests audit + verify/smoke evidence — deliverable: evidence line in `progress.md` — verify: `./mvnw -B verify`
 
 **TP-M1.2 — Certify and publish (needs U2, U3)**
 
@@ -154,6 +154,8 @@ Decomposition rules: a subtask is the smallest unit carrying its own test cycle 
 Tasks: extend `MassiveHistoricalProvider`/acquisition stack for MNQZ6 — historical contract lookup by product_code+as-of date; calendar-resolved UTC bounds (no naive midnight filters); `resolution=1min`, `window_start.gte/lt`, `sort=window_start.asc`, `limit=50000`; follow `next_url` to completion with host/path allowlist validation; pacing ≤4 requests/min with 429 Retry-After backoff, bounded retry, 401/403 = blocked; durable archive-before-checkpoint ordering; secret-free logs/manifests.
 
 Tests: T03–T07 (stub HTTP at ports). **EARS:** R03–R07. **Exit:** authorized raw archive + canonical generation candidate; no partial data on any failure path.
+
+**TP-M1.1 executed 2026-12-21:** `MassiveHistoricalProvider` now resolves historical contracts by product/ticker/as-of date with multiplier/currency/date validation, uses the real `resolution=1min` / `window_start.gte/lt` / `sort=window_start.asc` / `limit=50000` aggregate query, validates and sanitizes `next_url` against the origin/path allowlist (credential query parameters removed and never persisted), and returns actual Massive-shaped pages. `MinutePages` normalizes the actual nanosecond `window_start`, decimal OHLC, `volume`, nullable `transactions`/`dollar_volume`, and page lineage. `TradingDateBounds` resolves selected trading dates from the approved calendar to exact UTC edges across DST and early closes (flagging naive UTC-midnight bounds as partial). Evidence: `MassiveHistoricalProviderTest`, `MassiveAcquisitionStubTest`, `MinutePagesTest`, `TradingDateBoundsTest`, `PacedRequestsTest`, `AcquisitionRunnerTest`; `./mvnw -B verify` green with 298 trading-app tests and 0 skipped; network-disabled offline smoke green. Full licensed acquisition remains pending U2 calendar pin and U3 database startup.
 
 ### TP-M1.2 — Certify and publish
 

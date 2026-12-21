@@ -1,0 +1,258 @@
+package com.melg.trading.app.marketdata;
+
+import static com.melg.trading.core.marketdata.AcquisitionException.Category.MD_METADATA_UNKNOWN;
+import static com.melg.trading.core.marketdata.AcquisitionException.Category.MD_RESPONSE_INVALID;
+
+import com.melg.trading.core.marketdata.AcquisitionException;
+import java.math.BigDecimal;
+import java.time.DateTimeException;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
+
+/** Validates Massive futures contract records and maps them to the platform metadata shape. */
+final class MassiveContractCodec {
+  private static final Map<String, BigDecimal> MULTIPLIERS =
+      Map.ofEntries(
+          Map.entry("MNQ", new BigDecimal("2")),
+          Map.entry("NQ", new BigDecimal("20")),
+          Map.entry("MES", new BigDecimal("5")),
+          Map.entry("ES", new BigDecimal("50")),
+          Map.entry("MYM", new BigDecimal("0.5")),
+          Map.entry("YM", new BigDecimal("5")),
+          Map.entry("MGC", new BigDecimal("10")),
+          Map.entry("GC", new BigDecimal("100")),
+          Map.entry("RTY", new BigDecimal("50")),
+          Map.entry("M2K", new BigDecimal("5")));
+
+  private MassiveContractCodec() {}
+
+  static MassiveContract resolve(
+      JsonNode envelope, String productCode, String ticker, LocalDate asOfDate) {
+    JsonNode results = results(envelope, 1000);
+    JsonNode match = null;
+    for (JsonNode result : results) {
+      if (ticker.equals(optionalText(result, "ticker"))) {
+        if (match != null) throw metadata("Ambiguous contract metadata");
+        match = result;
+      }
+    }
+    if (match == null) throw metadata("Contract metadata missing");
+    String responseTicker = text(match, "ticker");
+    String responseProduct = text(match, "product_code");
+    if (!responseTicker.equals(ticker) || !responseProduct.equals(productCode)) {
+      throw metadata("Contract metadata does not match the requested product and ticker");
+    }
+    if (isSpread(match)) throw metadata("Spread or combination contract is not an outright");
+    String venue = text(match, "trading_venue");
+    BigDecimal tickSize = positiveDecimal(match, "trade_tick_size");
+    String currency = optionalText(match, "currency");
+    if (currency == null) currency = "USD";
+    if (!currency.equalsIgnoreCase("USD")) throw metadata("Unsupported contract currency");
+    LocalDate first = date(match, "first_trade_date");
+    LocalDate last = date(match, "last_trade_date");
+    LocalDate settlement = optionalDate(match, "settlement_date");
+    if (settlement == null) settlement = last;
+    if (first.isAfter(last) || last.isAfter(settlement)) {
+      throw metadata("Contract dates are inconsistent");
+    }
+    BigDecimal multiplier = optionalPositiveDecimal(match, "multiplier");
+    if (multiplier == null) multiplier = optionalPositiveDecimal(match, "contract_multiplier");
+    if (multiplier == null) multiplier = MULTIPLIERS.get(productCode.toUpperCase(Locale.ROOT));
+    if (multiplier == null) throw metadata("Unknown contract multiplier");
+    boolean active =
+        match.has("active")
+            ? booleanValue(match, "active")
+            : !asOfDate.isBefore(first) && !asOfDate.isAfter(last);
+    if (!active || asOfDate.isBefore(first) || asOfDate.isAfter(last)) {
+      throw metadata("Contract is not active on the as-of date");
+    }
+    List<LocalDate> tradeDates = tradeDates(match, first, last);
+    String groupCode = optionalText(match, "group_code");
+    if (groupCode == null) groupCode = productCode;
+    String contractId = productCode + "|" + venue + "|" + ticker;
+    return new MassiveContract(
+        productCode,
+        productCode,
+        groupCode,
+        ticker,
+        venue,
+        contractId,
+        tickSize,
+        multiplier,
+        currency,
+        first,
+        last,
+        settlement,
+        asOfDate,
+        active,
+        tradeDates);
+  }
+
+  static ObjectNode canonicalContract(String root, JsonNode result) {
+    if (isSpread(result)) {
+      ObjectNode spread = JsonNodeFactory.instance.objectNode();
+      spread.put("root", root);
+      spread.put("spread", true);
+      return spread;
+    }
+    String ticker = text(result, "ticker");
+    String venue = text(result, "trading_venue");
+    BigDecimal tickSize = positiveDecimal(result, "trade_tick_size");
+    LocalDate first = date(result, "first_trade_date");
+    LocalDate last = date(result, "last_trade_date");
+    LocalDate settlement = optionalDate(result, "settlement_date");
+    if (settlement == null) settlement = last;
+    if (first.isAfter(last) || last.isAfter(settlement)) {
+      throw metadata("Contract dates are inconsistent");
+    }
+    ObjectNode contract = JsonNodeFactory.instance.objectNode();
+    contract.put("root", root);
+    contract.put("venue", venue);
+    contract.put("ticker", ticker);
+    contract.put("contractId", root + "|" + venue + "|" + ticker);
+    contract.put("expiry", settlement.toString());
+    contract.put("tickSize", tickSize.toPlainString());
+    contract.put("spread", false);
+    ArrayNode dates = contract.putArray("tradeDates");
+    for (LocalDate date : tradeDates(result, first, last)) dates.add(date.toString());
+    return contract;
+  }
+
+  static JsonNode results(JsonNode envelope, int maxRows) {
+    if (!envelope.isObject()
+        || envelope.has("error")
+        || !envelope.path("results").isArray()
+        || envelope.path("results").size() > maxRows) {
+      throw invalid();
+    }
+    JsonNode status = envelope.path("status");
+    if (!status.isMissingNode()
+        && (!status.isString() || !status.asText().equalsIgnoreCase("OK"))) {
+      throw invalid();
+    }
+    return envelope.path("results");
+  }
+
+  private static List<LocalDate> tradeDates(JsonNode result, LocalDate first, LocalDate last) {
+    JsonNode array =
+        result.has("trade_dates") ? result.path("trade_dates") : result.path("tradeDates");
+    Set<LocalDate> dates = new LinkedHashSet<>();
+    if (array.isArray()) {
+      for (JsonNode node : array) {
+        LocalDate parsed = parseDate(node, "trade_dates");
+        if (parsed.isBefore(first) || parsed.isAfter(last)) {
+          throw metadata("Trade dates do not match first/last trade dates");
+        }
+        dates.add(parsed);
+      }
+    } else {
+      dates.add(first);
+      dates.add(last);
+    }
+    if (dates.isEmpty()) throw metadata("Missing trade dates");
+    List<LocalDate> sorted = new ArrayList<>(dates);
+    sorted.sort(LocalDate::compareTo);
+    return List.copyOf(sorted);
+  }
+
+  private static boolean isSpread(JsonNode node) {
+    if (node.has("spread") && node.path("spread").isBoolean() && node.path("spread").asBoolean()) {
+      return true;
+    }
+    String type = optionalText(node, "type");
+    if (type == null) type = optionalText(node, "contract_type");
+    if (type == null) type = optionalText(node, "product_type");
+    if (type == null) return false;
+    String normalized = type.toLowerCase(Locale.ROOT);
+    return normalized.contains("spread")
+        || normalized.contains("combo")
+        || normalized.contains("combination");
+  }
+
+  private static BigDecimal positiveDecimal(JsonNode node, String field) {
+    BigDecimal value = decimal(node, field);
+    if (value.signum() <= 0) throw metadata("Invalid decimal field: " + field);
+    return value;
+  }
+
+  private static BigDecimal optionalPositiveDecimal(JsonNode node, String field) {
+    if (!node.has(field) || node.path(field).isNull()) return null;
+    return positiveDecimal(node, field);
+  }
+
+  private static BigDecimal decimal(JsonNode node, String field) {
+    JsonNode value = node.path(field);
+    try {
+      BigDecimal parsed;
+      if (value.isString()) {
+        parsed = new BigDecimal(value.asText());
+      } else if (value.isNumber()) {
+        parsed = value.decimalValue();
+      } else {
+        throw metadata("Missing or invalid decimal field: " + field);
+      }
+      if (parsed.signum() < 0) throw metadata("Negative decimal field: " + field);
+      return parsed.scale() < 0 ? parsed.setScale(0) : parsed;
+    } catch (NumberFormatException | ArithmeticException e) {
+      throw metadata("Invalid decimal field: " + field);
+    }
+  }
+
+  private static LocalDate date(JsonNode node, String field) {
+    JsonNode value = node.path(field);
+    return parseDate(value, field);
+  }
+
+  private static LocalDate optionalDate(JsonNode node, String field) {
+    if (!node.has(field) || node.path(field).isNull()) return null;
+    return date(node, field);
+  }
+
+  private static LocalDate parseDate(JsonNode value, String field) {
+    if (!value.isString()) throw metadata("Invalid date field: " + field);
+    try {
+      return LocalDate.parse(value.asText());
+    } catch (DateTimeException e) {
+      throw metadata("Invalid date field: " + field);
+    }
+  }
+
+  private static boolean booleanValue(JsonNode node, String field) {
+    JsonNode value = node.path(field);
+    if (!value.isBoolean()) throw metadata("Invalid boolean field: " + field);
+    return value.asBoolean();
+  }
+
+  private static String text(JsonNode node, String field) {
+    String value = optionalText(node, field);
+    if (value == null) throw metadata("Missing or invalid field: " + field);
+    return value;
+  }
+
+  private static String optionalText(JsonNode node, String field) {
+    JsonNode value = node.path(field);
+    if (value.isMissingNode() || value.isNull()) return null;
+    if (!value.isString() || value.asText().isBlank()) {
+      throw metadata("Invalid field: " + field);
+    }
+    return value.asText();
+  }
+
+  private static AcquisitionException metadata(String reason) {
+    return new AcquisitionException(MD_METADATA_UNKNOWN, reason);
+  }
+
+  private static AcquisitionException invalid() {
+    return new AcquisitionException(
+        MD_RESPONSE_INVALID, "Invalid provider response or continuation");
+  }
+}
