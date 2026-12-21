@@ -486,6 +486,126 @@ class BacktestingEngineTest {
   }
 
   @Test
+  void t24SessionFlattenExecutesEligibleExitAndCancelPreventsFill(@TempDir Path root)
+      throws Exception {
+    Path flattenParent = Files.createDirectories(root.resolve("flatten"));
+    List<CandleBar> flattenBars =
+        List.of(
+            bar(W1, "21499.00", "21499.50", "21498.75", "21499.00"),
+            bar(W2, "21499.00", "21500.50", "21498.75", "21499.50"),
+            bar(W3, "21500.00", "21500.50", "21499.00", "21500.00"));
+    ScriptedPort flattenPort =
+        new ScriptedPort((analysis, context) -> {
+          Instant watermark = analysis.snapshot().watermark();
+          if (watermark.equals(W1)) {
+            TradeIntent intent =
+                intent(
+                    "flatten-open",
+                    Direction.LONG,
+                    "RESTING_STOP",
+                    "21500.00",
+                    "21498.00",
+                    "21504.00",
+                    W1,
+                    W1.plusSeconds(3600));
+            return selectedBatch(analysis.snapshot(), List.of(new ProfileIntent(PROFILE, intent)));
+          }
+          if (watermark.equals(W2)) {
+            var request =
+                new ProtectiveRequest(
+                    "exit:flatten-open",
+                    PROFILE,
+                    CONTRACT,
+                    ProtectiveAction.EXIT_POSITION,
+                    "flatten-open",
+                    W2,
+                    "flatten deadline");
+            return new StrategyEvaluationBatch(
+                W2,
+                List.of(
+                    new ProfileEvaluation(
+                        PROFILE,
+                        new StrategyOutcome(List.of(), List.of(), List.of(request), List.of()))),
+                new ArbitrationResult(List.of()),
+                List.of(request));
+          }
+          return emptyBatch(watermark);
+        });
+    BacktestResult flattened =
+        new BacktestingEngine(new ReplayCoordinator())
+            .execute(
+                request(flattenParent),
+                source(flattenBars),
+                new PassthroughBarAggregation(),
+                flattenPort);
+    assertEquals(1, flattened.trades().size());
+    var trade = flattened.trades().getFirst();
+    assertEquals("STRATEGY_FLATTEN", trade.exitReason());
+    assertEquals(new java.math.BigDecimal("21499.75"), trade.exitPrice());
+    assertEquals(2, flattened.fills().size());
+    assertTrue(flattened.openPosition() == null);
+    assertEquals(1, flattened.metrics().closedTradeCount());
+
+    Path cancelParent = Files.createDirectories(root.resolve("cancel"));
+    List<CandleBar> cancelBars =
+        List.of(
+            bar(W1, "21499.00", "21499.50", "21498.75", "21499.00"),
+            bar(W2, "21499.00", "21499.50", "21498.00", "21499.00"),
+            bar(W3, "21499.00", "21501.00", "21499.00", "21500.50"));
+    ScriptedPort cancelPort =
+        new ScriptedPort((analysis, context) -> {
+          Instant watermark = analysis.snapshot().watermark();
+          if (watermark.equals(W1)) {
+            TradeIntent intent =
+                intent(
+                    "flatten-cancel",
+                    Direction.LONG,
+                    "RESTING_STOP",
+                    "21500.00",
+                    "21498.00",
+                    "21504.00",
+                    W1,
+                    W1.plusSeconds(3600));
+            return selectedBatch(analysis.snapshot(), List.of(new ProfileIntent(PROFILE, intent)));
+          }
+          if (watermark.equals(W2)) {
+            var request =
+                new ProtectiveRequest(
+                    "cancel:flatten-cancel",
+                    PROFILE,
+                    CONTRACT,
+                    ProtectiveAction.CANCEL_ENTRY,
+                    "flatten-cancel",
+                    W2,
+                    "flatten deadline");
+            return new StrategyEvaluationBatch(
+                W2,
+                List.of(
+                    new ProfileEvaluation(
+                        PROFILE,
+                        new StrategyOutcome(List.of(), List.of(), List.of(request), List.of()))),
+                new ArbitrationResult(List.of()),
+                List.of(request));
+          }
+          return emptyBatch(watermark);
+        });
+    BacktestResult cancelled =
+        new BacktestingEngine(new ReplayCoordinator())
+            .execute(
+                request(cancelParent),
+                source(cancelBars),
+                new PassthroughBarAggregation(),
+                cancelPort);
+    assertTrue(cancelled.fills().isEmpty());
+    assertEquals(1, cancelled.orderCount());
+    assertTrue(cancelled.openPosition() == null);
+    assertTrue(cancelled.trades().isEmpty());
+    assertEquals(
+        com.melg.trading.core.backtesting.OrderStatus.CANCELLED,
+        cancelled.orders().getFirst().status());
+  }
+
+  @Test
   void endOfDataOpenPositionStaysSeparateAndMarked(@TempDir Path root) throws Exception {
     Path parent = Files.createDirectories(root.resolve("open"));
     List<CandleBar> bars =
@@ -516,9 +636,16 @@ class BacktestingEngineTest {
     assertTrue(open != null);
     assertEquals(new java.math.BigDecimal("21500.25"), open.entryPrice());
     assertEquals(W2, open.markWatermark());
+    assertEquals(new java.math.BigDecimal("21500.00"), open.markPrice());
+    assertEquals(new java.math.BigDecimal("-0.50"), open.unrealizedGrossPnl());
+    assertEquals(new java.math.BigDecimal("0.65"), open.entryCostsPaid());
+    assertEquals(new java.math.BigDecimal("9999.35"), result.metrics().finalCash());
+    assertEquals(new java.math.BigDecimal("9998.85"), result.metrics().finalEquity());
+    assertEquals(1, result.fills().size());
     assertTrue(result.trades().isEmpty());
     assertEquals(0, result.metrics().closedTradeCount());
     assertTrue(result.metrics().openPosition() != null);
+    assertTrue(result.events().stream().noneMatch(e -> e.type().equals("FLAT_CONFIRMED")));
     String trades = Files.readString(result.runDirectory().resolve("trades.csv"));
     assertEquals(1, trades.lines().count());
     String results = Files.readString(result.runDirectory().resolve("backtest-results.json"));

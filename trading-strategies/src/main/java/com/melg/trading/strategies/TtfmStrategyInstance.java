@@ -63,6 +63,7 @@ final class TtfmStrategyInstance implements StrategyInstance {
   private TradeIntent armedIntent;
   private String armedSetupKey;
   private BigDecimal armedObjectivePrice;
+  private String armedObjectiveId;
   private boolean cancelRequested;
   private String cancelReason;
   private int attempts;
@@ -313,6 +314,7 @@ final class TtfmStrategyInstance implements StrategyInstance {
     armedIntent = null;
     armedSetupKey = null;
     armedObjectivePrice = null;
+    armedObjectiveId = null;
     cancelRequested = false;
     cancelReason = null;
   }
@@ -458,8 +460,18 @@ final class TtfmStrategyInstance implements StrategyInstance {
         parsedObjectives.add(parseObjective(item));
       }
     }
-    if (!parsedObjectives.isEmpty()) {
-      objectives = parsedObjectives;
+    objectives = parsedObjectives;
+    if (state == StrategyState.ENTRY_ARMED
+        && armedObjectiveId != null
+        && parsedObjectives.stream()
+            .noneMatch(objective -> objective.id.equals(armedObjectiveId))) {
+      requestCancel("objective consumed");
+      transition(
+          StrategyState.CANCEL_PENDING,
+          "CANCELLED",
+          "objective consumed",
+          List.of(armedIntent.setupId()),
+          wick == null ? null : wick.generationId);
     }
   }
 
@@ -634,6 +646,7 @@ final class TtfmStrategyInstance implements StrategyInstance {
     armedIntent = intent;
     armedSetupKey = setupKey;
     armedObjectivePrice = gate.objectivePrice();
+    armedObjectiveId = gate.objectiveId();
     cancelRequested = false;
     cancelReason = null;
     transition(
@@ -670,6 +683,7 @@ final class TtfmStrategyInstance implements StrategyInstance {
       return GateResult.reject("no eligible objective");
     }
     BigDecimal objectivePrice = objective.get().price;
+    String objectiveId = objective.get().id;
     BigDecimal reward =
         direction == Direction.LONG
             ? objectivePrice.subtract(trigger)
@@ -721,7 +735,7 @@ final class TtfmStrategyInstance implements StrategyInstance {
             expiry,
             setupKey,
             evidenceIds);
-    return GateResult.pass(intent, objectivePrice);
+    return GateResult.pass(intent, objectivePrice, objectiveId);
   }
 
   private String contractId() {
@@ -996,13 +1010,17 @@ final class TtfmStrategyInstance implements StrategyInstance {
   private record Objective(String id, Direction direction, BigDecimal price, Instant availableAt) {}
 
   private record GateResult(
-      boolean passed, String reason, TradeIntent intent, BigDecimal objectivePrice) {
-    static GateResult pass(TradeIntent intent, BigDecimal objective) {
-      return new GateResult(true, null, intent, objective);
+      boolean passed,
+      String reason,
+      TradeIntent intent,
+      BigDecimal objectivePrice,
+      String objectiveId) {
+    static GateResult pass(TradeIntent intent, BigDecimal objective, String objectiveId) {
+      return new GateResult(true, null, intent, objective, objectiveId);
     }
 
     static GateResult reject(String reason) {
-      return new GateResult(false, reason, null, null);
+      return new GateResult(false, reason, null, null, null);
     }
   }
 }

@@ -64,6 +64,29 @@ class P3NegativeFixtureTest {
   }
 
   @Test
+  void objectiveTouchAfterArmingConsumesTargetAndCancelsPendingEntry() {
+    Instant afterArming = Instant.parse("2026-03-09T14:01:00Z");
+    Map<Instant, UnaryOperator<com.melg.trading.core.CandleBar>> overrides =
+        Map.of(afterArming, bar -> withHigh(bar, "21504.00"));
+    var batches = replay("bars.csv", Instant.parse("2026-03-09T14:03:00Z"), overrides, Map.of());
+    assertEquals(1, at(batches, DECISION).outcome().intents().size());
+    var later = at(batches, afterArming);
+    assertTrue(later.outcome().intents().isEmpty());
+    assertTrue(
+        later.outcome().protectiveRequests().stream()
+            .anyMatch(p ->
+                p.action() == com.melg.trading.core.strategy.ProtectiveAction.CANCEL_ENTRY
+                    && p.reason().equals("objective consumed")),
+        later.outcome().protectiveRequests().toString());
+    assertTrue(
+        later.outcome().decisions().stream()
+            .anyMatch(d ->
+                d.nextState() == StrategyState.CANCEL_PENDING
+                    && d.reason().equals("objective consumed")),
+        later.outcome().decisions().toString());
+  }
+
+  @Test
   void previousSessionClosingAtItsHighConsumesTheObjective() {
     Map<Instant, UnaryOperator<com.melg.trading.core.CandleBar>> overrides =
         Map.of(

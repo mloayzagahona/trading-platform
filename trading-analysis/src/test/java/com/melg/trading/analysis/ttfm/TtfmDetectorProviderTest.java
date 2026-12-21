@@ -31,16 +31,32 @@ class TtfmDetectorProviderTest {
     var evidence = feedBiasHistory(instance, false);
     var bias = only(evidence, TtfmCapabilities.BIAS);
     assertEquals("LONG", bias.direction());
+    assertEquals("bias:LONG:2026-01-07T17:00:00Z", bias.evidenceId());
+    assertEquals(Instant.parse("2026-01-07T17:00:00Z"), bias.availableAt());
     assertEquals(new BigDecimal("115.00000000"), new BigDecimal(bias.attributes().get("eq")));
+    assertEquals("30", bias.attributes().get("range"));
+    assertEquals("SWING", bias.attributes().get("poiKind"));
     assertEquals("C2", bias.attributes().get("biasType"));
     assertEquals(
         Instant.parse("2026-01-08T00:00:00Z"),
         Instant.parse(bias.attributes().get("targetSessionStart")));
+    assertEquals(
+        Instant.parse("2026-01-09T00:00:00Z"),
+        Instant.parse(bias.attributes().get("targetSessionEnd")));
 
     var mirror = new TtfmDetectorProvider.DetectorInstance(calendar);
     var mirrored = feedBiasHistory(mirror, true);
     var shortBias = only(mirrored, TtfmCapabilities.BIAS);
     assertEquals("SHORT", shortBias.direction());
+    assertEquals("bias:SHORT:2026-01-07T17:00:00Z", shortBias.evidenceId());
+    assertEquals("SWING", shortBias.attributes().get("poiKind"));
+    assertEquals("C2", shortBias.attributes().get("biasType"));
+    assertEquals(
+        Instant.parse("2026-01-08T00:00:00Z"),
+        Instant.parse(shortBias.attributes().get("targetSessionStart")));
+    assertEquals(
+        Instant.parse("2026-01-09T00:00:00Z"),
+        Instant.parse(shortBias.attributes().get("targetSessionEnd")));
     assertEquals(new BigDecimal("115.00000000"), new BigDecimal(shortBias.attributes().get("eq")));
 
     var bar =
@@ -51,6 +67,42 @@ class TtfmDetectorProviderTest {
         0, new BigDecimal("124").compareTo(TtfmRules.equilibrium(Direction.LONG, bar, false)));
     assertEquals(
         0, new BigDecimal("131.5").compareTo(TtfmRules.equilibrium(Direction.SHORT, bar, false)));
+  }
+
+  @Test
+  void dailyC3BiasMirrorsAndUsesFullRangeEqForNextSession() {
+    var calendar = calendarThrough(Instant.parse("2026-01-12T00:00:00Z"));
+    var bars = c3Bars();
+    var longBias = feedDailySequence(calendar, bars);
+    assertEquals("LONG", longBias.direction());
+    assertEquals("bias:LONG:2026-01-08T17:00:00Z", longBias.evidenceId());
+    assertEquals(Instant.parse("2026-01-08T17:00:00Z"), longBias.availableAt());
+    assertEquals("C3", longBias.attributes().get("biasType"));
+    assertEquals("SWING", longBias.attributes().get("poiKind"));
+    assertEquals(new BigDecimal("110.50000000"), new BigDecimal(longBias.attributes().get("eq")));
+    assertEquals(new BigDecimal("19"), new BigDecimal(longBias.attributes().get("range")));
+    assertEquals(
+        Instant.parse("2026-01-09T00:00:00Z"),
+        Instant.parse(longBias.attributes().get("targetSessionStart")));
+    assertEquals(
+        Instant.parse("2026-01-10T00:00:00Z"),
+        Instant.parse(longBias.attributes().get("targetSessionEnd")));
+
+    List<CandleBar> mirrored = bars.stream().map(TtfmDetectorProviderTest::mirror).toList();
+    var shortBias = feedDailySequence(calendar, mirrored);
+    assertEquals("SHORT", shortBias.direction());
+    assertEquals("bias:SHORT:2026-01-08T17:00:00Z", shortBias.evidenceId());
+    assertEquals(Instant.parse("2026-01-08T17:00:00Z"), shortBias.availableAt());
+    assertEquals("C3", shortBias.attributes().get("biasType"));
+    assertEquals("SWING", shortBias.attributes().get("poiKind"));
+    assertEquals(new BigDecimal("119.50000000"), new BigDecimal(shortBias.attributes().get("eq")));
+    assertEquals(new BigDecimal("19"), new BigDecimal(shortBias.attributes().get("range")));
+    assertEquals(
+        Instant.parse("2026-01-09T00:00:00Z"),
+        Instant.parse(shortBias.attributes().get("targetSessionStart")));
+    assertEquals(
+        Instant.parse("2026-01-10T00:00:00Z"),
+        Instant.parse(shortBias.attributes().get("targetSessionEnd")));
   }
 
   @Test
@@ -185,6 +237,214 @@ class TtfmDetectorProviderTest {
             Instant.parse("2026-01-08T02:00:00Z"),
             h1("2026-01-08T01:00:00Z", "2026-01-08T02:00:00Z", "115", "116", "114", "114.5"));
     assertTrue(find(feedEvidence(eqInstance, voidH1), TtfmCapabilities.BIAS).isEmpty());
+  }
+
+  @Test
+  void wickConfirmsFromH4FvgAndEqBranchesWithStrictEqRejection() {
+    var calendar = calendarThrough(Instant.parse("2026-01-11T00:00:00Z"));
+    var fvg = warmedLongSession(calendar);
+    feedH4(
+        fvg,
+        List.of(
+            h4("2026-01-08T00:00:00Z", "2026-01-08T01:00:00Z", "113", "114", "112", "113"),
+            h4("2026-01-08T01:00:00Z", "2026-01-08T02:00:00Z", "113", "113.5", "112.5", "113"),
+            h4("2026-01-08T02:00:00Z", "2026-01-08T03:00:00Z", "115", "117", "115", "116")));
+    var fvgEvidence =
+        feedH4(
+            fvg,
+            List.of(
+                h4(
+                    "2026-01-08T03:00:00Z",
+                    "2026-01-08T07:00:00Z",
+                    "115.5",
+                    "120",
+                    "114.5",
+                    "115.5")));
+    var fvgWick = only(fvgEvidence, TtfmCapabilities.WICK);
+    assertEquals("wick:gen-2026-01-08T00:00:00Z-1", fvgWick.evidenceId());
+    assertEquals("gen-2026-01-08T00:00:00Z-1", fvgWick.generationId());
+    assertEquals("bias:LONG:2026-01-07T17:00:00Z", fvgWick.parentId());
+    assertEquals("LONG", fvgWick.direction());
+    assertEquals(Instant.parse("2026-01-08T07:00:00Z"), fvgWick.availableAt());
+    assertEquals(Instant.parse("2026-01-09T00:00:00Z"), fvgWick.validUntil());
+    assertEquals("114", fvgWick.attributes().get("extreme"));
+    assertEquals("0.03333333", fvgWick.attributes().get("wickFraction"));
+    assertEquals("2026-01-08T07:00:00Z", fvgWick.attributes().get("confirmedH4End"));
+
+    var eq = warmedLongSession(calendar);
+    feedH4(
+        eq,
+        List.of(
+            h4("2026-01-08T00:00:00Z", "2026-01-08T01:00:00Z", "116", "118", "112", "117"),
+            h4("2026-01-08T01:00:00Z", "2026-01-08T02:00:00Z", "117", "117.5", "113", "116"),
+            h4("2026-01-08T02:00:00Z", "2026-01-08T03:00:00Z", "117", "118", "115", "117")));
+    var eqEvidence =
+        feedH4(
+            eq,
+            List.of(
+                h4("2026-01-08T03:00:00Z", "2026-01-08T07:00:00Z", "117", "118", "114", "117.5")));
+    var eqWick = only(eqEvidence, TtfmCapabilities.WICK);
+    assertEquals("2026-01-08T07:00:00Z", eqWick.attributes().get("confirmedH4End"));
+    assertEquals("114", eqWick.attributes().get("extreme"));
+    assertEquals("0.03333333", eqWick.attributes().get("wickFraction"));
+
+    var equality = warmedLongSession(calendar);
+    feedH4(
+        equality,
+        List.of(
+            h4("2026-01-08T00:00:00Z", "2026-01-08T01:00:00Z", "118", "120", "110", "118"),
+            h4("2026-01-08T01:00:00Z", "2026-01-08T02:00:00Z", "118", "119", "112", "117"),
+            h4("2026-01-08T02:00:00Z", "2026-01-08T03:00:00Z", "117", "119", "114", "118")));
+    var equalityEvidence =
+        feedH4(
+            equality,
+            List.of(
+                h4("2026-01-08T03:00:00Z", "2026-01-08T07:00:00Z", "115", "120", "110", "115")));
+    assertTrue(find(equalityEvidence, TtfmCapabilities.WICK).isEmpty());
+  }
+
+  @Test
+  void oversizedWickBoundaryAndRejection() {
+    var calendar = calendarThrough(Instant.parse("2026-01-11T00:00:00Z"));
+    List<CandleBar> h4Bars =
+        List.of(
+            h4("2026-01-08T00:00:00Z", "2026-01-08T01:00:00Z", "125", "130", "110", "128"),
+            h4("2026-01-08T01:00:00Z", "2026-01-08T02:00:00Z", "128", "129", "115", "127"),
+            h4("2026-01-08T02:00:00Z", "2026-01-08T03:00:00Z", "127", "129", "115", "126"));
+
+    var boundary = warmedInstance(calendar);
+    feed(
+        boundary,
+        snapshot(
+            Instant.parse("2026-01-08T00:01:00Z"),
+            m1("2026-01-08T00:01:00Z", "115", "115", "107.5", "115")));
+    feedH4(boundary, h4Bars);
+    var boundaryEvidence =
+        feedH4(
+            boundary,
+            List.of(
+                h4("2026-01-08T03:00:00Z", "2026-01-08T07:00:00Z", "125", "130", "107", "125")));
+    var wick = only(boundaryEvidence, TtfmCapabilities.WICK);
+    assertEquals("107.5", wick.attributes().get("extreme"));
+    assertEquals("0.25000000", wick.attributes().get("wickFraction"));
+
+    var oversized = warmedInstance(calendar);
+    feed(
+        oversized,
+        snapshot(
+            Instant.parse("2026-01-08T00:01:00Z"),
+            m1("2026-01-08T00:01:00Z", "115", "115", "107.25", "115")));
+    feedH4(oversized, h4Bars);
+    var oversizedEvidence =
+        feedH4(
+            oversized,
+            List.of(
+                h4("2026-01-08T03:00:00Z", "2026-01-08T07:00:00Z", "125", "130", "107", "125")));
+    assertTrue(find(oversizedEvidence, TtfmCapabilities.WICK).isEmpty());
+  }
+
+  @Test
+  void hourlyOnlyConfirmationCannotPassAndEqBreachInvalidatesWick() {
+    var calendar = calendarThrough(Instant.parse("2026-01-11T00:00:00Z"));
+    var hourlyOnly = warmedLongSession(calendar);
+    feedH1(
+        hourlyOnly,
+        List.of(
+            h1("2026-01-08T00:00:00Z", "2026-01-08T01:00:00Z", "115", "117", "115", "116"),
+            h1("2026-01-08T01:00:00Z", "2026-01-08T02:00:00Z", "116", "118", "114", "117"),
+            h1("2026-01-08T02:00:00Z", "2026-01-08T03:00:00Z", "117", "119", "113", "118")));
+    var hourlyEvidence =
+        feedAndEvidence(
+            hourlyOnly,
+            snapshot(
+                Instant.parse("2026-01-08T04:00:00Z"),
+                h1("2026-01-08T03:00:00Z", "2026-01-08T04:00:00Z", "118", "119", "114", "118")));
+    assertTrue(find(hourlyEvidence, TtfmCapabilities.WICK).isEmpty());
+    feedH4(
+        hourlyOnly,
+        List.of(h4("2026-01-08T04:00:00Z", "2026-01-08T05:00:00Z", "117", "118", "115", "117")));
+    var confirmed =
+        feedH4(
+            hourlyOnly,
+            List.of(
+                h4("2026-01-08T05:00:00Z", "2026-01-08T08:00:00Z", "117", "118", "114", "117.5")));
+    only(confirmed, TtfmCapabilities.WICK);
+
+    var eqBreach = warmedLongSession(calendar);
+    feedH4(
+        eqBreach,
+        List.of(
+            h4("2026-01-08T00:00:00Z", "2026-01-08T01:00:00Z", "116", "118", "112", "117"),
+            h4("2026-01-08T01:00:00Z", "2026-01-08T02:00:00Z", "117", "117.5", "113", "116"),
+            h4("2026-01-08T02:00:00Z", "2026-01-08T03:00:00Z", "117", "118", "115", "117")));
+    var confirmedEvidence =
+        feedH4(
+            eqBreach,
+            List.of(
+                h4("2026-01-08T03:00:00Z", "2026-01-08T07:00:00Z", "117", "118", "114", "117.5")));
+    only(confirmedEvidence, TtfmCapabilities.WICK);
+    var equality =
+        feedAndEvidence(
+            eqBreach,
+            snapshot(
+                Instant.parse("2026-01-08T08:00:00Z"),
+                h1("2026-01-08T07:00:00Z", "2026-01-08T08:00:00Z", "116", "117", "114", "115")));
+    only(equality, TtfmCapabilities.BIAS);
+    only(equality, TtfmCapabilities.WICK);
+    var voided =
+        feedAndEvidence(
+            eqBreach,
+            snapshot(
+                Instant.parse("2026-01-08T09:00:00Z"),
+                h1("2026-01-08T08:00:00Z", "2026-01-08T09:00:00Z", "115", "116", "114", "114.5")));
+    assertTrue(find(voided, TtfmCapabilities.BIAS).isEmpty());
+    assertTrue(find(voided, TtfmCapabilities.WICK).isEmpty());
+  }
+
+  @Test
+  void staleWickGenerationIsInvalidatedAndNewExtremeCreatesFreshGeneration() {
+    var calendar = calendarThrough(Instant.parse("2026-01-11T00:00:00Z"));
+    var instance = warmedLongSession(calendar);
+    feedH4(
+        instance,
+        List.of(h4("2026-01-08T02:00:00Z", "2026-01-08T03:00:00Z", "116", "118", "115", "117")));
+    var firstEvidence =
+        feedH4(
+            instance,
+            List.of(
+                h4("2026-01-08T03:00:00Z", "2026-01-08T06:00:00Z", "117", "118", "114", "117.5")));
+    var firstWick = only(firstEvidence, TtfmCapabilities.WICK);
+    assertEquals("wick:gen-2026-01-08T00:00:00Z-1", firstWick.evidenceId());
+    assertEquals("gen-2026-01-08T00:00:00Z-1", firstWick.generationId());
+
+    var breachEvidence =
+        feedAndEvidence(
+            instance,
+            snapshot(
+                Instant.parse("2026-01-08T06:01:00Z"),
+                m1("2026-01-08T06:01:00Z", "115", "115", "113.75", "114")));
+    assertTrue(find(breachEvidence, TtfmCapabilities.WICK).isEmpty());
+    only(breachEvidence, TtfmCapabilities.BIAS);
+
+    var newExtremeEvidence =
+        feedAndEvidence(
+            instance,
+            snapshot(
+                Instant.parse("2026-01-08T06:02:00Z"),
+                m1("2026-01-08T06:02:00Z", "114", "114.5", "113.5", "114")));
+    assertTrue(find(newExtremeEvidence, TtfmCapabilities.WICK).isEmpty());
+
+    var freshEvidence =
+        feedH4(
+            instance,
+            List.of(
+                h4("2026-01-08T06:00:00Z", "2026-01-08T09:00:00Z", "114", "117", "113.5", "116")));
+    var freshWick = only(freshEvidence, TtfmCapabilities.WICK);
+    assertEquals("wick:gen-2026-01-08T00:00:00Z-2", freshWick.evidenceId());
+    assertEquals("gen-2026-01-08T00:00:00Z-2", freshWick.generationId());
+    assertEquals("113.5", freshWick.attributes().get("extreme"));
+    assertEquals("0.05000000", freshWick.attributes().get("wickFraction"));
+    assertTrue(!firstWick.evidenceId().equals(freshWick.evidenceId()));
   }
 
   @Test
@@ -333,6 +593,67 @@ class TtfmDetectorProviderTest {
     var instance = new TtfmDetectorProvider.DetectorInstance(calendar);
     feedBiasHistory(instance, false);
     return instance;
+  }
+
+  private static TtfmDetectorProvider.DetectorInstance warmedLongSession(TestCalendar calendar) {
+    var instance = warmedInstance(calendar);
+    feed(
+        instance,
+        snapshot(
+            Instant.parse("2026-01-08T00:01:00Z"),
+            m1("2026-01-08T00:01:00Z", "115", "115", "114", "115")));
+    return instance;
+  }
+
+  private static List<EvidenceResult> feedH4(
+      TtfmDetectorProvider.DetectorInstance instance, List<CandleBar> bars) {
+    List<EvidenceResult> last = List.of();
+    for (CandleBar bar : bars) {
+      var snapshot = snapshot(bar.end(), bar);
+      feed(instance, snapshot);
+      last = feedEvidence(instance, snapshot);
+    }
+    return last;
+  }
+
+  private static List<EvidenceResult> feedH1(
+      TtfmDetectorProvider.DetectorInstance instance, List<CandleBar> bars) {
+    List<EvidenceResult> last = List.of();
+    for (CandleBar bar : bars) {
+      var snapshot = snapshot(bar.end(), bar);
+      feed(instance, snapshot);
+      last = feedEvidence(instance, snapshot);
+    }
+    return last;
+  }
+
+  private static EvidenceResult feedDailySequence(TestCalendar calendar, List<CandleBar> bars) {
+    var instance = new TtfmDetectorProvider.DetectorInstance(calendar);
+    List<EvidenceResult> last = List.of();
+    for (CandleBar bar : bars) {
+      var snapshot = snapshot(bar.end(), bar);
+      feed(instance, snapshot);
+      last = feedEvidence(instance, snapshot);
+    }
+    return only(last, TtfmCapabilities.BIAS);
+  }
+
+  private static List<CandleBar> c3Bars() {
+    return List.of(
+        bar(Timeframe.DAY_1, dayEnd(1), "115", "120", "110", "115"),
+        bar(Timeframe.DAY_1, dayEnd(2), "115", "120", "110", "115"),
+        bar(Timeframe.DAY_1, dayEnd(3), "115", "120", "101", "115"),
+        bar(Timeframe.DAY_1, dayEnd(4), "115", "120", "110", "115"),
+        bar(Timeframe.DAY_1, dayEnd(5), "115", "120", "110", "115"),
+        bar(Timeframe.DAY_1, dayEnd(6), "116", "118", "114", "117"),
+        bar(Timeframe.DAY_1, dayEnd(7), "112", "115", "101", "108"),
+        bar(Timeframe.DAY_1, dayEnd(8), "108", "120", "101", "116"));
+  }
+
+  private static List<EvidenceResult> feedAndEvidence(
+      TtfmDetectorProvider.DetectorInstance instance, MarketSnapshot snapshot) {
+    instance.onSnapshot(snapshot, Map.of());
+    return instance.evidenceOnSnapshot(snapshot, Map.of());
   }
 
   private static List<EvidenceResult> feedBiasHistory(

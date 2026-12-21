@@ -274,6 +274,127 @@ class TtfmStrategyInstanceTest {
   }
 
   @Test
+  void t20UnassociatedCisdMissingObjectiveAndCutoffRejectWithoutFallback() {
+    var unassociated = instance();
+    armWarmup(unassociated);
+    var unassociatedEvidence =
+        List.of(
+            bias(DECISION),
+            wick(DECISION),
+            context(DECISION),
+            cisd(DECISION, "101.50", "100.00"),
+            alignment(
+                DECISION,
+                TtfmStrategyTestSupport.ALIGNMENT_ID,
+                "cisd:long:other",
+                EXPIRY.toString()),
+            objective(DECISION, "106.00"));
+    var unassociatedOutcome =
+        unassociated.onSnapshot(input(DECISION, unassociatedEvidence, List.of(), "101.00"));
+    assertTrue(unassociatedOutcome.intents().isEmpty());
+    assertTrue(
+        unassociatedOutcome.decisions().stream()
+            .noneMatch(d -> d.nextState() == StrategyState.ENTRY_ARMED));
+    assertTrue(
+        unassociatedOutcome.decisions().stream()
+            .anyMatch(d -> d.nextState() == StrategyState.PROFILE_MONITORING));
+
+    var missingObjective = instance();
+    armWarmup(missingObjective);
+    var missingObjectiveEvidence =
+        List.of(
+            bias(DECISION),
+            wick(DECISION),
+            context(DECISION),
+            cisd(DECISION, "101.50", "100.00"),
+            alignment(DECISION, EXPIRY.toString()));
+    var missingOutcome =
+        missingObjective.onSnapshot(input(DECISION, missingObjectiveEvidence, List.of(), "101.00"));
+    assertTrue(missingOutcome.intents().isEmpty());
+    assertTrue(
+        missingOutcome.decisions().stream()
+            .anyMatch(
+                d -> d.outcome().equals("REJECTED") && d.reason().equals("no eligible objective")));
+    assertTrue(
+        missingOutcome.decisions().stream()
+            .noneMatch(d -> d.nextState() == StrategyState.ENTRY_ARMED));
+
+    var consumedBeforeArming = instance();
+    armWarmup(consumedBeforeArming);
+    consumedBeforeArming.onSnapshot(
+        input(
+            DECISION, List.of(bias(DECISION), objective(DECISION, "106.00")), List.of(), "101.00"));
+    Instant after = Instant.parse("2026-03-09T10:01:00Z");
+    var consumedOutcome =
+        consumedBeforeArming.onSnapshot(
+            input(
+                after,
+                List.of(
+                    bias(after),
+                    wick(after),
+                    context(after),
+                    cisd(after, "101.50", "100.00"),
+                    alignment(after, EXPIRY.toString())),
+                List.of(),
+                "101.00"));
+    assertTrue(consumedOutcome.intents().isEmpty());
+    assertTrue(
+        consumedOutcome.decisions().stream()
+            .anyMatch(
+                d -> d.outcome().equals("REJECTED") && d.reason().equals("no eligible objective")));
+
+    var consumedAfterArming = instance();
+    var armed = arm(consumedAfterArming, "101.50", "100.00", "106.00", EXPIRY.toString());
+    assertEquals(1, armed.intents().size());
+    String intentId = armed.intents().getFirst().intentId();
+    var cancelOutcome =
+        consumedAfterArming.onSnapshot(
+            input(
+                after,
+                List.of(
+                    bias(after),
+                    wick(after),
+                    context(after),
+                    cisd(after, "101.50", "100.00"),
+                    alignment(after, EXPIRY.toString())),
+                List.of(),
+                "101.00"));
+    assertTrue(
+        cancelOutcome.protectiveRequests().stream()
+            .anyMatch(p ->
+                p.action() == ProtectiveAction.CANCEL_ENTRY
+                    && p.targetIntentId().equals(intentId)
+                    && p.reason().equals("objective consumed")));
+    assertTrue(
+        cancelOutcome.decisions().stream()
+            .anyMatch(d ->
+                d.nextState() == StrategyState.CANCEL_PENDING
+                    && d.reason().equals("objective consumed")));
+
+    var cutoffInstance = instance();
+    armWarmup(cutoffInstance);
+    Instant cutoff = EXPIRY;
+    var cutoffEvidence =
+        List.of(
+            bias(cutoff),
+            wick(cutoff),
+            context(cutoff),
+            cisd(cutoff, "101.50", "100.00"),
+            alignment(cutoff, "2026-03-09T18:00:00Z"),
+            objective(cutoff, "106.00"));
+    var cutoffOutcome =
+        cutoffInstance.onSnapshot(input(cutoff, cutoffEvidence, List.of(), "101.00"));
+    assertTrue(cutoffOutcome.intents().isEmpty());
+    assertTrue(
+        cutoffOutcome.decisions().stream()
+            .anyMatch(
+                d -> d.outcome().equals("REJECTED") && d.reason().equals("no remaining time")));
+    assertTrue(
+        cutoffOutcome.decisions().stream()
+            .noneMatch(d -> d.nextState() == StrategyState.ENTRY_ARMED));
+  }
+
+  @Test
   void flattenDeadlineCancelsPendingEntryAndRequestsExitForOpenPosition() {
     Instant earlyClose = Instant.parse("2026-03-09T13:00:00Z");
     var pending = instance(earlyClose, DECISION);
