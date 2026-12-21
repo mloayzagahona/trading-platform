@@ -2,7 +2,7 @@
 
 | Attribute | Value |
 |---|---|
-| Status | **draft** — untracked pending maintainer approval |
+| Status | **ready** — approved 2026-12-21; preflight recorded; U1/G1 rights confirmation and TP-M1.1 go-ahead recorded |
 | Date | 2026-12-21 |
 | Specification | [TradingPlatform-M1-HistoricalBacktesting-Specification-v0.1.md](../../specifications/Platform/TradingPlatform-M1-HistoricalBacktesting-Specification-v0.1.md) (Proposed, 2026-12-20) |
 | Companion analysis | [_bmad-output/m1-trading-business-analysis.md](../../_bmad-output/m1-trading-business-analysis.md) |
@@ -26,7 +26,7 @@
 | D-R2 | Format/location | This document; own format, not the superpowers plan template |
 | D-R3 | Fixture source | Synthetic simulator oracles are the backbone; G3 stays PENDING until maintainer supplies verified annotated MNQ/MNQZ6 examples (§8.1 rules); SRC-05 lesson examples are screening notes only, never fixtures |
 | D-R4 | Reviewer model | Solo: owner-reviewed labels support engineering validation; ≥14-day blind relabel required before any formal source-fidelity claim |
-| D-R5 | Rights | Massive entitlement/storage rights treated as UNRESOLVED; blocking preflight in TP-M1.0/1.1; written confirmation must be recorded (terms reference) in the dataset manifest rights field; API probes are not license evidence |
+| D-R5 | Rights | Massive entitlement/storage rights were treated as UNRESOLVED during preflight; written confirmation recorded 2026-12-21 (terms reference `MASSIVE-TOS-2026-11-24/2026-11-03+CME-ADDENDUM-2026-06`, see preflight §3) in every dataset manifest rights field; API probes are not license evidence |
 | D-R6 | Zero-trade | Pre-agreed acceptable non-defect G4/G5 outcome; carried into acceptance-report template |
 | D-R7 | Databento | Deferred; TP-M1.6 records `SKIPPED: not authorized in milestone scope` (TP-M1-R28); entitlement already verified, cheap to add post-acceptance |
 | D-R8 | Native rules (D05) | Freeze definitions from installed P3 implementation + archived fixtures; produce `native-rule-coverage.csv` (implemented/excluded/not-applicable + justification) for maintainer review |
@@ -41,8 +41,8 @@
 
 | Gate | Threshold (summary) | Status | Plan home |
 |---|---|---|---|
-| G0 Connectivity | Contract + M1 response/pagination verified | PARTIAL — connector probe PASS (58,635 bars, 0 invalid OHLC); local REST/entitlement PENDING | TP-M1.0 |
-| G1 Rights & readiness | Written scoped authorization; approved calendar/metadata/profile policies; local DB; synthetic CI | **PENDING — maintainer action (D-R5)** | TP-M1.0 preflight |
+| G0 Connectivity | Contract + M1 response/pagination verified | **PASS** — connector probe (58,635 bars, 0 invalid OHLC) + local REST probes 2026-12-21 (point-in-time contracts, 1-min aggregates, pagination contiguity; see [preflight evidence](2026-12-21-tp-m1-preflight-evidence.md)) | TP-M1.0 ✓ |
+| G1 Rights & readiness | Written scoped authorization; approved calendar/metadata/profile policies; local DB; synthetic CI | **RIGHTS CONFIRMED 2026-12-21** (U1); calendar pin (U2) and local DB (U3) pending; metadata/profile policies and synthetic CI recorded in preflight | TP-M1.0 preflight |
 | G2 Certified snapshot | 0 canonical-key conflicts/invalid OHLC/off-tick/unresolved relevant gaps; 7-frame SQL/Java parity; atomic publish | PENDING | TP-M1.2 |
 | G3 Correctness | Mandatory synthetic + approved real fixtures pass; valid positive entries verified | PENDING — real fixtures blocked on D-R3 sourcing | TP-M1.4 |
 | G4 Baseline execution | Frozen November run completes; 0 look-ahead; 0 real orders; full traceability | PENDING | TP-M1.5 |
@@ -73,6 +73,66 @@ Grounding for TP-M1.0's mapping tasks — TP-M1.0 verifies and extends this, it 
 
 ## 5. Work packages
 
+### 5.0 Subtask checklist
+
+Decomposition rules: a subtask is the smallest unit carrying its own test cycle that a reviewer could meaningfully reject while approving its neighbor; setup/scaffolding folds into the subtask that needs it; every subtask ends in a green test, an evidence artifact, or a recorded decision; user actions are tracked as gates (U#), never as agent subtasks. Each package still closes with `./mvnw -B verify` (+ network-disabled smoke when replay/CLI startup is touched) per D-R11.
+
+**TP-M1.0 remainder — user actions (gates, not agent work)**
+
+- [x] **U1** G1 written rights confirmation — terms cover local storage of licensed raw data + derived aggregates + backups; terms reference recorded in every dataset-manifest rights field (D-R5). Recorded 2026-12-21 (`MASSIVE-TOS-2026-11-24/2026-11-03+CME-ADDENDUM-2026-06`, preflight §3); explicit TP-M1.1 go-ahead recorded. Unblocks: all of TP-M1.1.
+- [ ] **U2** Authoritative dated CME Sep–Dec 2026 schedule (or authorization of a user-supplied `data/licensed/calendar.yaml`). Unblocks: 2.1 → 2.2.
+- [ ] **U3** TimescaleDB startup (`docker compose -f compose.timescaledb.yaml up -d --wait`) + export `MARKET_DATA_DB_{ADMIN,MIGRATOR,READER,WRITER}_PASSWORD`; then verify migrations current + `DatabaseProfileStartupTest`. Unblocks: 2.4.
+- [x] **U4** Commit preflight records (`docs/plans/2026-12-21-tp-m1-preflight-evidence.md` + plan/progress updates); flip plan status draft → `ready`.
+
+**TP-M1.1 — Acquire (gate: U1 + explicit go-ahead)**
+
+- [ ] **1.1** Historical contract lookup (product_code + as-of date) in the `MassiveHistoricalProvider` path — deliverable: as-of resolution returns pinned MNQZ6 metadata — verify: T03 (stub HTTP)
+- [ ] **1.2** Calendar-resolved UTC bounds, no naive midnight filters — deliverable: bounds derivation correct on holiday/early-close edges — verify: T04
+- [ ] **1.3** Paged fetch: `resolution=1min`, `window_start.gte/lt`, `sort=window_start.asc`, `limit=50000`, `next_url` with host/path allowlist — deliverable: full stub-window fetch, key never in logs — verify: T05
+- [ ] **1.4** Pacing + resilience: ≤4 requests/min, 429 Retry-After backoff, bounded retry, 401/403 = blocked — deliverable: stub 429/401 scenarios behave per spec — verify: T06
+- [ ] **1.5** Durable ordering: archive-before-checkpoint, no partial data on any failure path — deliverable: crash-injection recovery test green — verify: T07
+- [ ] **1.6** Package close: secret-free logs/manifests audit + verify/smoke evidence — deliverable: evidence line in `progress.md` — verify: `./mvnw -B verify`
+
+**TP-M1.2 — Certify and publish (needs U2, U3)**
+
+- [ ] **2.1** Pinned calendar YAML from the U2 schedule; SHA-256 recorded (D04) — deliverable: `data/licensed` calendar + hash in manifest
+- [ ] **2.2** Label reconciliation vs pinned calendar with discrepancy evidence — Thanksgiving 2,295-candle group, Nov 11–12 short groups, Nov 1 DST, Nov 27 ~13:15-ET close anomaly — deliverable: `data-quality.json` reconciliation — verify: T08–T09
+- [ ] **2.3** Warmup-readiness calculation from 2026-10-01; extend backward on the same contract if lookbacks need it — deliverable: warmup log + limitations — verify: T10
+- [ ] **2.4** Canonical CSV → COPY staging (D2 tooling) → digest parity — deliverable: staged generation, digests equal — verify: T11
+- [ ] **2.5** Seven aggregates derived from canonical M1 (D4 reducer + SQL parity) — deliverable: 7-frame SQL/Java parity — verify: T12
+- [ ] **2.6** Coverage classification (observed / scheduled closure / documented halt / verified no-trade / unknown gap) — deliverable: coverage map, zero unresolved relevant issues — verify: T13
+- [ ] **2.7** Atomic publication + current pointer + interrupted-stage invisibility — deliverable: pinned PUBLISHED generation → **G2 flips** — verify: T12–T13
+
+**TP-M1.3 — Bridge and warm**
+
+- [ ] **3.1** Bind Timescale snapshot repository to the POC market-data SPI (read-only, stable ordering, pinned dataset id) — deliverable: SPI binding in `trading-app` — verify: T14
+- [ ] **3.2** Registry resolves `TTFM_2027_POC_FIXED_H4_M15`; validates + hashes effective config (records the §5.2 gap resolution: installed defaults + `forInstrument` injection); rejects missing mandatory capability — deliverable: hashed `effective-config.yaml` — verify: T15
+- [ ] **3.3** Warmup lifecycle: no entries, no ledger contributions, causal state preserved at boundary — deliverable: boundary-trace test green — verify: T16
+- [ ] **3.4** CSV↔DB trace equivalence — deliverable: identical synthetic traces via both paths (E01, E02) — verify: T17, T30
+
+**TP-M1.4 — Fixtures and rule coverage (4.1–4.3 synthetic-only: no G1 needed; 4.4 user-gated)**
+
+- [ ] **4.1** Synthetic oracle suite with exact §8.1 numbers — buy continuation stop 20000, protection 19990, gap-through entry 20000.25, target 20020.75, stop exit 19989.50; gross −21.50, fees 0.80, spread ledger 0.50, net −22.80 — plus T21/T22 ambiguity cases, T23 ledger accounting — deliverable: oracle suite green
+- [ ] **4.2** `native-rule-coverage.csv` from installed P3 code + archived fixtures; freeze CISD interleaving, objective precedence, EQ/4H-wick context definitions with algorithm version — deliverable: coverage map → **maintainer review (D-R8)**
+- [ ] **4.3** Rule fixtures T18–T20 (bias/wick/alignment) + lifecycle T24 — verify: T18–T20, T24
+- [ ] **4.4** Real-label sourcing workstream (user supplies verified annotated MNQ/MNQZ6 examples; ≥14-day blind relabel before any source-fidelity claim, D-R3/D-R4) — deliverable: G3 real half resolves
+
+**TP-M1.5 — November baseline run**
+
+- [ ] **5.1** Freeze evaluation dates + dataset plan + effective profile **before** inspecting any evaluation trade (D09) — deliverable: frozen-config record (hash + timestamp)
+- [ ] **5.2** Lifecycle run VALIDATING → WARMING → REPLAYING → FINALIZING; resting-stop fill model (`max(open, trigger)` + adverse slippage, no signal-bar fills); mark-open at end-of-data, no fabricated exits — deliverable: run manifest + events — verify: T25
+- [ ] **5.3** Full §9 report set, reason-coded undefined metrics; experiments E05 + E08 zero-order control — deliverable: `COMPLETED` baseline (zero-trade is a pass per D-R6) or transparent `FAILED` diagnostics → **G4**
+
+**TP-M1.6 — Acceptance**
+
+- [ ] **6.1** Two-fresh-JVM canonical digest equality + causal prefix parity with perturbed suffix (E06, E07) — deliverable: reproducibility evidence → **G5** — verify: T26, T27
+- [ ] **6.2** Fault-injection FAILED path + revocation/recovery drill (D6 tooling) — deliverable: drill evidence → **G6** — verify: T31
+- [ ] **6.3** Performance record vs <600s MDP target under approved quota — deliverable: perf evidence — verify: T32
+- [ ] **6.4** Databento comparison recorded `SKIPPED: not authorized in milestone scope` (D-R7, R28) — deliverable: report line
+- [ ] **6.5** `acceptance-report.md` carrying the D-R6 zero-trade clause + "edge NOT_ESTABLISHED" line; all gates reviewed — deliverable: `HISTORICAL_INTEGRATION_ACCEPTED` or honest `FAILED`/`BLOCKED`/`SYNTHETIC_ONLY` (never a silent success claim, R27)
+
+**Critical path:** U1 → 1.1–1.6 → 2.4 → 2.7 (G2) → 3.1–3.4 → 5.1–5.3 (G4) → 6.x. Off-path: U2 → 2.1–2.2 (prepare as soon as the schedule exists); 4.1–4.3 are synthetic-only but still await the go-ahead per D-R11. Nothing executes until U1 is recorded and the maintainer gives the explicit go-ahead.
+
 ### TP-M1.0 — Inventory and permission (start now; no spend, no persistence)
 
 | # | Task |
@@ -87,7 +147,9 @@ Grounding for TP-M1.0's mapping tasks — TP-M1.0 verifies and extends this, it 
 
 **Exit:** existing synthetic build passes; preflight documented; G0 local-REST half flips to PASS; R01–R03, R14 evidence.
 
-### TP-M1.1 — Acquire (gated: G1 confirmed)
+**Preflight executed 2026-12-21:** evidence recorded in [2026-12-21-tp-m1-preflight-evidence.md](2026-12-21-tp-m1-preflight-evidence.md). Synthetic smoke PASS; G0 local-REST half PASS; D03 contract identity resolved; U1/G1 rights confirmation and explicit TP-M1.1 go-ahead recorded. Open (maintainer/user actions): authoritative dated CME Sep–Dec 2026 schedule (U2; calendar hash pin deferred to TP-M1.2 with it); TimescaleDB startup + `MARKET_DATA_DB_*` password export (U3).
+
+### TP-M1.1 — Acquire (gate: U1 confirmed; go-ahead recorded 2026-12-21)
 
 Tasks: extend `MassiveHistoricalProvider`/acquisition stack for MNQZ6 — historical contract lookup by product_code+as-of date; calendar-resolved UTC bounds (no naive midnight filters); `resolution=1min`, `window_start.gte/lt`, `sort=window_start.asc`, `limit=50000`; follow `next_url` to completion with host/path allowlist validation; pacing ≤4 requests/min with 429 Retry-After backoff, bounded retry, 401/403 = blocked; durable archive-before-checkpoint ordering; secret-free logs/manifests.
 

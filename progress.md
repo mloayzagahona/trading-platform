@@ -44,7 +44,8 @@ First real-data end-to-end backtest milestone: actual MNQZ6, November 2026 evalu
 | Item | Artifact | Status |
 | --- | --- | --- |
 | Specification | [M1 Historical Backtesting v0.1](specifications/Platform/TradingPlatform-M1-HistoricalBacktesting-Specification-v0.1.md) | Proposed |
-| Execution plan | [2026-12-21 TP-M1 plan](docs/plans/2026-12-21-tp-m1-historical-backtesting-plan.md) | **Draft** — awaiting maintainer approval |
-| Gates | G0 partial (connector probe PASS); G1 rights PENDING (maintainer written confirmation); G2–G6 PENDING | See plan §3 |
+| Execution plan | [2026-12-21 TP-M1 plan](docs/plans/2026-12-21-tp-m1-historical-backtesting-plan.md) | **Ready** — approved 2026-12-21 |
+| TP-M1.0 preflight | [2026-12-21 preflight evidence](docs/plans/2026-12-21-tp-m1-preflight-evidence.md) | Executed 2026-12-21 — synthetic smoke PASS (exit 0); G0 local-REST/pagination PASS; D03 MNQZ6 identity resolved; §5.2 overlay gap documented; U1/G1 rights confirmation and TP-M1.1 go-ahead recorded. **Open (maintainer/user):** authoritative dated CME Sep–Dec 2026 schedule (U2); TimescaleDB startup + `MARKET_DATA_DB_*` export (U3) |
+| Gates | G0 **PASS** (connector probe + local REST probes 2026-12-21); G1 rights **CONFIRMED** (U1, 2026-12-21; calendar/db pending U2/U3); G2–G6 PENDING | See plan §3, [preflight evidence](docs/plans/2026-12-21-tp-m1-preflight-evidence.md) |
 
-Sequencing: TP-M1.0 (inventory/preflight; no spend, no persistence) starts on plan approval; TP-M1.1+ real-data work additionally requires the recorded G1 rights confirmation. The D6 governance tooling is already on `main` and is reused by TP-M1.2/TP-M1.6.
+Sequencing: TP-M1.0 (inventory/preflight; no spend, no persistence) was executed 2026-12-21 on maintainer directive — read-only probes only, no vendor data persisted, no code changed. U1/G1 written rights confirmation (`MASSIVE-TOS-2026-11-24/2026-11-03+CME-ADDENDUM-2026-06`) and explicit TP-M1.1 go-ahead are recorded 2026-12-21; U2 calendar schedule and U3 TimescaleDB remain open for TP-M1.2+. The D6 governance tooling is already on `main` and is reused by TP-M1.2/TP-M1.6.
