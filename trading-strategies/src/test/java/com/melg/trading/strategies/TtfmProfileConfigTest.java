@@ -35,6 +35,18 @@ class TtfmProfileConfigTest {
   }
 
   @Test
+  void warmupRequirementRecordsNativeLookbacks() {
+    var requirement = TtfmProfileConfig.defaults(TtfmProfileConfig.PROFILE_ID).warmupRequirement();
+    assertEquals(TtfmProfileConfig.PROFILE_ID, requirement.profileId());
+    assertEquals(TtfmProfileConfig.SPEC_VERSION, requirement.profileVersion());
+    assertEquals(25, requirement.dailyBiasPoiBars());
+    assertEquals(22, requirement.m15ContextBars());
+    assertEquals(5, requirement.h4WickAlignmentBars());
+    assertEquals(20, requirement.h4ObjectiveBars());
+    assertEquals(1, requirement.h1InvalidationBars());
+  }
+
+  @Test
   void buildsEffectiveExecutionIdentityFromConfiguredInstrumentAndQuantity() {
     var config =
         TtfmProfileConfig.forInstrument(

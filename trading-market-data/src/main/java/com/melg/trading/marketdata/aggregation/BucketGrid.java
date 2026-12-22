@@ -1,6 +1,7 @@
 package com.melg.trading.marketdata.aggregation;
 
 import com.melg.trading.core.Timeframe;
+import com.melg.trading.core.strategy.TradingSessionCalendar.SessionWindow;
 import com.melg.trading.marketdata.calendar.CalendarSession;
 import com.melg.trading.marketdata.calendar.YamlExchangeCalendar;
 import java.time.Instant;
@@ -25,10 +26,13 @@ final class BucketGrid {
 
   /** Builds the bucket grid for one configured timeframe from the YAML-backed calendar. */
   static BucketGrid forTimeframe(YamlExchangeCalendar calendar, Timeframe timeframe) {
-    Objects.requireNonNull(calendar, "calendar");
+    return forSessions(Objects.requireNonNull(calendar, "calendar").sessions(), timeframe);
+  }
+
+  static BucketGrid forSessions(List<CalendarSession> sessions, Timeframe timeframe) {
     Objects.requireNonNull(timeframe, "timeframe");
     List<BucketSpec> buckets = new ArrayList<>();
-    for (CalendarSession session : calendar.sessions()) {
+    for (CalendarSession session : sessions) {
       List<Instant> minutes = session.tradingMinutes();
       if (timeframe == Timeframe.DAY_1) {
         buckets.add(wholeSessionBucket(session.tradingDay(), minutes));
@@ -37,6 +41,13 @@ final class BucketGrid {
       }
     }
     return new BucketGrid(buckets);
+  }
+
+  List<SessionWindow> completeWindows() {
+    return buckets.stream()
+        .filter(bucket -> !bucket.truncated())
+        .map(bucket -> new SessionWindow(bucket.firstMinute(), bucket.closeAt()))
+        .toList();
   }
 
   /** Returns the bucket for a minute already known to belong to this trading day. */

@@ -1,5 +1,6 @@
 package com.melg.trading.strategies;
 
+import com.melg.trading.core.backtesting.WarmupRequirement;
 import java.math.BigDecimal;
 import java.time.LocalTime;
 import java.util.Map;
@@ -33,6 +34,12 @@ public record TtfmProfileConfig(
   public static final String REQUIRED_WICK_CONFIRMATION = "FOUR_HOUR_CLOSURE";
   public static final String REQUIRED_SMT_MODE = "OFF";
   public static final String REQUIRED_SELECTION = "FIXED_4H_15M";
+
+  private static final int DAILY_BIAS_POI_BARS = 25;
+  private static final int M15_CONTEXT_BARS = 22;
+  private static final int H4_WICK_ALIGNMENT_BARS = 5;
+  private static final int H4_OBJECTIVE_BARS = 20;
+  private static final int H1_INVALIDATION_BARS = 1;
 
   private static final Set<String> SUPPORTED_SETTINGS =
       Set.of(
@@ -122,6 +129,23 @@ public record TtfmProfileConfig(
         REQUIRED_WICK_CONFIRMATION,
         REQUIRED_SMT_MODE,
         REQUIRED_SELECTION);
+  }
+
+  /**
+   * Returns structural history minima, not a guarantee of qualifying setup evidence. The D1 count
+   * covers 20 prior positions, two left neighbors, and three formation bars. The M15 count covers
+   * 20 center positions and two left neighbors; right-side confirmation uses bars inside that
+   * horizon.
+   */
+  public WarmupRequirement warmupRequirement() {
+    return new WarmupRequirement(
+        PROFILE_ID,
+        SPEC_VERSION,
+        DAILY_BIAS_POI_BARS,
+        M15_CONTEXT_BARS,
+        H4_WICK_ALIGNMENT_BARS,
+        H4_OBJECTIVE_BARS,
+        H1_INVALIDATION_BARS);
   }
 
   /** Builds effective profile execution identity from validated instrument and backtest facts. */
