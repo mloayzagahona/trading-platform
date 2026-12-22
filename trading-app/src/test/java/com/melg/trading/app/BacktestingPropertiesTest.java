@@ -100,6 +100,13 @@ class BacktestingPropertiesTest {
         Instant.parse("2026-03-09T14:00:00Z"), properties.toConfiguration().evaluationStart());
   }
 
+  @Test
+  void offsetBearingMinuteAlignedEvaluationStartIsAccepted() {
+    var properties = evaluationStart("2026-11-01T00:00:00-04:00");
+    assertEquals(
+        Instant.parse("2026-11-01T04:00:00Z"), properties.toConfiguration().evaluationStart());
+  }
+
   private static BacktestingProperties evaluationStart(String value) {
     return new BacktestingProperties(
         "10000.00",
