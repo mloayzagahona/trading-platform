@@ -5,6 +5,7 @@
 | Version | 0.1 |
 | Date | 2026-12-20 |
 | Status | Proposed integration and acceptance specification |
+| Gate status (synced 2026-12-21) | G0 PASS; G1 APPROVED; G2–G6 PENDING |
 | Milestone | TP-M1 — first real-data end-to-end backtest |
 | Execution mode | BACKTEST_ONLY |
 | Stack | Java 25, Spring Boot 4.x, Maven, TA4J, PostgreSQL/TimescaleDB, JUnit 5, Testcontainers |
@@ -558,7 +559,7 @@ Treat existing implementation as starting point, not greenfield rewrite. Each pa
 | TP-M1.1 — Acquire | Reuse/add Massive adapter, historical contract lookup, corrected bounds, pagination/checkpoints, pacing | Authorized archive and canonical generation candidate; R03–07 |
 | TP-M1.2 — Certify and publish | Calendar reconciliation, all seven aggregates SQL/Java parity, COPY, snapshot publication and failure recovery | Pinned PUBLISHED generation with zero unresolved relevant issues; R07–13 |
 | TP-M1.3 — Bridge and warm | Bind DB repository to POC SPI, validate effective profile, causal ordering, warmup and CSV equivalence | Same synthetic traces DB/CSV; R14–16,R29 |
-| TP-M1.4 — Golden fixtures | Independently annotate actual examples; synthetic strategy/simulator oracles and full coverage map | Expected/actual fixture evidence, required labels; R17–22,R26 |
+| TP-M1.4 — Golden fixtures and rule coverage | Independently annotate actual examples; synthetic strategy/simulator oracles and full coverage map | Expected/actual fixture evidence, required labels; R17–22,R26 |
 | TP-M1.5 — Historical run | Frozen November run, execute full replay, collect reports and costs | Completed baseline or transparent failure; R19–23,R30 |
 | TP-M1.6 — Acceptance | Fresh-JVM repeat, prefix checks, optional independent vendor comparison, report | All mandatory gates below reviewed; R24–31 |
 
@@ -568,8 +569,8 @@ Recommended delivery order: thin synthetic end-to-end before authorized real ing
 
 | Gate | Mandatory threshold | Current status |
 |---|---|---|
-| G0 — Connectivity | Contract and M1 response/pagination verified | Connector probe PASS; local REST/entitlement PENDING |
-| G1 — Rights and readiness | Written scoped data authorization, approved calendar/metadata/profile policies, local DB and synthetic CI | PENDING |
+| G0 — Connectivity | Contract and M1 response/pagination verified | **PASS** — connector probe and local REST probes recorded 2026-12-21 |
+| G1 — Rights and readiness | Written scoped data authorization, approved calendar/metadata/profile policies, local DB and synthetic CI | **APPROVED** — maintainer approval recorded 2026-12-21; U1–U4 closed; no external vendor correspondence attached |
 | G2 — Certified snapshot | 0 conflicting/duplicate canonical keys, invalid OHLC, off-tick bars, unresolved relevant active gaps; exact SQL/Java seven-frame parity; atomic publish | PENDING; basic connector checks only |
 | G3 — Correctness | Required EARS scenarios pass, native coverage reviewed, all mandatory synthetic and approved real fixtures pass; valid positive entries verified | PENDING |
 | G4 — Baseline execution | Frozen evaluation run completes, 0 look-ahead violations, 0 real orders, all decisions/order transitions traceable, no unresolved unexplained exposure | PENDING |
@@ -594,10 +595,10 @@ Overall statuses: SYNTHETIC_ONLY (no qualified historical snapshot or labels), B
 | TP-M1-D08 | FinBERT/SMT/VFI experiments deferred | Separate profiles after baseline, preserve pluggability |
 | TP-M1-D09 | No parameter fitting on November baseline | Freeze config and separate later holdout/research plans |
 
-Open items that genuinely block execution: local key entitlement and storage rights; official dated exchange schedule including anomalies; actual repository/config mapping; reviewed native unresolved policy definitions; known historical trade examples and their exact labels; adequate lookback; snapshot publishing. Do not turn any into a silent default.
+Open items that still block completion: reviewed native unresolved policy definitions (plan 4.2/D-R8); known historical trade examples and their exact labels (plan 4.4/D-R3/D-R4); adequate lookback and certified snapshot publishing (TP-M1.2); and production composition of the licensed acquisition path. Rights approval (U1), pinned calendar (U2), local DB readiness (U3), and preflight records (U4) are recorded; do not turn remaining items into silent defaults.
 
-No code has been changed, no local ingestion or TimescaleDB load performed, no full historical dataset exported, no official holiday schedule certified, no manual golden labels created and no historical TTFM result verified by this document. The prior connector probe supports connectivity and basic OHLCV checks only; actual REST authorization and provider plan terms may differ. Simulation is an OHLC approximation and cannot establish queue/market-liquidity fidelity.
+Initial proposal note (2026-12-20): no code had been changed, no local ingestion or TimescaleDB load performed, no full historical dataset exported, no official holiday schedule certified, no manual golden labels created, and no historical TTFM result verified by this document. The prior connector probe supported connectivity and basic OHLCV checks only. Status update (2026-12-21): G0 PASS; G1 APPROVED; TP-M1.0, TP-M1.1, and TP-M1.3 recorded with synthetic implementation; TP-M1.2, task 4.4, TP-M1.5, and TP-M1.6 remain pending. Simulation is an OHLC approximation and cannot establish queue/market-liquidity fidelity.
 
-**Next action:** Execute TP-M1.0 against the existing repositories and obtain one or more user-verified MNQ trade dates with exact setup annotations; then run the authorized acquisition/publication and golden fixture pipeline.
+**Next action:** complete TP-M1.2 certified snapshot and production composition; obtain verified MNQ trade labels for TP-M1.4; then run the TP-M1.5 November baseline and TP-M1.6 acceptance.
 
-Revision 0.1 — initial milestone integration and acceptance proposal, based on existing POC, target architecture, MarketDataPlatform v0.2, native TTFM v0.7 and Massive probe observations.
+Revision 0.1 — initial milestone integration and acceptance proposal, based on existing POC, target architecture, MarketDataPlatform v0.2, native TTFM v0.7 and Massive probe observations. Gate status and task mapping synced with the TP-M1 execution plan on 2026-12-21.

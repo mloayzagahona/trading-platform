@@ -2,7 +2,7 @@
 
 | Attribute | Value |
 |---|---|
-| Status | **ready** — approved 2026-12-21; preflight recorded; **G1 APPROVED** (U1–U4 closed); TP-M1.1 implemented as a host class verified synthetically including calendar-bounds planner wiring (`29e9e50`); production composition pending |
+| Status | **ready** — approved 2026-12-21; preflight recorded; **G0 PASS**; **G1 APPROVED** (U1–U4 closed); TP-M1.1 and TP-M1.3 implemented synthetically; TP-M1.4 tasks 4.1–4.3 implemented with D-R8 review pending; TP-M1.2, 4.4, TP-M1.5, and TP-M1.6 pending; production composition pending |
 | Date | 2026-12-21 |
 | Specification | [TradingPlatform-M1-HistoricalBacktesting-Specification-v0.1.md](../../specifications/Platform/TradingPlatform-M1-HistoricalBacktesting-Specification-v0.1.md) (Proposed, 2026-12-20) |
 | Companion analysis | [_bmad-output/m1-trading-business-analysis.md](../../_bmad-output/m1-trading-business-analysis.md) |
@@ -90,9 +90,9 @@ Decomposition rules: a subtask is the smallest unit carrying its own test cycle 
 
 - [x] **1.1** Historical contract lookup (product_code + as-of date) in the `MassiveHistoricalProvider` path — deliverable: as-of resolution returns pinned MNQZ6 metadata — verify: T03 (stub HTTP)
 - [x] **1.2** Calendar-resolved UTC bounds, no naive midnight filters — deliverable: bounds derivation correct on holiday/early-close edges — verify: T04
-- [x] **1.3** Paged fetch: `resolution=1min`, `window_start.gte/lt`, `sort=window_start.asc`, `limit=50000`, `next_url` with host/path allowlist — deliverable: full stub-window fetch, key never in logs — verify: T05
+- [x] **1.3** Paged fetch: `resolution=1min`, `window_start.gte/lt`, `sort=window_start.asc`, `limit=50000`, `next_url` with host/path allowlist — deliverable: full stub-window fetch, key never in logs — verify: T05, T07 (`MinutePages` normalization)
 - [x] **1.4** Pacing + resilience: ≤4 requests/min, 429 Retry-After backoff, bounded retry, 401/403 = blocked — deliverable: stub 429/401 scenarios behave per spec — verify: T06
-- [x] **1.5** Durable ordering: archive-before-checkpoint, no partial data on any failure path — deliverable: crash-injection recovery test green — verify: T07
+- [x] **1.5** Durable ordering: archive-before-checkpoint, no partial data on any failure path — deliverable: crash-injection recovery test green — verify: T06 (crash/restart recovery)
 - [x] **1.6** Package close: secret-free logs/manifests audit + verify/smoke evidence — deliverable: evidence line in `progress.md` — verify: `./mvnw -B verify`
 
 **Implementation note (corrected):** `TpM1Acquisition` is an implemented host class verified synthetically; it is constructed only in tests, and no production Spring/application composition invokes `TpM1Acquisition`, `resolveContract`, or the pinned calendar. `CalendarLoader.loadPinned` verifies SHA-256 and `TpM1Acquisition` uses it, but the production CSV replay app (`TradingApplication`/`MarketDataProperties`) verifies only the calendar version. Production composition remains pending; per D3 spec no new CLI subcommand is added. G1 is APPROVED; licensed acquisition/persistence is unblocked on rights, with production composition still pending.
@@ -114,12 +114,12 @@ Decomposition rules: a subtask is the smallest unit carrying its own test cycle 
 - [x] **3.3** Warmup lifecycle: no entries, no ledger contributions, causal state preserved at boundary — deliverable: boundary-trace test green — verify: T16 (`StrategyInput.warmup`/`evaluation-start`, `TtfmStrategyInstanceTest`, P3/P4 fixture replay tests)
 - [x] **3.4** CSV↔DB trace equivalence — deliverable: identical synthetic traces via both paths (E01, E02) — verify: T17, T30 (`SnapshotBarSource`, `CsvDbBacktestParityTest`, `ResearchReplayParityTest`, `P3CompositionTest`)
 
-**TP-M1.4 — Fixtures and rule coverage (4.1–4.3 synthetic-only: no G1 needed; 4.4 user-gated)**
+**TP-M1.4 — Golden fixtures and rule coverage (4.1–4.3 synthetic-only: no G1 needed; 4.4 user-gated)**
 
 - [x] **4.1** Synthetic oracle suite with exact §8.1 numbers — buy continuation stop 20000, protection 19990, gap-through entry 20000.25, target 20020.75, stop exit 19989.50; gross −21.50, fees 0.80, spread ledger 0.50, net −22.80 — plus T21/T22 ambiguity cases, T23 ledger accounting — deliverable: oracle suite green (`TpM1SyntheticOracleTest` plus existing simulator/ambiguity/ledger tests)
 - [x] **4.2** `native-rule-coverage.csv` from installed P3 code + archived fixtures; freeze CISD interleaving, objective precedence, EQ/4H-wick context definitions with algorithm version — deliverable: coverage map → **maintainer review (D-R8)** — generated at `docs/plans/2026-12-21-tp-m1-native-rule-coverage.csv`; D-R8 review pending
 - [x] **4.3** Rule fixtures T18–T20 (bias/wick/alignment) + lifecycle T24 — verify: T18–T20, T24 (`TtfmDetectorProviderTest`, `TtfmStrategyInstanceTest`, `BacktestingEngineTest`, `P3NegativeFixtureTest`; consumed-objective cancellation fix)
-- [ ] **4.4** Real-label sourcing workstream (user supplies verified annotated MNQ/MNQZ6 examples; ≥14-day blind relabel before any source-fidelity claim, D-R3/D-R4) — deliverable: G3 real half resolves
+- [ ] **4.4** Real-label sourcing workstream (user supplies verified annotated MNQ/MNQZ6 examples; ≥14-day blind relabel before any source-fidelity claim, D-R3/D-R4) — deliverable: G3 real half resolves — verify: T28
 
 **TP-M1.5 — November baseline run**
 
@@ -132,7 +132,7 @@ Decomposition rules: a subtask is the smallest unit carrying its own test cycle 
 - [ ] **6.1** Two-fresh-JVM canonical digest equality + causal prefix parity with perturbed suffix (E06, E07) — deliverable: reproducibility evidence → **G5** — verify: T26, T27
 - [ ] **6.2** Fault-injection FAILED path + revocation/recovery drill (D6 tooling) — deliverable: drill evidence → **G6** — verify: T31
 - [ ] **6.3** Performance record vs <600s MDP target under approved quota — deliverable: perf evidence — verify: T32
-- [ ] **6.4** Databento comparison recorded `SKIPPED: not authorized in milestone scope` (D-R7, R28) — deliverable: report line
+- [ ] **6.4** Databento comparison recorded `SKIPPED: not authorized in milestone scope` (D-R7, R28) — deliverable: report line — verify: T29
 - [ ] **6.5** `acceptance-report.md` carrying the D-R6 zero-trade clause + "edge NOT_ESTABLISHED" line; all gates reviewed — deliverable: `HISTORICAL_INTEGRATION_ACCEPTED` or honest `FAILED`/`BLOCKED`/`SYNTHETIC_ONLY` (never a silent success claim, R27)
 
 **Critical path:** U1 → 1.1–1.6 → 2.4 → 2.7 (G2) → 3.1–3.4 → 5.1–5.3 (G4) → 6.x. Off-path: U2 → 2.1–2.2 (prepare as soon as the schedule exists); 4.1–4.3 are synthetic-only but still await the go-ahead per D-R11. U1 is approved and the explicit maintainer implementation go-ahead is recorded.
@@ -181,7 +181,7 @@ Tasks:
 3. Rule fixtures T18–T20 (bias/wick/alignment), lifecycle T24.
 4. **Parallel fixture-sourcing workstream (D-R3/D-R4):** maintainer supplies verified annotated MNQ/MNQZ6 examples when available; otherwise synthetic-only until labels exist; ≥14-day blind relabel before any source-fidelity claim. **G3 remains PENDING for real labels; G3 synthetic half can pass.**
 
-**EARS:** R17–R22, R26. **Exit:** synthetic oracle suite + coverage map reviewed; real-label gate status explicitly recorded.
+Tests: T18–T24, T28. **EARS:** R17–R22, R26. **Exit:** synthetic oracle suite + coverage map reviewed; real-label gate status explicitly recorded.
 
 ### TP-M1.5 — Historical run (November baseline)
 
