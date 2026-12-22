@@ -100,6 +100,11 @@ class TimescaleM1StagerAccessTest {
       assertEquals(Status.REJECTED, reconciled.status(), () -> String.valueOf(reconciled));
       assertEquals("M1_INPUT_INVALID", reconciled.category());
     }
+    for (StagingResult result :
+        List.of(stager.stage(null, missing), stager.reconcile(null, missing))) {
+      assertEquals(Status.REJECTED, result.status(), () -> String.valueOf(result));
+      assertEquals("M1_INPUT_INVALID", result.category());
+    }
     assertEquals(0, gateCalls.get());
   }
 

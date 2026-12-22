@@ -162,8 +162,10 @@ final class RangeFetchLoop {
         try {
           raw = provider.fetch(query, this::recordAttempt);
         } catch (UncheckedIOException e) {
+          requireAccess.run();
           throw e.getCause();
         } catch (AcquisitionException e) {
+          requireAccess.run();
           if (e.category() != MD_DEADLINE && durable) save();
           throw e;
         }

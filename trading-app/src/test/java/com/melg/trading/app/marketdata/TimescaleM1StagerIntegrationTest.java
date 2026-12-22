@@ -3,6 +3,7 @@ package com.melg.trading.app.marketdata;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.melg.trading.app.DatabaseReadiness;
+import com.melg.trading.core.marketdata.AccessScope.Operation;
 import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
 import com.melg.trading.core.marketdata.AcquisitionPlan;
 import com.melg.trading.core.marketdata.AcquisitionPlan.ContractCandidate;
@@ -17,6 +18,7 @@ import com.melg.trading.marketdata.acquisition.AcquisitionLifecycle;
 import com.melg.trading.marketdata.acquisition.AcquisitionRunner;
 import com.melg.trading.marketdata.acquisition.CollectionOutcome;
 import com.melg.trading.marketdata.acquisition.RawPageArchive;
+import com.melg.trading.marketdata.governance.EntitlementEvidence;
 import com.melg.trading.marketdata.governance.EntitlementGate;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
 import java.math.BigDecimal;
@@ -32,6 +34,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TimeZone;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -104,6 +107,26 @@ class TimescaleM1StagerIntegrationTest {
 
   @Test
   void stagesD3WrittenArtifactsWithPerPlanStagerMetadata() throws Exception {
+    DatasetId first = new DatasetId("aaaa0000-0000-0000-0000-000000000021");
+    DatasetId second = new DatasetId("aaaa0000-0000-0000-0000-000000000022");
+    var clock = Clock.fixed(START, ZoneOffset.UTC);
+    var gate =
+        new EntitlementGate(
+            scope ->
+                scope.datasetId().equals(scope.inputReference()) ? Origin.LICENSED : Origin.UNKNOWN,
+            (scope, now) ->
+                Optional.of(
+                    new EntitlementEvidence(
+                        "synthetic-writer-test",
+                        "acct",
+                        "massive",
+                        Set.of(Operation.STORE),
+                        Set.of(first.value(), second.value()),
+                        null,
+                        START,
+                        START.plusSeconds(1),
+                        true)));
+    var writer = writerSource();
     var runner =
         new AcquisitionRunner(
             (DataAccessGate) (scope, at) -> {},
@@ -112,16 +135,10 @@ class TimescaleM1StagerIntegrationTest {
             new AcquisitionCheckpoint(root),
             metadata ->
                 new TimescaleM1Stager(
-                    metadata,
-                    writerSource(),
-                    new EntitlementGate(
-                        scope -> Origin.SYNTHETIC, (scope, now) -> Optional.empty()),
-                    new DatabaseReadiness(writerSource(), WRITER)),
+                    metadata, writer, gate, new DatabaseReadiness(writer, WRITER), clock),
             root,
             START.plus(Duration.ofHours(1)),
-            Clock.fixed(START, ZoneOffset.UTC));
-    DatasetId first = new DatasetId("aaaa0000-0000-0000-0000-000000000021");
-    DatasetId second = new DatasetId("aaaa0000-0000-0000-0000-000000000022");
+            clock);
 
     CollectionOutcome firstResult = runner.collect(plan("plan-int-1", START, END), first);
     CollectionOutcome secondResult =
@@ -171,7 +188,7 @@ class TimescaleM1StagerIntegrationTest {
         "a".repeat(64),
         30,
         "fp-" + id,
-        "synthetic",
+        "massive",
         "acct",
         List.of(new OpenSession(tradingDate, interval)),
         5,

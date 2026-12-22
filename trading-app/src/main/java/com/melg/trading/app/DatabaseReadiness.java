@@ -39,6 +39,10 @@ public final class DatabaseReadiness {
     this.role = role;
   }
 
+  boolean writerRole() {
+    return DatabaseProfileProperties.WRITER.equals(role);
+  }
+
   public void verify() {
     try (var connection = source.getConnection()) {
       require(
@@ -112,9 +116,7 @@ public final class DatabaseReadiness {
           "unexpected direct base relation permissions");
       require(
           connection,
-          DatabaseProfileProperties.WRITER.equals(role)
-              ? WRITER_INTERFACE_ACCESS_CHECK
-              : READER_INTERFACE_DENIED_CHECK,
+          writerRole() ? WRITER_INTERFACE_ACCESS_CHECK : READER_INTERFACE_DENIED_CHECK,
           "DB_ROLE",
           "controlled staging grants do not match the selected role");
       if (!DatabaseProfileProperties.WRITER.equals(role)) {

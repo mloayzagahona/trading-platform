@@ -19,8 +19,12 @@ public final class RealDataReadiness {
       throw new DataAccessDeniedException(Reason.INVALID_REQUEST);
     }
     gate.requireLicensed(scope, now);
+    requirePurge(scope.datasetId(), evidence, now);
+  }
+
+  public static void requirePurge(String datasetId, PurgeEvidence evidence, Instant now) {
     if (evidence == null
-        || !evidence.datasetId().value().equals(scope.datasetId())
+        || !evidence.datasetId().value().equals(datasetId)
         || evidence.recordedAt().isAfter(now)
         || !evidence.complete()) {
       throw new DataAccessDeniedException(Reason.UNCOVERED_SCOPE);

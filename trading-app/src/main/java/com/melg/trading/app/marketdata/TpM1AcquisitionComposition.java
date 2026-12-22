@@ -13,6 +13,9 @@ import java.time.Clock;
  * Host-supplied collaborators for the production acquisition composition. Absent or incomplete
  * instances are accepted here and fail closed at the host boundary; the nine-argument canonical
  * constructor is the host/test provider-injection seam.
+ *
+ * <p>Hosts that share one Massive account must use the same {@code pacingDirectory} so all requests
+ * count against one durable budget.
  */
 public record TpM1AcquisitionComposition(
     Path acquisitionRoot,
@@ -42,7 +45,7 @@ public record TpM1AcquisitionComposition(
         revocationGate,
         stagerFactory,
         clock,
-        (apiKey, directory) -> new MassiveHistoricalProvider(apiKey, directory),
+        (apiKey, directory) -> new MassiveHistoricalProvider(apiKey, directory, clock),
         System::getenv);
   }
 

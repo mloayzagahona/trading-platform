@@ -41,7 +41,7 @@ import tools.jackson.databind.json.JsonMapper;
  * exposes staged data to the reader.
  *
  * <p>Java-side access decisions use the injected {@link Clock}, while the database revocation gate
- * uses the database transaction clock; production clocks must stay synchronized.
+ * uses the database wall clock; production clocks must stay synchronized.
  */
 public final class TimescaleM1Stager implements DatasetStager {
   private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -216,7 +216,7 @@ public final class TimescaleM1Stager implements DatasetStager {
   }
 
   private static String uuidOf(DatasetId id) {
-    String value = id.value();
+    String value = id == null ? null : id.value();
     if (value == null || !UUID_PATTERN.matcher(value).matches()) {
       throw new IllegalArgumentException("dataset ID must be a UUID");
     }
@@ -276,13 +276,11 @@ public final class TimescaleM1Stager implements DatasetStager {
         return StagingResult.staged(stagedDataset(id, verified));
       } catch (Throwable ex) {
         rollback(connection);
-        if (ex instanceof DataAccessDeniedException) {
-          return StagingResult.rejected("DATA_ACCESS_DENIED", "STORE entitlement denied");
-        }
+        if (accessDenied(ex)) return denied();
         if (ex instanceof StageInterruptedException) {
           return StagingResult.retryable("interrupted before commit");
         }
-        return probeAfterFailure(id, verified, uuid, ex);
+        return probeAfterFailure(id, verified, uuid);
       }
     } catch (SQLException ex) {
       return StagingResult.unavailable("DB_UNREACHABLE", "database unavailable");
@@ -489,8 +487,19 @@ public final class TimescaleM1Stager implements DatasetStager {
 
   /* ---------------- uncertain acknowledgement ---------------- */
 
-  private StagingResult probeAfterFailure(
-      DatasetId id, VerifiedArtifact verified, String uuid, Throwable cause) {
+  private StagingResult probeAfterFailure(DatasetId id, VerifiedArtifact verified, String uuid) {
+    try {
+      requireAccess(id);
+      return probeCommittedStage(id, verified, uuid);
+    } catch (Throwable ex) {
+      return accessDenied(ex)
+          ? denied()
+          : StagingResult.unavailable("DB_UNREACHABLE", "database unavailable");
+    }
+  }
+
+  private StagingResult probeCommittedStage(DatasetId id, VerifiedArtifact verified, String uuid)
+      throws SQLException {
     try (Connection connection = source.getConnection()) {
       connection.setAutoCommit(true);
       GenerationState state = readGenerationState(connection, uuid);
@@ -505,18 +514,16 @@ public final class TimescaleM1Stager implements DatasetStager {
               "M1_KEY_CONFLICT", "dataset ID already staged with different content");
         }
         // MISMATCH: apply quarantine via a fresh committed transaction.
+        requireAccess(id);
         try (Connection probe = source.getConnection()) {
           probe.setAutoCommit(false);
           try {
             stageSql.quarantine(probe, uuid);
+            requireAccess(id);
             probe.commit();
-          } catch (Throwable inner) {
-            try {
-              probe.rollback();
-            } catch (SQLException ignored) {
-              // best effort
-            }
-            throw new IllegalStateException("quarantine commit failed", inner);
+          } catch (SQLException | RuntimeException ex) {
+            rollback(probe);
+            throw ex;
           }
         }
         return StagingResult.quarantined("M1_MISMATCH", "stored stage mismatch");
@@ -528,9 +535,16 @@ public final class TimescaleM1Stager implements DatasetStager {
         return StagingResult.rejected("M1_MISMATCH", "generation is not stageable");
       }
       return StagingResult.retryable("interrupted before commit");
-    } catch (Throwable ex) {
-      return StagingResult.unavailable("DB_UNREACHABLE", "database unavailable");
     }
+  }
+
+  private static boolean accessDenied(Throwable failure) {
+    return failure instanceof DataAccessDeniedException
+        || (failure instanceof SQLException sql && "MD006".equals(sql.getSQLState()));
+  }
+
+  private static StagingResult denied() {
+    return StagingResult.rejected("DATA_ACCESS_DENIED", "STORE entitlement denied");
   }
 
   /* ---------------- JSON & escape helpers ---------------- */

@@ -555,6 +555,34 @@ class TimescaleM1StagerTest {
   }
 
   @Test
+  void databaseSuspensionRejectsStagingWhenJavaGateAllowsIt() throws Exception {
+    String id = "aaaa0000-0000-0000-0000-000000000014";
+    Path artifact = base.resolve("snapshots").resolve(GENERATION_A);
+    writeArtifact(artifact, bars());
+    var stager =
+        stagerWith(
+            () -> {},
+            () -> {
+              try {
+                executeAsMigrator(
+                    "INSERT INTO market_data.access_revocation (dataset_id, effective_at) VALUES ('"
+                        + id
+                        + "', clock_timestamp())");
+              } catch (SQLException ex) {
+                throw new AssertionError(ex);
+              }
+            });
+
+    StagingResult result = stager.stage(new DatasetId(id), artifact);
+
+    assertEquals(Status.REJECTED, result.status(), () -> String.valueOf(result));
+    assertEquals("DATA_ACCESS_DENIED", result.category());
+    assertEquals(0, generationState(id));
+    assertEquals(0, candleRowCount(id));
+    assertEquals(0, currentPointerCount(id));
+  }
+
+  @Test
   void wrongDigestQuarantinesStage() throws Exception {
     String id = ID_3;
     Path artifact = base.resolve("snapshots").resolve(GENERATION_A);
