@@ -200,6 +200,8 @@ docker run --rm --network none \
 
 The CLI exits `0`, reports `ReplayCompleted orders=4` and `RunDirectory=/results/run-0001`, and the closed trade has net P&L `-4.30`, planned risk `6.30`, and final equity `9995.70`. Repeating the run in another results parent produces the same `canonicalHash` and identical `backtest-results.json`. A failed P4 run exits nonzero and leaves only a `FAILED` `run-manifest.json` in an allocated run directory. Legacy runs without `trading.backtesting` keep the `manifest.json` behavior above.
 
+`--trading.backtesting.evaluation-start` (optional) sets the warmup boundary: bars before this instant replay without producing entries, ledger contributions, or reporting artifacts, while causal state is preserved across the boundary. The value must be an offset-bearing ISO-8601 instant aligned to a whole UTC minute (for example `2026-11-01T00:00:00-04:00`); absent means no warmup boundary and the full range evaluates.
+
 ## JadeCap profile
 
 JadeCap is disabled by default. To enable it in a backtest, include `JADECAP_POC_H1_M5` in `--trading.strategies.enabled-profile-ids` and include `1h` and `5m` in `--trading.market-data.timeframes`. H1 supplies the setup, the M5 grid supplies the session cutoff, and M1 bars are replayed automatically. Keep TTFM's other timeframes when running both profiles. The fixed priorities are TTFM `50` and JadeCap `60`, with the lower value winning same-direction conflicts. Set `--trading.strategies.jadecap.location-lookback=<1–120>` to override the default of 12 completed H1 bars.

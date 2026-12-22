@@ -244,7 +244,7 @@ trading:
       enabled: false
   backtesting:
     warmup-start-session: '2026-10-01'
-    evaluation-start-session: '2026-11-01'
+    evaluation-start: '2026-11-01T00:00:00-04:00'
     evaluation-end-session-exclusive: '2026-12-01'
     initial-capital: '10000.00'
     quantity: 1

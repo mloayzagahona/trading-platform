@@ -2,14 +2,14 @@
 
 ## 0. Document metadata
 
-`SPEC-M1-ACQ-001` v0.1 **DRAFT** · Production composition for TP-M1 task 1.7 · Local `BACKTEST_ONLY`; synthetic verification only; this document does not authorize or claim a licensed run.
+`SPEC-M1-ACQ-001` v0.1 **APPROVED** · Production composition for TP-M1 task 1.7 · Local `BACKTEST_ONLY`; synthetic verification only; this document does not authorize or claim a licensed run.
 
 | Attribute | Value |
 |---|---|
 | Specification ID | `SPEC-M1-ACQ-001` |
 | Version | 0.1 |
 | Date | 2026-12-21 |
-| Status | DRAFT |
+| Status | APPROVED |
 | Milestone / task | TP-M1.1 / task 1.7 production composition for the licensed acquisition host |
 | Execution mode | `BACKTEST_ONLY` |
 | Primary instrument | Actual MNQ December 2026 contract, Massive ticker `MNQZ6` |
@@ -27,7 +27,7 @@
 | S7 | Approved design decisions recorded during the task 1.7 grilling on 2026-12-21: host-supplied fail-closed composition, no new CLI/property namespace, explicit runtime inputs, host-supplied governance evidence, and synthetic test seams. |
 | S8 | Existing implementation anchors: [TradingApplication](../../trading-app/src/main/java/com/melg/trading/app/TradingApplication.java), [SnapshotProfileConfiguration](../../trading-app/src/main/java/com/melg/trading/app/SnapshotProfileConfiguration.java), [SnapshotComposition](../../trading-app/src/main/java/com/melg/trading/app/marketdata/SnapshotComposition.java), [TpM1Acquisition](../../trading-app/src/main/java/com/melg/trading/app/marketdata/TpM1Acquisition.java), [MassiveHistoricalProvider](../../trading-app/src/main/java/com/melg/trading/app/marketdata/MassiveHistoricalProvider.java), [TimescaleM1Stager](../../trading-app/src/main/java/com/melg/trading/app/marketdata/TimescaleM1Stager.java), and the existing synthetic integration tests. |
 
-**Source status.** Confirmed means explicit in S1–S5 or approved in S7. Derived means logically required by a confirmed obligation; the traceability matrix explains the derivation. Proposed items are engineering choices awaiting review; TBD items remain open and are not binding `shall` obligations. This draft does not claim that a licensed acquisition has been executed.
+**Source status.** Confirmed means explicit in S1–S5 or approved in S7. Derived means logically required by a confirmed obligation; the traceability matrix explains the derivation. Proposed items are engineering choices awaiting review; TBD items remain open and are not binding `shall` obligations. This specification does not claim that a licensed acquisition has been executed.
 
 **Open decisions and assumptions.**
 - U1/G1 is recorded as approved by maintainer instruction on 2026-12-21; no external vendor correspondence or control-verification document is attached. The production composition propagates the caller-supplied rights reference and account with the fixed source `massive`, but the specification does not claim provider-side correspondence is verified in code.
@@ -229,7 +229,6 @@ sequenceDiagram
 | REQ-M1ACQ-003 | Confirmed S2 task 1.7, S7 Q4 | The Trading Platform shall require explicit host invocation for acquisition and shall not start a licensed acquisition automatically during application startup, preserving existing offline and TimescaleDB readiness startup behavior. |
 | REQ-M1ACQ-004 | Confirmed S2 task 1.7, S5 REQ-MDG-028, S7 Q3 | WHILE a host supplies a real composition in any application profile, the Trading Platform shall expose the composition seam, and it shall permit acquisition stager construction only when host-supplied writer-role TimescaleDB collaborators are present; reader-role and offline contexts shall not construct an acquisition stager. |
 | REQ-M1ACQ-005 | Confirmed S2 task 1.7, S7 Q6 | WHEN acquisition is invoked, the Trading Platform shall validate the nonblank account, dataset ID (with UUID syntax enforced before protected side effects when using the production TimescaleDB stager), calendar path and SHA-256 digest, trading dates, metadata as-of, deadline, acquisition root, and other inputs not already enforced by `TpM1Acquisition.Request` construction, and shall return a sanitized fail-closed outcome before constructing protected resources or performing provider, database, archive, or checkpoint side effects when validation fails. |
-| REQ-M1ACQ-023 | Confirmed S1/S2 existing `TpM1Acquisition.Request` contract, S7 Q6 | WHEN a caller constructs `TpM1Acquisition.Request` with a null required field, max attempts below three, or a blank rights reference, the Trading Platform shall reject it with the existing request-construction exception behavior; the production composition shall preserve that request contract. |
 | REQ-M1ACQ-006 | Confirmed S1 §4.2/R03, S2 task 1.7, S7 Q4 | The Trading Platform shall scope the production composition to source `massive` and ticker `MNQZ6` and shall not expose multi-symbol, alternate-provider, Databento, or arbitrary-ticker configuration in this task. |
 | REQ-M1ACQ-007 | Confirmed S1 §4.1, S4 REQ-MDC-023, S7 Q3/Q7 | The Trading Platform shall obtain the Massive API key and database password only from the approved environment variables, shall fail closed before protected calls when they are absent or blank, and shall never persist, log, place in URLs, or write credentials to manifests. |
 | REQ-M1ACQ-008 | Confirmed S4 REQ-MDC-023, S7 Q6 | The Trading Platform shall keep the production Massive provider origin fixed and not caller-overridable; synthetic stub providers shall be injectable only through host composition or test seams, and automated verification shall make no live provider calls. |
@@ -247,6 +246,7 @@ sequenceDiagram
 | REQ-M1ACQ-020 | Confirmed S1 §4.2, S4 REQ-MDC-022, S5 REQ-MDG-025, S7 Q6 | WHEN reporting acquisition, composition, denial, or failure outcomes, including propagated I/O or validation failures from provider, pacing, archive, checkpoint, canonicalization, or calendar paths, the Trading Platform shall emit sanitized diagnostics with safe categories, counts, status, and hashes without credentials, filesystem paths, raw URLs, protected market-data values, or unsanitized causes. |
 | REQ-M1ACQ-021 | Confirmed S1 T02/T03/T14, S4 REQ-MDC-023, S7 Q6 | WHEN the synthetic integration suite runs the production composition, the Trading Platform shall exercise the real composition seam with a host-supplied synthetic composition, a concrete `MassiveHistoricalProvider` constructed through its package-private stub constructor against a local HTTP stub or a host-supplied concrete provider, synthetic authorization/purge/revocation evidence, an injected clock, and a stub or in-memory stager, with no live network calls. |
 | REQ-M1ACQ-022 | Confirmed S1 R11/R12/R30, S2 task 1.7, S7 Q2 | The Trading Platform shall preserve existing `TpM1Acquisition.Request`/`collect` outcome semantics and the staging-only boundary; the production composition shall never mark a generation `PUBLISHED` or write `dataset_current`, and failed acquisition/staging shall not publish partial data. |
+| REQ-M1ACQ-023 | Confirmed S1/S2 existing `TpM1Acquisition.Request` contract, S7 Q6 | WHEN a caller constructs `TpM1Acquisition.Request` with a null required field, max attempts below three, or a blank rights reference, the Trading Platform shall reject it with the existing request-construction exception behavior; the production composition shall preserve that request contract. |
 
 ## 9. Acceptance scenarios
 
@@ -299,6 +299,6 @@ sequenceDiagram
 | Flow and requirement consistency | PASS | Sequence diagrams agree with textual basic, alternative, and exception flows; no flow path lacks an outcome. |
 | Planned implementation boundary | PASS | REQ-M1ACQ-016 superposes the existing acquisition path and REQ-M1ACQ-022 preserves the staging-only boundary; no D4/D5 publication or D3 core contract is changed. |
 | Mermaid rendering | NOT VERIFIED | Diagrams were reviewed as source text only and were not rendered with a Mermaid tool. |
-| Implementation acceptance | NOT VERIFIED | This is a DRAFT specification; no production composition code or test was implemented or executed for this specification. |
-| Maintainer approval | NOT VERIFIED | The grilling decisions in S7 were approved, but `SPEC-M1-ACQ-001` itself remains DRAFT and has not received stakeholder approval. |
+| Implementation acceptance | PASS (synthetic) | Implemented in commit `4e9ed11` ("feat(tp-m1): wire production acquisition composition"): `TpM1AcquisitionHost` is exposed via Spring over a host-supplied `TpM1AcquisitionComposition` seam, and the host/configuration wiring is verified by `TpM1AcquisitionCompositionTest`, `TpM1ProfileRegistryTest`, and the host tests in that commit. No licensed live-data run has been executed; the open items in the Open decisions row below remain unverified. |
+| Maintainer approval | APPROVED | `SPEC-M1-ACQ-001` approved 2026-12-21 with the task 1.7 implementation (commit `4e9ed11`) and the G1 approval; the S7 grilling decisions are accepted. Point-in-time: the U1/G1 external-vendor-correspondence caveat remains (see §0 Open decisions); no licensed run has been authorized or executed. |
 | Open decisions / assumptions | OPEN | Vendor correspondence caveat for U1/G1; no fixed production account/dataset/date/deadline/max-attempt values (caller-supplied at runtime; production stager requires UUID dataset syntax); contract-ID discrepancy and multiplier fallback out of 1.7 scope; persistent purge/evidence storage out of scope; CSV replay digest pinning belongs to task 2.1; `TimescaleM1Stager.requireAccess` uses `Instant.now()` and database staging functions use `clock_timestamp()`, not a host-injected clock; `TpM1Acquisition.collect`/`AcquisitionRunner` can propagate path-bearing `IOException`/`UncheckedIOException`/`MarketDataInputException`, so the composition must translate these to sanitized outcomes and define staging/database decision-time alignment before licensed use. |
