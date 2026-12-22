@@ -50,3 +50,94 @@ First real-data end-to-end backtest milestone: actual MNQZ6, November 2026 evalu
 | Gates | G0 **PASS** (connector probe + local REST probes 2026-12-21); G1 **APPROVED** (2026-12-21, U1–U4 closed; [evidence](docs/plans/2026-12-21-tp-m1-g1-readiness-evidence.md)); G2–G6 PENDING | See plan §3, [preflight evidence](docs/plans/2026-12-21-tp-m1-preflight-evidence.md) |
 
 Sequencing: TP-M1.0 preflight and the TP-M1.1 implementation were recorded on 2026-12-21 on maintainer directive — TP-M1.0 used read-only probes only, no vendor data persisted, and no code changed by preflight itself (later TP-M1.1 code changes are separate). G1 is APPROVED: U1 approved by maintainer instruction 2026-12-21 treating account-scoped written vendor authorization and verified storage/backup/purge controls as approved (`MASSIVE-TOS-2026-11-24/2026-11-03`; Massive contracted provider, no direct CME account; no external vendor correspondence attached); licensed acquisition/persistence is unblocked on rights subject to production composition. U2 pinned CME Sep–Dec 2026 calendar (`data/licensed/calendar.yaml`, SHA-256 `d4dba0e…`, verified against live Massive `/futures/v1/schedules`; reproducibility check `scripts/market-data/verify_tp_m1_calendar.py`; [calendar provenance](docs/plans/2026-12-21-tp-m1-calendar-provenance-evidence.md)), metadata verified via live Massive `/futures/v1/products` ([metadata evidence](docs/plans/2026-12-21-tp-m1-metadata-evidence.md); `scripts/market-data/verify_tp_m1_metadata.py`), and U3 local TimescaleDB migrated through V007 with durable operator script and [runbook](docs/plans/2026-12-21-tp-m1-local-db-runbook.md) are closed. TP-M1.1 `TpM1Acquisition` is an implemented host class verified synthetically; production composition remains pending (no production Spring/application wiring; D3 spec adds no new CLI subcommand). The D6 governance tooling is already on `main` and is reused by TP-M1.2/TP-M1.6.
+
+### TP-M1 Task Status
+
+Status labels used: `not implemented`, `progress`, `reviewed`, `approved`, `implemented`. `approved` is used only where a recorded maintainer or gate decision exists, and `reviewed` only where a review record exists.
+
+#### Gates
+
+| Gate | Status | Evidence |
+|---|---|---|
+| G0 Connectivity | `approved` | Connector + local REST probes recorded; PASS |
+| G1 Rights and readiness | `approved` | U1–U4 closed; G1 APPROVED in `3d09bcf` |
+| G2 Certified snapshot | `not implemented` | Pending TP-M1.2 exit |
+| G3 Correctness | `not implemented` | Synthetic half covered by 4.1–4.3; real labels blocked by 4.4 |
+| G4 Baseline execution | `not implemented` | Pending TP-M1.5 |
+| G5 Reproducibility | `not implemented` | Pending TP-M1.6 |
+| G6 Operations | `not implemented` | Pending TP-M1.6 |
+
+#### TP-M1.0 Preflight
+
+| Task | Status | Note |
+|---|---|---|
+| U1 Rights authorization | `approved` | Maintainer approval recorded 2026-12-21; no external vendor correspondence attached |
+| U2 Calendar policy | `approved` | Pinned 85-session CME calendar and SHA-256 |
+| U3 Local DB readiness | `approved` | Migrated V001–V007; reader/writer readiness pass |
+| U4 Preflight record commit | `approved` | Plan marked ready; records committed |
+| Preflight tasks 1–7 | `implemented` | Recon, effective config, rights preflight, calendar, metadata, DB, decisions recorded; D05 review tracked under 4.2 |
+
+#### TP-M1.1 Acquire
+
+| Task | Status | Note |
+|---|---|---|
+| 1.1 Historical contract lookup | `implemented` | Synthetic HTTP tests |
+| 1.2 Calendar-resolved UTC bounds | `implemented` | DST/early-close tests |
+| 1.3 Paged fetch and continuation allowlist | `implemented` | Contract pagination and sanitization covered |
+| 1.4 Pacing and resilience | `implemented` | 429/timeout/401/403 behavior covered |
+| 1.5 Durable archive-before-checkpoint ordering | `implemented` | Crash-injection tests exist |
+| 1.6 Package close | `implemented` | Full verify and offline smoke green |
+
+TP-M1.1 is implemented synthetically. Production Spring/application composition of `TpM1Acquisition`, `resolveContract`, and pinned calendar remains pending (H3).
+
+#### TP-M1.2 Certify and publish
+
+| Task | Status | Note |
+|---|---|---|
+| 2.1 Pinned calendar plus hash in manifest | `progress` | Calendar pinned; manifest hash recording/evidence incomplete |
+| 2.2 Label reconciliation and `data-quality.json` | `not implemented` | Reconciliation/discrepancy artifact absent |
+| 2.3 Warmup-readiness calculation | `progress` | Warmup lifecycle exists from 3.3; readiness calculation/log absent |
+| 2.4 Canonical CSV to COPY staging parity | `progress` | D2/tooling and synthetic coverage exist; TP-M1 artifact pending |
+| 2.5 Seven aggregates SQL/Java parity | `implemented` | D4 synthetic parity tests exist; licensed attestation pending |
+| 2.6 Coverage classification and coverage map | `progress` | Core classification exists; documented-halt classification/map artifact absent |
+| 2.7 Atomic publication and pointer | `progress` | D4 publication code/tests exist; pinned PUBLISHED generation and G2 pending |
+
+#### TP-M1.3 Bridge and warm
+
+| Task | Status | Note |
+|---|---|---|
+| 3.1 Snapshot repository SPI binding | `implemented` | Committed in `d27d89d` verification set; existing tests cover T14 |
+| 3.2 Profile registry and hashed effective config | `implemented` | `ed61eba`; T15 tests pass |
+| 3.3 Warmup lifecycle boundary | `implemented` | `165d863`; T16 tests pass |
+| 3.4 CSV↔DB trace equivalence | `implemented` | `d27d89d`; T17/T30 parity tests pass |
+
+Production TimescaleDB replay/CLI composition remains pending; the parity test wires the DB source through a test seam.
+
+#### TP-M1.4 Fixtures and rule coverage
+
+| Task | Status | Note |
+|---|---|---|
+| 4.1 Synthetic oracle suite | `implemented` | `a04a249`; exact §8.1 numbers asserted |
+| 4.2 `native-rule-coverage.csv` | `progress` | `2bab43a` generated 59-row map; D-R8 maintainer review pending |
+| 4.3 Rule fixtures T18–T20 and lifecycle T24 | `implemented` | `355a365`; targeted suites pass |
+| 4.4 Real-label sourcing | `not implemented` | Blocked on maintainer-provided verified labels; 14-day blind relabel pending |
+
+#### TP-M1.5 November baseline run
+
+| Task | Status | Note |
+|---|---|---|
+| 5.1 Freeze evaluation dates and dataset plan | `not implemented` | No frozen-config record |
+| 5.2 Lifecycle baseline run | `progress` | P3/P4 lifecycle, warmup, and simulator pieces exist; TP-M1 November run not produced |
+| 5.3 Full §9 report set and E05/E08 | `progress` | Underlying report plumbing exists; TP-M1 baseline report set not produced |
+
+#### TP-M1.6 Acceptance
+
+| Task | Status | Note |
+|---|---|---|
+| 6.1 Two-JVM digest equality and causal prefix parity | `not implemented` | Pending TP-M1 acceptance evidence |
+| 6.2 Fault-injection and revocation/recovery drill | `not implemented` | Pending TP-M1 drill evidence |
+| 6.3 Performance record | `not implemented` | Pending approved-quota run |
+| 6.4 Databento `SKIPPED` report line | `not implemented` | Pending acceptance report |
+| 6.5 `acceptance-report.md` and gate review | `not implemented` | Pending |
+
+Overall current state: TP-M1.0 is `approved`; TP-M1.1 and TP-M1.3 are `implemented` synthetically; TP-M1.2 and TP-M1.4 are `progress`; TP-M1.5 and TP-M1.6 are `not implemented`. No task-level item is marked `reviewed` because no independent task-level re-review is recorded after the ledger repair commit `0e85e19`.
