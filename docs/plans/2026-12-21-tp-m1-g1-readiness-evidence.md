@@ -71,7 +71,7 @@ Pinned local calendar file: `data/licensed/calendar.yaml` (gitignored under `dat
 ## 6. Synthetic CI
 
 - `./mvnw -B verify`: **BUILD SUCCESS** — 305 `trading-app` tests, 0 failures/errors/skipped at the initial TP-M1.1 code revision `29e9e50` (the initial G1 evidence record `0274a5c` recorded 298 tests); compilation with Error Prone, architecture checks, Spotless, and aggregate JaCoCo coverage gate green. The current final revision is re-verified in [TP-M1 command evidence](2026-12-21-tp-m1-command-evidence.md).
-- Network-disabled offline smoke (`unshare --user --map-current-user --net -- ./mvnw -B -o -pl trading-app -am '-Dtest=SyntheticReplayTest,DatabaseProfileStartupTest#offlineReplayDoesNotCreateOrConnectToDatabase' -Dsurefire.failIfNoSpecifiedTests=false test`): **BUILD SUCCESS** — 3 tests, 0 failures/errors/skipped.
+- Network-disabled offline smoke (`unshare --user --map-current-user --net -- ./mvnw -B -o -pl trading-app -am '-Dtest=SyntheticReplayTest,DatabaseProfileStartupTest#offlineReplayDoesNotCreateOrConnectToDatabase' -Dsurefire.failIfNoSpecifiedTests=false test`): **BUILD SUCCESS** — 3 tests, 0 failures/errors/skipped at the original G1 readiness revision. The final plan-conformance offline smoke is recorded in [TP-M1 command evidence](2026-12-21-tp-m1-command-evidence.md).
 
 ## 7. G1 decision
 
