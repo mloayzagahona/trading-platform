@@ -94,18 +94,19 @@ Decomposition rules: a subtask is the smallest unit carrying its own test cycle 
 - [x] **1.4** Pacing + resilience: ≤4 requests/min, 429 Retry-After backoff, bounded retry, 401/403 = blocked — deliverable: stub 429/401 scenarios behave per spec — verify: T06
 - [x] **1.5** Durable ordering: archive-before-checkpoint, no partial data on any failure path — deliverable: crash-injection recovery test green — verify: T06 (crash/restart recovery)
 - [x] **1.6** Package close: secret-free logs/manifests audit + verify/smoke evidence — deliverable: evidence line in `progress.md` — verify: `./mvnw -B verify`
+- [ ] **1.7** Production composition for the licensed acquisition host: wire `TpM1Acquisition` and `MassiveHistoricalProvider` through the production `trading-app` composition with configured API key, account, dataset ID, trading dates, pinned calendar path/digest, metadata as-of, deadline, rights reference, `EntitlementGate`/`RealDataReadiness`, purge evidence, archive/checkpoint root, and `TimescaleM1Stager`; keep disabled configurations fail-closed and add no new public CLI subcommand per D3 — deliverable: production wiring plus synthetic integration test — verify: T02, T03, T14
 
 **Implementation note (corrected):** `TpM1Acquisition` is an implemented host class verified synthetically; it is constructed only in tests, and no production Spring/application composition invokes `TpM1Acquisition`, `resolveContract`, or the pinned calendar. `CalendarLoader.loadPinned` verifies SHA-256 and `TpM1Acquisition` uses it, but the production CSV replay app (`TradingApplication`/`MarketDataProperties`) verifies only the calendar version. Production composition remains pending; per D3 spec no new CLI subcommand is added. G1 is APPROVED; licensed acquisition/persistence is unblocked on rights, with production composition still pending.
 
 **TP-M1.2 — Certify and publish (needs U2, U3)**
 
-- [ ] **2.1** Pinned calendar YAML from the U2 schedule; SHA-256 recorded (D04) — deliverable: `data/licensed` calendar + hash in manifest
-- [ ] **2.2** Label reconciliation vs pinned calendar with discrepancy evidence — Thanksgiving 2,295-candle group, Nov 11–12 short groups, Nov 1 DST, Nov 27 ~13:15-ET close anomaly — deliverable: `data-quality.json` reconciliation — verify: T08–T09
-- [ ] **2.3** Warmup-readiness calculation from 2026-10-01; extend backward on the same contract if lookbacks need it — deliverable: warmup log + limitations — verify: T10
-- [ ] **2.4** Canonical CSV → COPY staging (D2 tooling) → digest parity — deliverable: staged generation, digests equal — verify: T11
-- [ ] **2.5** Seven aggregates derived from canonical M1 (D4 reducer + SQL parity) — deliverable: 7-frame SQL/Java parity — verify: T12
-- [ ] **2.6** Coverage classification (observed / scheduled closure / documented halt / verified no-trade / unknown gap) — deliverable: coverage map, zero unresolved relevant issues — verify: T13
-- [ ] **2.7** Atomic publication + current pointer + interrupted-stage invisibility — deliverable: pinned PUBLISHED generation → **G2 flips** — verify: T12–T13
+- [ ] **2.1** Pinned calendar YAML from the U2 schedule; SHA-256 recorded (D04) — propagate calendar version and SHA-256 from the approved plan through canonical M1 metadata/manifest and publication evidence; use `CalendarLoader.loadPinned` in the production composition; reject missing or tampered calendar fields — deliverable: `data/licensed` calendar + version/hash in manifest — verify: T04, T14
+- [ ] **2.2** Label reconciliation vs pinned calendar with discrepancy evidence — preserve vendor `session_end_date` provenance during Massive parsing; reconcile vendor labels and approved calendar sessions; emit `data-quality.json` with discrepancy records and block unresolved ambiguity; cover Thanksgiving 2,295-candle group, Nov 11–12 short groups, Nov 1 DST, and Nov 27 ~13:15-ET close anomaly synthetically and on licensed data — deliverable: `data-quality.json` reconciliation — verify: T08–T10
+- [ ] **2.3** Warmup-readiness calculation from 2026-10-01; calculate required lookback from the native TTFM rules (daily bias/POI, M1, H4/M15 context, H4 alignment, objective), extend backward on the same contract if needed, and write the warmup log with limitations — deliverable: warmup log + limitations — verify: T10, T16
+- [ ] **2.4** Canonical CSV → COPY staging (D2 tooling) → digest parity through the TP-M1 acquisition path, including durable archive/checkpoint resume and null/decimal exactness — deliverable: staged generation, digests equal — verify: T08, T11
+- [ ] **2.5** Seven aggregates derived from canonical M1 (D4 reducer + SQL parity) — record synthetic seven-frame parity evidence and produce licensed aggregate attestation from the certified generation — deliverable: 7-frame SQL/Java parity — verify: T11, T12
+- [ ] **2.6** Coverage classification (observed / scheduled closure / documented halt / verified no-trade / unknown gap) — add documented-halt classification, emit the coverage map/quality reasons, and ensure zero unresolved relevant issues block publication — deliverable: coverage map, zero unresolved relevant issues — verify: T09, T13
+- [ ] **2.7** Atomic publication + current pointer + interrupted-stage invisibility for the TP-M1 generation, including staging-failure/restart recovery and pinned PUBLISHED provenance — deliverable: pinned PUBLISHED generation → **G2 flips** — verify: T12–T13
 
 **TP-M1.3 — Bridge and warm**
 
@@ -113,19 +114,21 @@ Decomposition rules: a subtask is the smallest unit carrying its own test cycle 
 - [x] **3.2** Registry resolves `TTFM_2027_POC_FIXED_H4_M15`; validates + hashes effective config (records the §5.2 gap resolution: installed defaults + `forInstrument` injection); rejects missing mandatory capability — deliverable: hashed `effective-config.yaml` — verify: T15 (`EffectiveConfig`, `TpM1ProfileRegistryTest`, replay emissions)
 - [x] **3.3** Warmup lifecycle: no entries, no ledger contributions, causal state preserved at boundary — deliverable: boundary-trace test green — verify: T16 (`StrategyInput.warmup`/`evaluation-start`, `TtfmStrategyInstanceTest`, P3/P4 fixture replay tests)
 - [x] **3.4** CSV↔DB trace equivalence — deliverable: identical synthetic traces via both paths (E01, E02) — verify: T17, T30 (`SnapshotBarSource`, `CsvDbBacktestParityTest`, `ResearchReplayParityTest`, `P3CompositionTest`)
+- [ ] **3.5** Production TimescaleDB replay composition: wire the `trading.profile=timescaledb` composition to the pinned `TimescaleSnapshotRepository`/`SnapshotComposition`, effective profile/config hash, and existing replay runner with fail-closed configuration when no pinned snapshot is supplied — deliverable: production DB replay wiring plus Testcontainers integration test — verify: T14, T17, T30
 
 **TP-M1.4 — Golden fixtures and rule coverage (4.1–4.3 synthetic-only: no G1 needed; 4.4 user-gated)**
 
 - [x] **4.1** Synthetic oracle suite with exact §8.1 numbers — buy continuation stop 20000, protection 19990, gap-through entry 20000.25, target 20020.75, stop exit 19989.50; gross −21.50, fees 0.80, spread ledger 0.50, net −22.80 — plus T21/T22 ambiguity cases, T23 ledger accounting — deliverable: oracle suite green (`TpM1SyntheticOracleTest` plus existing simulator/ambiguity/ledger tests)
 - [x] **4.2** `native-rule-coverage.csv` from installed P3 code + archived fixtures; freeze CISD interleaving, objective precedence, EQ/4H-wick context definitions with algorithm version — deliverable: coverage map → **maintainer review (D-R8)** — generated at `docs/plans/2026-12-21-tp-m1-native-rule-coverage.csv`; D-R8 review pending
 - [x] **4.3** Rule fixtures T18–T20 (bias/wick/alignment) + lifecycle T24 — verify: T18–T20, T24 (`TtfmDetectorProviderTest`, `TtfmStrategyInstanceTest`, `BacktestingEngineTest`, `P3NegativeFixtureTest`; consumed-objective cancellation fix)
-- [ ] **4.4** Real-label sourcing workstream (user supplies verified annotated MNQ/MNQZ6 examples; ≥14-day blind relabel before any source-fidelity claim, D-R3/D-R4) — deliverable: G3 real half resolves — verify: T28
+- [ ] **4.4a** Golden fixture E2E harness (T28): produce reviewed expected/actual fixture results for every required synthetic and real category, with pending status and blocker diagnostics when real labels are absent — deliverable: golden-fixture harness/results — verify: T28
+- [ ] **4.4b** Real-label sourcing workstream (user supplies verified annotated MNQ/MNQZ6 examples; ≥14-day blind relabel before any source-fidelity claim, D-R3/D-R4) — deliverable: G3 real half resolves
 
 **TP-M1.5 — November baseline run**
 
-- [ ] **5.1** Freeze evaluation dates + dataset plan + effective profile **before** inspecting any evaluation trade (D09) — deliverable: frozen-config record (hash + timestamp)
-- [ ] **5.2** Lifecycle run VALIDATING → WARMING → REPLAYING → FINALIZING; resting-stop fill model (`max(open, trigger)` + adverse slippage, no signal-bar fills); mark-open at end-of-data, no fabricated exits — deliverable: run manifest + events — verify: T25
-- [ ] **5.3** Full §9 report set, reason-coded undefined metrics; experiments E05 + E08 zero-order control — deliverable: `COMPLETED` baseline (zero-trade is a pass per D-R6) or transparent `FAILED` diagnostics → **G4**
+- [ ] **5.1** Freeze evaluation dates (`2026-11-01` inclusive to `2026-12-01` exclusive), dataset plan, effective profile, calendar digest, and rights reference **before** inspecting any evaluation trade (D09) — deliverable: frozen-config record (hashes + timestamp) — verify: D09 evidence
+- [ ] **5.2** Lifecycle run VALIDATING → WARMING → REPLAYING → FINALIZING; resting-stop fill model (`max(open, trigger)` + adverse slippage, no signal-bar fills); mark-open at end-of-data, no fabricated exits; require TP-M1.2 certified snapshot and 3.5 production replay composition — deliverable: run manifest + events — verify: T25
+- [ ] **5.3** Full §9 report set with reason-coded undefined metrics; experiments E05 + E08 zero-order control; record honest completion or failure diagnostics — deliverable: `COMPLETED` baseline (zero-trade is a pass per D-R6) or transparent `FAILED` diagnostics → **G4** — verify: T25
 
 **TP-M1.6 — Acceptance**
 
@@ -133,9 +136,9 @@ Decomposition rules: a subtask is the smallest unit carrying its own test cycle 
 - [ ] **6.2** Fault-injection FAILED path + revocation/recovery drill (D6 tooling) — deliverable: drill evidence → **G6** — verify: T31
 - [ ] **6.3** Performance record vs <600s MDP target under approved quota — deliverable: perf evidence — verify: T32
 - [ ] **6.4** Databento comparison recorded `SKIPPED: not authorized in milestone scope` (D-R7, R28) — deliverable: report line — verify: T29
-- [ ] **6.5** `acceptance-report.md` carrying the D-R6 zero-trade clause + "edge NOT_ESTABLISHED" line; all gates reviewed — deliverable: `HISTORICAL_INTEGRATION_ACCEPTED` or honest `FAILED`/`BLOCKED`/`SYNTHETIC_ONLY` (never a silent success claim, R27)
+- [ ] **6.5** `acceptance-report.md` carrying the D-R6 zero-trade clause + "edge NOT_ESTABLISHED" line; all gates reviewed and evidence linked — deliverable: `HISTORICAL_INTEGRATION_ACCEPTED` or honest `FAILED`/`BLOCKED`/`SYNTHETIC_ONLY` (never a silent success claim, R27)
 
-**Critical path:** U1 → 1.1–1.6 → 2.4 → 2.7 (G2) → 3.1–3.4 → 5.1–5.3 (G4) → 6.x. Off-path: U2 → 2.1–2.2 (prepare as soon as the schedule exists); 4.1–4.3 are synthetic-only but still await the go-ahead per D-R11. U1 is approved and the explicit maintainer implementation go-ahead is recorded.
+**Critical path:** U1 (approved) → 1.1–1.6 → 1.7 production composition → 2.1 → 2.2 → 2.3 → 2.4 → 2.5 → 2.6 → 2.7 (G2) → 3.5 production replay composition → 5.1–5.3 (G4) → 6.1–6.5 (G5/G6). Off-path: U2 → 2.1–2.2; 4.1–4.3 are synthetic-only; 4.4a harness can proceed without labels; 4.4b remains user-gated; 4.2 D-R8 review is a maintainer gate. No package is complete until its checklist items are checked, tests pass, and evidence links are recorded.
 
 ### TP-M1.0 — Inventory and permission (start now; no spend, no persistence)
 
@@ -155,7 +158,7 @@ Decomposition rules: a subtask is the smallest unit carrying its own test cycle 
 
 ### TP-M1.1 — Acquire (gate: U1 approved; implementation go-ahead recorded 2026-12-21)
 
-Tasks: extend `MassiveHistoricalProvider`/acquisition stack for MNQZ6 — historical contract lookup by product_code+as-of date; calendar-resolved UTC bounds (no naive midnight filters); `resolution=1min`, `window_start.gte/lt`, `sort=window_start.asc`, `limit=50000`; follow `next_url` to completion with host/path allowlist validation; pacing ≤4 requests/min with 429 Retry-After backoff, bounded retry, 401/403 = blocked; durable archive-before-checkpoint ordering; secret-free logs/manifests.
+Tasks: extend `MassiveHistoricalProvider`/acquisition stack for MNQZ6 — historical contract lookup by product_code+as-of date; calendar-resolved UTC bounds (no naive midnight filters); `resolution=1min`, `window_start.gte/lt`, `sort=window_start.asc`, `limit=50000`; follow `next_url` to completion with host/path allowlist validation; pacing ≤4 requests/min with 429 Retry-After backoff, bounded retry, 401/403 = blocked; durable archive-before-checkpoint ordering; secret-free logs/manifests; production composition for `TpM1Acquisition` with pinned calendar, entitlement/readiness/purge gates, and `TimescaleM1Stager` (task 1.7).
 
 Tests: T03–T07 (stub HTTP at ports). **EARS:** R03–R07. **Exit:** authorized raw archive + canonical generation candidate; no partial data on any failure path.
 
@@ -169,7 +172,7 @@ Tests: T08–T13. **EARS:** R07–R13. **Exit:** pinned PUBLISHED generation, ze
 
 ### TP-M1.3 — Bridge and warm
 
-Tasks: bind Timescale snapshot repository to the POC market-data SPI in `trading-app` (read-only, stable ordering, pinned dataset id); registry resolves restricted profile `TTFM_2027_POC_FIXED_H4_M15`, validates + hashes effective config, rejects missing mandatory capability; warmup lifecycle (no entries, no ledger contributions, causal state preserved at boundary); CSV↔DB trace equivalence (E01, E02).
+Tasks: bind Timescale snapshot repository to the POC market-data SPI in `trading-app` (read-only, stable ordering, pinned dataset id); registry resolves restricted profile `TTFM_2027_POC_FIXED_H4_M15`, validates + hashes effective config, rejects missing mandatory capability; warmup lifecycle (no entries, no ledger contributions, causal state preserved at boundary); CSV↔DB trace equivalence (E01, E02); production TimescaleDB replay composition with fail-closed pinned configuration (task 3.5).
 
 Tests: T14–T17, T30. **EARS:** R12, R14–R16, R29. **Exit:** identical synthetic traces via CSV and DB paths.
 
@@ -180,8 +183,9 @@ Tasks:
 2. `native-rule-coverage.csv` from installed P3 code + archived fixtures — freeze CISD interleaving, objective precedence, EQ/4H-wick context definitions with algorithm version; **maintainer review required** (D-R8).
 3. Rule fixtures T18–T20 (bias/wick/alignment), lifecycle T24.
 4. **Parallel fixture-sourcing workstream (D-R3/D-R4):** maintainer supplies verified annotated MNQ/MNQZ6 examples when available; otherwise synthetic-only until labels exist; ≥14-day blind relabel before any source-fidelity claim. **G3 remains PENDING for real labels; G3 synthetic half can pass.**
+5. **Golden fixture E2E harness (T28):** compare independent expected and actual states, gate decisions, evidence availability, prices, and fills or rejections for every approved synthetic and real category; report pending real-label status explicitly.
 
-Tests: T18–T24, T28. **EARS:** R17–R22, R26. **Exit:** synthetic oracle suite + coverage map reviewed; real-label gate status explicitly recorded.
+Tests: T18–T24, T28. **EARS:** R17–R22, R26. **Exit:** synthetic oracle suite + coverage map reviewed; golden fixture harness results and real-label gate status explicitly recorded.
 
 ### TP-M1.5 — Historical run (November baseline)
 
