@@ -108,7 +108,7 @@ record BacktestingProperties(
       throw MarketDataInputException.forProperty(
           PREFIX + ".evaluation-start", "must be an offset-bearing ISO-8601 instant: " + value);
     }
-    if (instant.getEpochSecond() % 60 != 0) {
+    if (instant.getNano() != 0 || instant.getEpochSecond() % 60 != 0) {
       throw MarketDataInputException.forProperty(
           PREFIX + ".evaluation-start", "must be minute-aligned UTC: " + value);
     }

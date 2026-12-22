@@ -86,6 +86,14 @@ class BacktestingPropertiesTest {
   }
 
   @Test
+  void fractionalSecondEvaluationStartIsRejected() {
+    var failure =
+        assertThrows(
+            MarketDataInputException.class, () -> evaluationStart("2026-03-09T14:00:00.500Z"));
+    assertTrue(failure.getMessage().contains("minute-aligned"));
+  }
+
+  @Test
   void minuteAlignedEvaluationStartIsAccepted() {
     var properties = evaluationStart("2026-03-09T14:00:00Z");
     assertEquals(
