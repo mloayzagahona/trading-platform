@@ -247,6 +247,11 @@ class TpM1AcquisitionHostTimescaleM1StagerIntegrationTest {
       assertEquals(RIGHTS_REFERENCE, json.path("rights_reference").asText());
       assertEquals(SOURCE, json.path("rights_source").asText());
       assertEquals(ACCOUNT, json.path("rights_account").asText());
+      // Calendar identity propagates end-to-end: request -> plan -> metadata -> manifest
+      // (AC-M1CAL-005). CALENDAR_YAML pins `version: fixture`; calendarDigest is the SHA-256
+      // of the calendar file computed above.
+      assertEquals("fixture", json.path("calendarVersion").asText());
+      assertEquals(calendarDigest, json.path("calendarDigest").asText());
 
       // Data landed in the real hypertable; nothing is published to dataset_current.
       try (Connection connection =

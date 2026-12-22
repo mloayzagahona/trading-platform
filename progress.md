@@ -95,7 +95,7 @@ Status labels used: `not implemented`, `progress`, `reviewed`, `approved`, `impl
 
 | Task | Status | Note |
 |---|---|---|
-| 2.1 Pinned calendar plus hash in manifest | `progress` | Calendar pinned; manifest hash recording/evidence incomplete |
+| 2.1 Pinned calendar plus hash in manifest | `implemented` | Calendar version + SHA-256 recorded as `calendarVersion`/`calendarDigest` in the canonical M1 manifest and verified null-safely on open (SPEC-M1-CAL-001, synthetic verification); publication evidence (`calendar_digest`) and `CalendarLoader.loadPinned` already in place (task 1.7); CSV replay digest pinning recorded as follow-up (OD-4 / SPEC-M1-ACQ-001 §8.4) |
 | 2.2 Label reconciliation and `data-quality.json` | `not implemented` | Reconciliation/discrepancy artifact absent |
 | 2.3 Warmup-readiness calculation | `progress` | Warmup lifecycle exists from 3.3; readiness calculation/log absent |
 | 2.4 Canonical CSV to COPY staging parity | `progress` | D2/tooling and synthetic coverage exist; TP-M1 artifact pending |

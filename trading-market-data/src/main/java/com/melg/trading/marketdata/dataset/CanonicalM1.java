@@ -140,6 +140,8 @@ public final class CanonicalM1 {
       manifest.put("rights_account", metadata.rights().account());
       manifest.put("logicalDigest", digest);
       manifest.put("metadataDigest", metadataDigest);
+      manifest.put("calendarVersion", metadata.schedule().version());
+      manifest.put("calendarDigest", metadata.manifestHashes().get("schedule"));
       manifest.put("coverage", coverageJson);
       manifest.put("files", fileRecords);
       writeFileDurable(tmpDir.resolve(MANIFEST_NAME), JSON.writeValueAsBytes(manifest));
@@ -193,6 +195,14 @@ public final class CanonicalM1 {
       String metadataDigest = (String) manifest.get("metadataDigest");
       if (!metadataDigest(metadata).equals(metadataDigest)) {
         throw new M1Exception(M1Exception.Code.M1_ARTIFACT_INVALID, "metadata identity mismatch");
+      }
+      String calendarVersion = (String) manifest.get("calendarVersion");
+      if (!Objects.equals(calendarVersion, metadata.schedule().version())) {
+        throw new M1Exception(M1Exception.Code.M1_ARTIFACT_INVALID, "calendar version mismatch");
+      }
+      String calendarDigest = (String) manifest.get("calendarDigest");
+      if (!Objects.equals(calendarDigest, metadata.manifestHashes().get("schedule"))) {
+        throw new M1Exception(M1Exception.Code.M1_ARTIFACT_INVALID, "calendar digest mismatch");
       }
       List<Map<String, Object>> files = castFileList(manifest.get("files"));
       files.sort(Comparator.comparing(f -> (String) f.get("path")));

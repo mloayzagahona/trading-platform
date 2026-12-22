@@ -63,6 +63,24 @@ class CanonicalM1Test {
         new MarketDataMetadata.Rights("rights-ref-1", "synthetic-source", "acct-1"));
   }
 
+  private static final String SCHEDULE_HASH = "0123456789abcdef".repeat(4); // 64-hex
+  private static final String SCHEDULE_HASH_TAMPERED =
+      "ffffffffffffffff".repeat(4); // 64-hex, differs
+
+  private static MarketDataMetadata metadataWithSchedule(
+      Instant start, Instant end, String scheduleHash) {
+    return new MarketDataMetadata(
+        "synthetic-fixture-1",
+        List.of(
+            new MarketDataMetadata.ContractTick(
+                ROOT, VENUE, TICKER, CONTRACT, new BigDecimal("0.25"))),
+        List.of(new MarketDataMetadata.CoverageWindow(CONTRACT, start, end)),
+        new MarketDataMetadata.ScheduleVersion("2026.12", start, end),
+        List.of(),
+        Map.of("rawEvidence", "sha256-of-raw-fixture", "schedule", scheduleHash),
+        new MarketDataMetadata.Rights("rights-ref-1", "synthetic-source", "acct-1"));
+  }
+
   private static MinuteBar bar(
       Instant start,
       BigDecimal open,
@@ -105,6 +123,155 @@ class CanonicalM1Test {
   }
 
   /* ---------- tests ---------- */
+
+  @Test
+  void manifestRecordsCalendarIdentity() throws Exception {
+    Instant start = Instant.parse("2026-12-18T14:30:00Z");
+    Instant end = start.plusSeconds(60);
+    MarketDataMetadata meta = metadataWithSchedule(start, end, SCHEDULE_HASH);
+    MinuteBar bar =
+        bar(
+            start,
+            new BigDecimal("1.00"),
+            new BigDecimal("1.50"),
+            new BigDecimal("0.75"),
+            new BigDecimal("1.25"),
+            100,
+            null,
+            null,
+            "source-x");
+    CanonicalM1.write(artifact(), java.util.stream.Stream.of(bar), meta);
+    Path manifestPath = artifact().resolve(CanonicalM1.MANIFEST_NAME);
+    Map<String, Object> written =
+        CanonicalM1.JSON.readValue(Files.readAllBytes(manifestPath), Map.class);
+    assertEquals("2026.12", written.get("calendarVersion"));
+    assertEquals(SCHEDULE_HASH, written.get("calendarDigest"));
+  }
+
+  @Test
+  void openRejectsTamperedCalendarDigest() throws Exception {
+    Instant start = Instant.parse("2026-12-18T14:30:00Z");
+    Instant end = start.plusSeconds(60);
+    MarketDataMetadata meta = metadataWithSchedule(start, end, SCHEDULE_HASH);
+    MinuteBar bar =
+        bar(
+            start,
+            new BigDecimal("1.00"),
+            new BigDecimal("1.50"),
+            new BigDecimal("0.75"),
+            new BigDecimal("1.25"),
+            100,
+            null,
+            null,
+            "source-x");
+    CanonicalM1.write(artifact(), java.util.stream.Stream.of(bar), meta);
+    Path manifestPath = artifact().resolve(CanonicalM1.MANIFEST_NAME);
+    Map<String, Object> manifest =
+        CanonicalM1.JSON.readValue(Files.readAllBytes(manifestPath), Map.class);
+    // Change ONLY the calendar digest; leave the stored metadataDigest intact.
+    manifest.put("calendarDigest", SCHEDULE_HASH_TAMPERED);
+    Files.write(manifestPath, CanonicalM1.JSON.writeValueAsBytes(manifest));
+    M1Exception ex =
+        assertThrows(M1Exception.class, () -> CanonicalM1.open(artifact(), meta).close());
+    assertEquals(M1Exception.Code.M1_ARTIFACT_INVALID, ex.code());
+  }
+
+  @Test
+  void openRejectsTamperedCalendarVersion() throws Exception {
+    Instant start = Instant.parse("2026-12-18T14:30:00Z");
+    Instant end = start.plusSeconds(60);
+    MarketDataMetadata meta = metadataWithSchedule(start, end, SCHEDULE_HASH);
+    MinuteBar bar =
+        bar(
+            start,
+            new BigDecimal("1.00"),
+            new BigDecimal("1.50"),
+            new BigDecimal("0.75"),
+            new BigDecimal("1.25"),
+            100,
+            null,
+            null,
+            "source-x");
+    CanonicalM1.write(artifact(), java.util.stream.Stream.of(bar), meta);
+    Path manifestPath = artifact().resolve(CanonicalM1.MANIFEST_NAME);
+    Map<String, Object> manifest =
+        CanonicalM1.JSON.readValue(Files.readAllBytes(manifestPath), Map.class);
+    // Change ONLY the calendar version; leave the stored metadataDigest intact.
+    manifest.put("calendarVersion", "2099.01");
+    Files.write(manifestPath, CanonicalM1.JSON.writeValueAsBytes(manifest));
+    M1Exception ex =
+        assertThrows(M1Exception.class, () -> CanonicalM1.open(artifact(), meta).close());
+    assertEquals(M1Exception.Code.M1_ARTIFACT_INVALID, ex.code());
+  }
+
+  @Test
+  void calendarDigestNullSafety() throws Exception {
+    Instant start = Instant.parse("2026-12-18T14:30:00Z");
+    Instant end = start.plusSeconds(60);
+    // Base helper carries no "schedule" manifest-hash key.
+    MarketDataMetadata meta = metadata(start, end, List.of(), List.of());
+    MinuteBar bar =
+        bar(
+            start,
+            new BigDecimal("1.00"),
+            new BigDecimal("1.50"),
+            new BigDecimal("0.75"),
+            new BigDecimal("1.25"),
+            100,
+            null,
+            null,
+            "source-x");
+    // (a) No schedule key -> digest recorded null, version still recorded, no exception.
+    CanonicalM1.write(artifact(), java.util.stream.Stream.of(bar), meta);
+    Path manifestPath = artifact().resolve(CanonicalM1.MANIFEST_NAME);
+    Map<String, Object> written =
+        CanonicalM1.JSON.readValue(Files.readAllBytes(manifestPath), Map.class);
+    assertNull(written.get("calendarDigest"));
+    assertEquals("2026.12", written.get("calendarVersion"));
+    // (b) Open with the same metadata passes by null-safe equality.
+    List<MinuteBar> rows = CanonicalM1.open(artifact(), meta).toList();
+    assertFalse(rows.isEmpty());
+    // (c) Manifest carries a non-null digest while supplied metadata has no schedule key -> reject.
+    Map<String, Object> manifest =
+        CanonicalM1.JSON.readValue(Files.readAllBytes(manifestPath), Map.class);
+    manifest.put("calendarDigest", SCHEDULE_HASH);
+    Files.write(manifestPath, CanonicalM1.JSON.writeValueAsBytes(manifest));
+    M1Exception ex =
+        assertThrows(M1Exception.class, () -> CanonicalM1.open(artifact(), meta).close());
+    assertEquals(M1Exception.Code.M1_ARTIFACT_INVALID, ex.code());
+  }
+
+  @Test
+  void writeRetryRejectsArtifactWithoutCalendarFields() throws Exception {
+    Instant start = Instant.parse("2026-12-18T14:30:00Z");
+    Instant end = start.plusSeconds(60);
+    MarketDataMetadata meta = metadataWithSchedule(start, end, SCHEDULE_HASH);
+    MinuteBar bar =
+        bar(
+            start,
+            new BigDecimal("1.00"),
+            new BigDecimal("1.50"),
+            new BigDecimal("0.75"),
+            new BigDecimal("1.25"),
+            100,
+            null,
+            null,
+            "source-x");
+    CanonicalM1.write(artifact(), java.util.stream.Stream.of(bar), meta);
+    // Simulate a pre-change artifact: strip the calendar fields from the manifest.
+    Path manifestPath = artifact().resolve(CanonicalM1.MANIFEST_NAME);
+    Map<String, Object> manifest =
+        CanonicalM1.JSON.readValue(Files.readAllBytes(manifestPath), Map.class);
+    manifest.remove("calendarVersion");
+    manifest.remove("calendarDigest");
+    Files.write(manifestPath, CanonicalM1.JSON.writeValueAsBytes(manifest));
+    // Retry write against the existing directory -> verifiedSnapshot fails -> rejected fail-closed.
+    M1Exception ex =
+        assertThrows(
+            M1Exception.class,
+            () -> CanonicalM1.write(artifact(), java.util.stream.Stream.of(bar), meta));
+    assertEquals(M1Exception.Code.M1_ARTIFACT_INVALID, ex.code());
+  }
 
   @Test
   void preciseDecimalAndNullRoundTrip() throws java.io.IOException {
