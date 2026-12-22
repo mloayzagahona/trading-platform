@@ -19,7 +19,9 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +45,7 @@ final class RangeFetchLoop {
 
   private final Map<String, RangeProgress> ranges = new TreeMap<>();
   private final Map<String, MinuteBar> bars = new TreeMap<>();
+  private final Map<String, LocalDate> vendorLabels = new TreeMap<>();
   private int attempts;
   private boolean requery;
   private boolean durable;
@@ -136,6 +139,10 @@ final class RangeFetchLoop {
       replay(target, range, new HashSet<>());
     }
     return bars;
+  }
+
+  Map<String, LocalDate> vendorLabels() {
+    return Collections.unmodifiableMap(new TreeMap<>(vendorLabels));
   }
 
   private void fetch(Target target, RangeProgress range, HashSet<String> seen) throws IOException {
@@ -327,7 +334,7 @@ final class RangeFetchLoop {
         throw invalidContinuation();
       }
     }
-    merge(page.rows());
+    merge(page.rows(), page.vendorSessionEndDates());
     if (page.rows().isEmpty()) {
       if (page.cursor() != null) throw invalidContinuation();
     } else if (last != null && !page.rows().getLast().barStart().isAfter(last.barStart())) {
@@ -335,11 +342,18 @@ final class RangeFetchLoop {
     }
   }
 
-  private void merge(List<MinuteBar> rows) {
+  private void merge(List<MinuteBar> rows, Map<String, LocalDate> labels) {
     for (MinuteBar bar : rows) {
-      var previous = bars.putIfAbsent(key(bar), bar);
+      String key = key(bar);
+      var previous = bars.putIfAbsent(key, bar);
       if (previous != null && !previous.equals(bar))
         throw new M1Exception(M1Exception.Code.M1_KEY_CONFLICT, "Conflicting minute key");
+      LocalDate label = labels.get(key);
+      if (label != null) {
+        var existing = vendorLabels.putIfAbsent(key, label);
+        if (existing != null && !existing.equals(label))
+          throw new AcquisitionException(MD_RESPONSE_INVALID, "Conflicting vendor session label");
+      }
     }
   }
 

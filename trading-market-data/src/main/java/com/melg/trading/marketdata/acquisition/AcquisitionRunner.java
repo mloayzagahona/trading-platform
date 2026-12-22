@@ -85,10 +85,15 @@ public final class AcquisitionRunner {
                   clock,
                   null,
                   () -> requireAccess(plan, id.value()));
-          var bars = loop.fetch().values();
+          var bars = loop.fetch();
           requireAccess(plan, id.value());
+          var result = LabelReconciliation.reconcile(plan, bars, loop.vendorLabels());
+          DataQualityReport.write(root, plan, id, result);
+          if (result.blocked())
+            throw new AcquisitionException(
+                MD_LABEL_UNRESOLVED, "Vendor labels could not be mapped unambiguously");
           Path artifact = artifact(plan, id);
-          String digest = canonicalize(plan, root, artifact, bars);
+          String digest = canonicalize(plan, root, artifact, bars.values());
           loop.complete();
           return stage(plan, id, artifact, digest, true);
         });
@@ -162,6 +167,8 @@ public final class AcquisitionRunner {
                 : failure(FAILED, e.category().name(), "Acquisition rejected");
         case MD_COVERAGE_UNRESOLVED ->
             failure(QUALITY_BLOCKED, e.category().name(), "Eligible minutes remain unresolved");
+        case MD_LABEL_UNRESOLVED ->
+            failure(QUALITY_BLOCKED, e.category().name(), "Vendor labels could not be reconciled");
         case MD_ARCHIVE_INVALID ->
             failure(FAILED, e.category().name(), "Archive invalid; reconciliation required");
         default -> failure(FAILED, e.category().name(), "Acquisition rejected");

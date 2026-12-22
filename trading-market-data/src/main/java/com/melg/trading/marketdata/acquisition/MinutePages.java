@@ -12,9 +12,12 @@ import com.melg.trading.core.marketdata.RawPage;
 import java.math.BigDecimal;
 import java.time.DateTimeException;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
@@ -25,7 +28,19 @@ final class MinutePages {
   private static final JsonMapper JSON =
       JsonMapper.builder().enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
 
-  record Page(Instant start, Instant end, String cursor, List<MinuteBar> rows) {}
+  record Page(
+      Instant start,
+      Instant end,
+      String cursor,
+      List<MinuteBar> rows,
+      Map<String, LocalDate> vendorSessionEndDates) {
+    Page {
+      Objects.requireNonNull(start, "start");
+      Objects.requireNonNull(end, "end");
+      rows = List.copyOf(rows);
+      vendorSessionEndDates = Map.copyOf(vendorSessionEndDates);
+    }
+  }
 
   private MinutePages() {}
 
@@ -62,10 +77,12 @@ final class MinutePages {
     if (!results.isArray() || results.size() > 50_000) throw invalid();
     String cursor = nextUrl(json);
     var parsed = new ArrayList<MinuteBar>(results.size());
+    Map<String, LocalDate> labels = new TreeMap<>();
     Instant previous = null;
     for (JsonNode row : results) {
       if (!candidate.ticker().equals(row.path("ticker").asText(""))) throw invalid();
       Instant time = epochInstant(row.path("window_start"));
+      LocalDate label = sessionEndDate(row.path("session_end_date"));
       Instant close = time.plusSeconds(60);
       if (time.isBefore(query.start()) || close.isAfter(query.end())) throw invalid();
       if (time.getNano() != 0 || Math.floorMod(time.getEpochSecond(), 60) != 0) throw invalid();
@@ -100,8 +117,9 @@ final class MinutePages {
               0,
               Quality.COMPLETE,
               query.source()));
+      labels.put(candidate.contractId() + "@" + time, label);
     }
-    return new Page(query.start(), query.end(), cursor, parsed);
+    return new Page(query.start(), query.end(), cursor, parsed, labels);
   }
 
   private static Page parseLegacy(JsonNode json, MinuteQuery query, ContractCandidate candidate) {
@@ -156,7 +174,12 @@ final class MinutePages {
               Quality.COMPLETE,
               query.source()));
     }
-    return new Page(start, end, cursor.isNull() ? null : cursor.asText(), parsed);
+    return new Page(start, end, cursor.isNull() ? null : cursor.asText(), parsed, Map.of());
+  }
+
+  private static LocalDate sessionEndDate(JsonNode node) {
+    if (!node.isString()) throw invalid();
+    return LocalDate.parse(node.asText());
   }
 
   private static String nextUrl(JsonNode json) {

@@ -13,7 +13,8 @@ public final class AcquisitionException extends RuntimeException {
     MD_RESPONSE_INVALID,
     MD_ARCHIVE_INVALID,
     MD_CHECKPOINT_INVALID,
-    MD_COVERAGE_UNRESOLVED
+    MD_COVERAGE_UNRESOLVED,
+    MD_LABEL_UNRESOLVED
   }
 
   private final Category category;

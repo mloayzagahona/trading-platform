@@ -27,6 +27,7 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 class AcquisitionRunnerTest {
@@ -110,6 +111,79 @@ class AcquisitionRunnerTest {
             .ranges()
             .get(CANDIDATES.getFirst().contractId())
             .status());
+    var report = readReport();
+    assertEquals("RECONCILED", report.path("status").asText());
+    assertEquals(0, report.path("summary").path("unresolvedBars").asInt());
+  }
+
+  @Test
+  void collectWritesDataQualityReportForMatchedLabels() throws IOException {
+    fixture.reply = q -> massivePage(q, rangeStarts(0, 4), null);
+    var result = fixture.collect(plan);
+    assertEquals(AcquisitionLifecycle.STAGED, result.state(), result.category() + result.reason());
+    assertEquals(1, fixture.stages);
+    assertEquals(16, fixture.rowCount());
+    var report = readReport();
+    assertEquals("RECONCILED", report.path("status").asText());
+    assertEquals(16, report.path("summary").path("matchedBars").asInt());
+    assertEquals(0, report.path("summary").path("unresolvedBars").asInt());
+  }
+
+  @Test
+  void labelMismatchIsRecordedAndDoesNotBlock() throws IOException {
+    fixture.reply =
+        q ->
+            q.contractId().startsWith("ES")
+                ? massivePage(q, rangeStarts(0, 4), null, LocalDate.parse("2026-12-16"))
+                : massivePage(q, rangeStarts(0, 4), null);
+    var result = fixture.collect(plan);
+    assertEquals(AcquisitionLifecycle.STAGED, result.state(), result.category() + result.reason());
+    var report = readReport();
+    assertEquals(4, report.path("summary").path("mismatchedBars").asInt());
+    var discrepancies = report.path("discrepancies");
+    assertEquals(1, discrepancies.size());
+    var mismatch = discrepancies.get(0);
+    assertEquals("VENDOR_LABEL_MISMATCH", mismatch.path("type").asText());
+    assertEquals("2026-12-15", mismatch.path("calendarTradingDay").asText());
+    assertEquals("2026-12-16", mismatch.path("vendorLabel").asText());
+  }
+
+  @Test
+  void barOutsideCalendarSessionsBlocksBeforeArtifactAndStage() throws IOException {
+    var result = fixture.collect(planWithClosure());
+    assertEquals(AcquisitionLifecycle.QUALITY_BLOCKED, result.state());
+    assertEquals("MD_LABEL_UNRESOLVED", result.category());
+    assertEquals(0, fixture.stages);
+    var report = readReport();
+    assertEquals("BLOCKED", report.path("status").asText());
+    var unresolved = report.path("unresolved");
+    assertEquals(4, unresolved.size());
+    for (var entry : unresolved) {
+      assertEquals("NO_CALENDAR_SESSION", entry.path("reason").asText());
+      assertEquals(START.plusSeconds(60).toString(), entry.path("barStart").asText());
+    }
+    assertFalse(Files.exists(root.resolve("artifacts/plan-1/dataset-1")));
+    for (var range : fixture.checkpoints.load(plan.planId()).orElseThrow().ranges().values()) {
+      assertNotEquals(AcquisitionCheckpoint.RangeStatus.COMPLETE, range.status());
+    }
+  }
+
+  @Test
+  void reportWriteFailureStopsCollectionAndRetryUsesArchive() throws IOException {
+    Files.createFile(root.resolve("quality"));
+    assertThrows(IOException.class, () -> fixture.collect(plan));
+    assertEquals(0, fixture.stages);
+    assertFalse(Files.exists(root.resolve("artifacts/plan-1/dataset-1")));
+    assertFalse(Files.exists(root.resolve("quality/plan-1/dataset-1/data-quality.json")));
+    for (var range : fixture.checkpoints.load(plan.planId()).orElseThrow().ranges().values()) {
+      assertNotEquals(AcquisitionCheckpoint.RangeStatus.COMPLETE, range.status());
+    }
+    Files.delete(root.resolve("quality"));
+    fixture.calls.clear();
+    var result = fixture.collect(plan);
+    assertEquals(AcquisitionLifecycle.STAGED, result.state(), result.category() + result.reason());
+    assertEquals(0, fixture.calls.size());
+    assertEquals("RECONCILED", readReport().path("status").asText());
   }
 
   @Test
@@ -480,7 +554,7 @@ class AcquisitionRunnerTest {
     var result = fixture.collect(multiDay);
 
     assertEquals(AcquisitionLifecycle.QUALITY_BLOCKED, result.state());
-    assertEquals("MD_COVERAGE_UNRESOLVED", result.category());
+    assertEquals("MD_LABEL_UNRESOLVED", result.category());
     assertEquals(0, fixture.stages);
     assertFalse(Files.exists(root.resolve("artifacts/plan-multiday")));
   }
@@ -784,15 +858,23 @@ class AcquisitionRunnerTest {
 
   static RawPage massivePage(
       HistoricalMarketDataProvider.MinuteQuery query, List<Instant> starts, String nextUrl) {
+    return massivePage(query, starts, nextUrl, LocalDate.parse("2026-12-15"));
+  }
+
+  static RawPage massivePage(
+      HistoricalMarketDataProvider.MinuteQuery query,
+      List<Instant> starts,
+      String nextUrl,
+      LocalDate label) {
     String results =
         starts.stream()
             .map(start ->
                 """
-                {"ticker":"%s","window_start":%d,"session_end_date":"2026-12-15",
+                {"ticker":"%s","window_start":%d,"session_end_date":"%s",
                  "open":"100","high":"100","low":"100","close":"100","volume":1,
                  "transactions":null,"dollar_volume":null}
                 """
-                    .formatted(query.ticker(), nanos(start)))
+                    .formatted(query.ticker(), nanos(start), label))
             .collect(Collectors.joining(","));
     String body =
         """
@@ -807,6 +889,12 @@ class AcquisitionRunnerTest {
         query.start(),
         query.end(),
         nextUrl);
+  }
+
+  private JsonNode readReport() throws IOException {
+    Path report = root.resolve("quality/plan-1/dataset-1/data-quality.json");
+    assertTrue(Files.isRegularFile(report), () -> "missing data-quality report: " + report);
+    return JsonMapper.builder().build().readTree(Files.readAllBytes(report));
   }
 
   private static long nanos(Instant instant) {

@@ -15,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class MinutePagesTest {
@@ -92,13 +93,88 @@ class MinutePagesTest {
   }
 
   @Test
+  void exposesVendorSessionEndDatesKeyedByContractAndBarStart() {
+    MinuteQuery query = query(null);
+    RawPage raw =
+        raw(
+            """
+            {"request_id":"req","status":"OK","results":[{
+              "ticker":"MNQZ6","window_start":%d,"session_end_date":"2026-11-20",
+              "open":"20000.25","high":20001.50,"low":19999.75,"close":20000.75,
+              "volume":12,"transactions":null,"dollar_volume":null
+            },{
+              "ticker":"MNQZ6","window_start":%d,"session_end_date":"2026-11-21",
+              "open":"20000.25","high":20001.50,"low":19999.75,"close":20000.75,
+              "volume":12,"transactions":null,"dollar_volume":null
+            }],"next_url":null}
+            """
+                .formatted(nanos(START), nanos(START.plusSeconds(60))),
+            query,
+            null);
+    MinutePages.Page page = MinutePages.verify(raw, query, CANDIDATE);
+    assertEquals(
+        Map.of(
+            "MNQ|XCME|MNQZ6@" + START, LocalDate.parse("2026-11-20"),
+            "MNQ|XCME|MNQZ6@" + START.plusSeconds(60), LocalDate.parse("2026-11-21")),
+        page.vendorSessionEndDates());
+  }
+
+  @Test
+  void rejectsMassiveRowsWithMissingOrMalformedSessionEndDate() {
+    long nanos = nanos(START);
+    for (String labelField :
+        List.of(
+            "",
+            ",\"session_end_date\":\"\"",
+            ",\"session_end_date\":\"  \"",
+            ",\"session_end_date\":20261120",
+            ",\"session_end_date\":null",
+            ",\"session_end_date\":\"2026-11-31\"")) {
+      MinuteQuery query = query(null);
+      RawPage raw =
+          raw(
+              """
+              {"request_id":"req","status":"OK","results":[{
+                "ticker":"MNQZ6","window_start":%d%s,
+                "open":"1","high":"1","low":"1","close":"1","volume":1
+              }]}
+              """
+                  .formatted(nanos, labelField),
+              query,
+              null);
+      assertEquals(
+          AcquisitionException.Category.MD_RESPONSE_INVALID,
+          assertThrows(AcquisitionException.class, () -> MinutePages.verify(raw, query, CANDIDATE))
+              .category(),
+          labelField);
+    }
+  }
+
+  @Test
+  void legacyRowsPageYieldsEmptyVendorSessionEndDates() {
+    MinuteQuery query = query(null);
+    String body =
+        """
+        {"ticker":"MNQZ6","start":"%s","end":"%s","cursor":null,"rows":[
+          {"t":%d,"o":"100","h":"100","l":"100","c":"100","v":1,"dv":"100","n":null,"bc":1}
+        ]}
+        """
+            .formatted(START, START.plusSeconds(60), nanos(START));
+    MinutePages.Page page =
+        MinutePages.parse(body.getBytes(StandardCharsets.UTF_8), query, CANDIDATE);
+    assertEquals(1, page.rows().size());
+    assertEquals(Map.of(), page.vendorSessionEndDates());
+  }
+
+  @Test
   void rejectsActualShapeWithWrongTickerOrOutsideWindow() {
     MinuteQuery query = query(null);
     RawPage wrongTicker =
         raw(
             """
             {"request_id":"req","status":"OK","results":[{
-              "ticker":"ESZ6","window_start":%d,"open":"1","high":"1","low":"1","close":"1","volume":1
+              "ticker":"ESZ6","window_start":%d,"session_end_date":"2026-11-20",
+              "open":"1","high":"1","low":"1","close":"1","volume":1
             }]}
             """
                 .formatted(nanos(START)),
@@ -113,7 +189,8 @@ class MinutePagesTest {
         raw(
             """
             {"request_id":"req","status":"OK","results":[{
-              "ticker":"MNQZ6","window_start":%d,"open":"1","high":"1","low":"1","close":"1","volume":1
+              "ticker":"MNQZ6","window_start":%d,"session_end_date":"2026-11-20",
+              "open":"1","high":"1","low":"1","close":"1","volume":1
             }]}
             """
                 .formatted(nanos(START.plusSeconds(300))),
