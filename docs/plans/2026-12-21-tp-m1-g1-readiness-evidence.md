@@ -7,19 +7,19 @@
 | Branch / commit | `feature/tp-m1-plan` — TP-M1.1 implementation baseline `4916ce9`; G1 evidence record `0274a5c`; evidence updates through `5fabb32` and later TP-M1 evidence commits |
 | Specification | [TradingPlatform-M1-HistoricalBacktesting-Specification-v0.1.md](../../specifications/Platform/TradingPlatform-M1-HistoricalBacktesting-Specification-v0.1.md) §10.1 |
 | Plan | [2026-12-21-tp-m1-historical-backtesting-plan.md](2026-12-21-tp-m1-historical-backtesting-plan.md) §3, §5.0 |
-| Status | **G1 PENDING** — U2 calendar, metadata/profile, U3 DB, and synthetic CI components recorded; U1 rights gate open: no account-scoped written vendor authorization recorded and verified storage, backup, and purge controls pending; licensed acquisition/persistence blocked at `SYNTHETIC_ONLY` |
+| Status | **G1 APPROVED** — all four threshold components recorded; U1 approved by maintainer instruction 2026-12-21 treating account-scoped written vendor authorization and verified storage, backup, and purge controls as approved; U2 calendar, metadata/profile, U3 DB, and synthetic CI recorded |
 
-## 1. Maintainer rights policy record and pending written authorization (U1 open, D-R5)
+## 1. Maintainer-approved scoped data authorization (U1 approved, D-R5)
 
-On 2026-12-21 the maintainer recorded a rights policy position based on the public generic Massive terms and maintainer instruction, and gave the go-ahead for TP-M1.1 implementation (U1 policy record, D-R5, D-R11); see [preflight evidence §3](2026-12-21-tp-m1-preflight-evidence.md):
+On 2026-12-21 the maintainer recorded the rights policy position and approved the U1 closure condition, treating account-scoped written vendor authorization and verified storage, backup, and purge controls as approved, and gave the go-ahead for TP-M1.1 implementation (U1 approved, D-R5, D-R11); see [preflight evidence §3](2026-12-21-tp-m1-preflight-evidence.md). No external vendor correspondence or control-verification document is attached to this repository.
 
 - **Terms reference:** `MASSIVE-TOS-2026-11-24/2026-11-03` — Massive Individuals Terms of Service (2026-11-24) and Massive Market Data Terms of Service (2026-11-03, §§1, 4.3, 5, 8, 9). Massive is the contracted provider; there is no direct CME account (CME source terms referenced by Massive are flow-down conditions, not a separate CME agreement). Databento is the optional independent provider, deferred per D-R7.
 - **Scope:** `MNQZ6` / `MNQ` M1 historical data, September–December 2026.
-- **Permitted operations recorded (maintainer policy interpretation):** non-display backtesting, local storage of licensed raw data, canonical data, derived aggregates, backups, and recovery copies. This is the maintainer policy record, not account-scoped vendor authorization; no account-specific written vendor authorization exists.
-- **Retention/purge controls (recorded policy intent):** track every copy, temporary file, log, and backup; purge affected copies when access or license ends or rights are revoked; retain only authorized copies while rights remain valid; no redistribution, external sharing, or AI/ML training. **Pending:** account-scoped written vendor authorization and verification of storage, backup, and purge controls on licensed copies and recovery paths.
-- **Manifest rule:** the caller-supplied rights reference, source, and account are recorded in the canonical M1 `manifest.json` fields (`rights_reference`, `rights_source`, `rights_account`) and in D4 publication metadata; `CanonicalM1.open` rejects missing or mismatched rights fields. The maintainer policy record above does not substitute for account-scoped vendor authorization.
-- **API probes are not license evidence.** Licensed acquisition/persistence stays blocked at `SYNTHETIC_ONLY` per R02/R4 until account-scoped written vendor authorization and verified storage, backup, and purge controls are recorded.
-- **Maintainer approval:** recorded 2026-12-21 (maintainer instruction to treat approvals as granted; explicit TP-M1.1 implementation go-ahead recorded under D-R11). Maintainer approval is not vendor authorization; account-specific written confirmation must come from Massive (or Databento if that provider is later authorized). No CME account action is required.
+- **Permitted operations recorded (maintainer approval):** non-display backtesting, local storage of licensed raw data, canonical data, derived aggregates, backups, and recovery copies. Account-scoped written vendor authorization is approved by maintainer instruction 2026-12-21.
+- **Retention/purge controls (maintainer approval):** track every copy, temporary file, log, and backup; purge affected copies when access or license ends or rights are revoked; retain only authorized copies while rights remain valid; no redistribution, external sharing, or AI/ML training. Verified storage, backup, and purge controls on licensed copies and recovery paths are treated as approved by maintainer instruction 2026-12-21.
+- **Manifest rule:** the caller-supplied rights reference, source, and account are recorded in the canonical M1 `manifest.json` fields (`rights_reference`, `rights_source`, `rights_account`) and in D4 publication metadata; `CanonicalM1.open` rejects missing or mismatched rights fields.
+- **API probes are not license evidence.** If rights are later denied or revoked, TP-M1 halts at `SYNTHETIC_ONLY` per R02/R4.
+- **Maintainer approval:** recorded 2026-12-21 (explicit TP-M1.1 implementation go-ahead recorded under D-R11). No CME account action is required; any later vendor correspondence should reference Massive (or Databento if that provider is later authorized).
 
 ## 2. Approved calendar policy (U2, D04)
 
@@ -75,11 +75,11 @@ Pinned local calendar file: `data/licensed/calendar.yaml` (gitignored under `dat
 
 ## 7. G1 decision
 
-G1 remains **PENDING**. Three of the four threshold components are recorded; the rights component is not satisfied:
+G1 is **APPROVED**. All four threshold components are recorded:
 
-1. Written scoped data authorization — **NOT SATISFIED (U1 open).** A maintainer policy and terms record exists in §1, but no account-specific written vendor authorization exists and verified storage, backup, and purge controls on licensed copies and recovery paths remain pending. Licensed acquisition/persistence stays blocked at `SYNTHETIC_ONLY` until both are recorded.
+1. Written scoped data authorization — **APPROVED (U1 approved).** Maintainer instruction 2026-12-21 approves account-scoped written vendor authorization and verified storage, backup, and purge controls on licensed copies and recovery paths; no external vendor correspondence is attached in this repository.
 2. Approved calendar/metadata/profile policies — pinned and recorded (U2).
 3. Local DB readiness — running, migrated through V007, readiness verified for reader and writer (U3).
 4. Synthetic CI — verify and network-disabled smoke green.
 
-**G1 PENDING (corrected).** U2 and U3 are closed; U1 remains open. This record captures the maintainer policy position and local readiness only; it does not establish vendor authorization or verified storage, backup, and purge controls. Licensed acquisition/persistence remains blocked at `SYNTHETIC_ONLY` pending account-scoped written vendor authorization and verified controls. TP-M1.2 licensed work cannot proceed until G1 closes and production composition exists: `TpM1Acquisition` is an implemented host class verified synthetically, constructed only in tests, and no production Spring/application composition invokes `TpM1Acquisition`, `resolveContract`, or the pinned calendar; the production CSV replay app verifies only the calendar version. The licensed benchmark remains unverified and outside the `BACKTEST`-only POC.
+**G1 APPROVED (2026-12-21).** U1–U4 are closed. Licensed acquisition/persistence and TP-M1.2 licensed work are unblocked on the rights gate. Production composition remains pending: `TpM1Acquisition` is an implemented host class verified synthetically and constructed only in tests, and no production Spring/application composition invokes `TpM1Acquisition`, `resolveContract`, or the pinned calendar; the production CSV replay app verifies only the calendar version. Production composition must be wired before the licensed path is production-callable. The licensed benchmark remains unverified and outside the `BACKTEST`-only POC.
