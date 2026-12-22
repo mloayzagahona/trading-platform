@@ -82,7 +82,7 @@ produced by **TP-M1.3** (M1 specification §6.2 and plan TP-M1.3 task 3.2) after
 the TP-M1.2 dataset ID/hash and warmup range, TP-M1.4 coverage/exclusions, and
 reviewed decisions are settled. Producing an early standalone hash at TP-M1.0
 would omit those inputs and risk drifting from the TP-M1.3 registry artifact, so
-it remains intentionally deferred rather than provisional.
+it is intentionally deferred rather than produced provisionally.
 
 For TP-M1.2 certification, the connector or manifest verification should pin the
 `type=single` `/futures/v1/products` record alongside the `/futures/v1/contracts`

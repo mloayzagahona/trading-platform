@@ -3,7 +3,7 @@
 | Attribute | Value |
 |---|---|
 | Date | 2026-12-21 |
-| Branch / commit | `feature/tp-m1-plan` — preflight execution baseline `ed782c4`; evidence recorded in `15481ca` and updated in later TP-M1 evidence commits (working tree was clean at acquisition workflow; later TP-M1.1 code changes are separate) |
+| Branch / commit | `feature/tp-m1-plan` — preflight execution baseline `ed782c4`; evidence recorded in `15481ca` and updated in later TP-M1 evidence commits (working tree was clean at acquisition time; later TP-M1.1 code changes are separate) |
 | Plan | [2026-12-21-tp-m1-historical-backtesting-plan.md](2026-12-21-tp-m1-historical-backtesting-plan.md) §5 TP-M1.0 tasks 1–7 |
 | Specification | [TradingPlatform-M1-HistoricalBacktesting-Specification-v0.1.md](../../specifications/Platform/TradingPlatform-M1-HistoricalBacktesting-Specification-v0.1.md) |
 | Execution mode | Read-only probes against installed entitlement during TP-M1.0 preflight; **no vendor price data persisted; no code changed by preflight; no spend** (later TP-M1.1 code changes are separate) |
@@ -98,7 +98,7 @@ TP-M1.3's `effective-config.yaml` + config hash must record exactly this, and th
 | 6 | `GET /futures/v1/aggs/MNQZ6` window 2026-11-20 14:00→14:06 UTC (`1795183200000000000`→`1795183560000000000`), `limit=5` | 200 — exactly 5 bars (first `1795183200000000000`, last `1795183440000000000`); `next_url` present (masked) |
 | 7 | Separate request starting at `last+60s` (`1795183500000000000`) | 200 — first bar `1795183500000000000` = adjacent slices contiguous, no gap/overlap; the live `next_url` cursor was not followed |
 
-**G0 threshold** "Contract + M1 response/pagination verified" → local-REST half **PASS** for separate live endpoint access and adjacent-slice continuity: the limited response included a `next_url`, and a separate request starting one minute after the last returned bar confirmed that the slices were contiguous. `next_url` continuation is stub-tested in TP-M1.1 (`RangeFetchLoop`); no live cursor result was obtained.
+**G0 threshold** "Contract + M1 response/pagination verified" → local-REST half **PASS** based on separate live endpoint access and adjacent-slice continuity: the limited response included a `next_url`, and a separate request starting one minute after the last returned bar confirmed that the slices were contiguous. `next_url` continuation is stub-tested in TP-M1.1 (`RangeFetchLoop`); no live cursor result was obtained.
 
 **G1 rights policy approval — maintainer instruction recorded 2026-12-21 (U1 APPROVED).** Maintainer approval of account-scoped written vendor authorization and verified storage, backup, and purge controls is recorded in [G1 readiness evidence §1](2026-12-21-tp-m1-g1-readiness-evidence.md); explicit TP-M1.1 implementation go-ahead is recorded under D-R11. No external vendor correspondence is attached; if rights are later denied or revoked, TP-M1 halts at `SYNTHETIC_ONLY` (R02/R4). API probes were **not** license evidence.
 
@@ -127,7 +127,7 @@ Direct CME retrieval was unavailable from this environment; that limitation is n
 **Label reproduction (internal consistency verified):**
 
 - The vendor labels both intervals `2026-11-27`: 1,140 bars in the first and 1,155 in the second (2,295 total). This reproduces the spec §2.1 regression reference (2,295-candle Thanksgiving group) **exactly**.
-- Session-duration arithmetic closes: full CME day = 1,380 min (23 h incl. 17:00–18:00 ET halt excluded); Nov 26 session = 1,140 min; Nov 27 session = 1,155 min.
+- Session-duration arithmetic checks out: full CME day = 1,380 min (23 h, i.e. 24 h minus the 17:00–18:00 ET halt); Nov 26 session = 1,140 min; Nov 27 session = 1,155 min.
 
 ### 4.3 Conflicts and corroboration
 
@@ -177,7 +177,7 @@ Result: `Tests run: 1, Failures: 0, Errors: 0, Skipped: 0` — `BUILD SUCCESS`, 
 
 | ID | Decision | Recorded state (2026-12-21) |
 |---|---|---|
-| D01 | Operator rights + budget | **APPROVED 2026-12-21 (U1 approved).** Maintainer instruction approves account-scoped written vendor authorization and verified storage, backup, and purge controls (§3; terms reference `MASSIVE-TOS-2026-11-24/2026-11-03`; Massive contracted provider, no direct CME account; no external vendor correspondence attached). Licensed acquisition/persistence is unblocked on rights subject to production composition. Budget: no paid plan changes; probes ran read-only within existing entitlement only. |
+| D01 | Operator rights + budget | **APPROVED 2026-12-21 (U1 approved).** The maintainer's instruction of 2026-12-21 approved account-scoped written vendor authorization and verified storage/backup/purge controls (§3; terms reference `MASSIVE-TOS-2026-11-24/2026-11-03`; Massive contracted provider, no direct CME account; no external vendor correspondence attached). Licensed acquisition/persistence is unblocked on the rights gate subject to production composition. Budget: no paid plan changes; probes ran read-only within existing entitlement only. |
 | D05 | Reviewed native rule definitions | **REQUESTED.** `native-rule-coverage.csv` (implemented / excluded / not-applicable + justification) frozen from installed P3 code + archived fixtures at TP-M1.4 task 2; maintainer review required (D-R8). G3 real-label half stays PENDING meanwhile (D-R3/D-R4). |
 | D06 | Cost model | **SETTLED (plan level).** `POC_BASE` — fees / slippage / spread from `trading.backtesting` properties (`fee-per-contract-per-side`, `slippage-ticks-per-market-or-stop-fill`, `spread-ticks`). No broker-cost claims (R3); stressed-cost arms E11–E12 remain pre-registered optional named diagnostics only. |
 
@@ -196,12 +196,7 @@ Also recorded: **D03** contract identity resolved by §5 probes; **D04** calenda
 
 1. **Authoritative dated CME Sep–Dec 2026 schedule** — pinned 2026-12-21 (U2, §4.4; SHA-256 `d4dba0e79604ab87464a2561aaf8e5dd6c912d24676d92effb9b044f1264d860`; [calendar provenance evidence](2026-12-21-tp-m1-calendar-provenance-evidence.md)).
 2. **TimescaleDB startup + `MARKET_DATA_DB_*` password export** — completed 2026-12-21 (U3, §6; details in G1 evidence §5).
-
-**Closed item:**
-
-1. **G1 written rights authorization (U1)** — approved 2026-12-21 under maintainer instruction treating account-scoped written vendor authorization and verified storage, backup, and purge controls as approved (§3); explicit TP-M1.1 implementation go-ahead recorded under D-R11. No external vendor correspondence is attached.
-
-**G1 APPROVED:** U1–U4 are closed. Evidence is in [2026-12-21-tp-m1-g1-readiness-evidence.md](2026-12-21-tp-m1-g1-readiness-evidence.md). **Licensed acquisition/persistence is unblocked on rights subject to production composition.** `TpM1Acquisition` is an implemented host class verified synthetically and constructed only in tests; no production Spring/application composition invokes `TpM1Acquisition`, `resolveContract`, or the pinned calendar, and the production CSV replay app verifies only the calendar version; production composition remains pending (D3 spec adds no new CLI subcommand).
+3. **G1 written rights authorization (U1)** — approved 2026-12-21: the maintainer's instruction of 2026-12-21 approved account-scoped written vendor authorization and verified storage/backup/purge controls (§3); explicit TP-M1.1 implementation go-ahead recorded under D-R11; no external vendor correspondence attached. Licensed acquisition/persistence is unblocked on the rights gate subject to production composition; see [G1 readiness evidence](2026-12-21-tp-m1-g1-readiness-evidence.md).
 
 ## 9. Reproducibility notes
 

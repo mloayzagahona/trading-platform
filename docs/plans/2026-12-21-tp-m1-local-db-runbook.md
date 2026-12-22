@@ -110,17 +110,7 @@ Other flags: `--no-start` requires an already healthy service; `--no-migrate`
 skips Flyway. Every failure exits non-zero with an actionable message and
 redacted subprocess output.
 
-Expected sanitized output on an already migrated database:
-
-```text
-env: owner-only file mode=0600 required=4 MARKET_DATA_DB_* variables present
-compose: up --wait ok
-service: timescaledb status=healthy image=2.23.1-pg17 port=5432
-migrations: Flyway 12.11.0 files=7 FlywayMigration executed=0 applied=001,002,003,004,005,006,007 validated=true
-readiness: role=market_data_reader status=pass output=DatabaseReady profile=timescaledb
-readiness: role=market_data_writer status=pass output=DatabaseReady profile=timescaledb
-TP-M1 local database readiness OK
-```
+Expected sanitized output on an already migrated database is the canonical transcript in §8.
 
 On the first initialization of an empty volume, `executed=7` and the target
 version is `007`. On later runs, `executed=0` with `applied=001,002,003,004,005,006,007`
@@ -289,7 +279,7 @@ is destructive and is only for a disposable local POC dataset.
 
 ## 8. Verified status and sanitized command evidence
 
-Cross-check evidence for this run and the full TP-M1 verification/offline smoke is recorded in [TP-M1 command evidence](2026-12-21-tp-m1-command-evidence.md).
+Evidence for this run and the full TP-M1 verification/offline smoke is cross-checked and recorded in [TP-M1 command evidence](2026-12-21-tp-m1-command-evidence.md).
 
 Verified on 2026-12-21 against the current local service:
 
