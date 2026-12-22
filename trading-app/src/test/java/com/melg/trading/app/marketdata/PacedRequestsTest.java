@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.*;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -48,12 +49,14 @@ class PacedRequestsTest {
               clock.advance(20_000);
               return null;
             });
-    long firstSend = clock.millis();
+    // Rate is anchored to the send, not completion: a slow 20s transport must not push the
+    // next send out by an additional spacing window, so the second send proceeds immediately.
+    long beforeSecond = clock.millis();
     paced()
         .execute(
             deadline,
             () -> {
-              assertTrue(clock.millis() - firstSend >= 15_000);
+              assertEquals(beforeSecond, clock.millis());
               return null;
             });
   }
@@ -79,6 +82,67 @@ class PacedRequestsTest {
               assertEquals(start + 56_000, clock.millis());
               return null;
             });
+  }
+
+  @Test
+  void loadReturnsStartsDespiteInFlightFlag() throws Exception {
+    long now = clock.millis();
+    Files.writeString(
+        dir.resolve("history.json"),
+        "{\"startsMillis\":[" + (now - 2000) + "," + (now - 1000) + "],\"inFlight\":true}");
+    assertEquals(List.of(now - 2000, now - 1000), PacingHistory.load(dir));
+  }
+
+  @Test
+  void crashedInFlightHistoryKeepsStartsAndCountsTheSend() throws Exception {
+    long start = clock.millis();
+    Files.writeString(
+        dir.resolve("history.json"),
+        "{\"startsMillis\":["
+            + (start - 4000)
+            + ","
+            + (start - 3000)
+            + ","
+            + (start - 2000)
+            + ","
+            + (start - 1000)
+            + "],\"inFlight\":true}");
+    paced()
+        .execute(
+            deadline,
+            () -> {
+              assertEquals(start + 56_000, clock.millis());
+              return null;
+            });
+  }
+
+  @Test
+  void sendSpacingIgnoresTransportDuration() {
+    var monotonic = new AtomicLong();
+    var paced =
+        new PacedRequests(
+            dir,
+            clock,
+            millis -> {
+              monotonic.addAndGet(millis * 1_000_000L);
+              clock.advance(millis);
+            },
+            monotonic::get);
+    var firstSend = new long[1];
+    paced.execute(
+        deadline,
+        () -> {
+          firstSend[0] = clock.millis();
+          clock.advance(20_000);
+          monotonic.addAndGet(20_000L * 1_000_000L);
+          return null;
+        });
+    paced.execute(
+        deadline,
+        () -> {
+          assertEquals(firstSend[0] + 20_000, clock.millis());
+          return null;
+        });
   }
 
   @Test

@@ -27,7 +27,6 @@ final class PacingHistory {
       Path history = dir.resolve("history.json");
       rejectSymlinks(history);
       var record = JSON.readTree(Files.readAllBytes(history));
-      if (record.path("inFlight").asBoolean(false)) return null;
       var values = record.path("startsMillis");
       if (!values.isArray()) return null;
       var starts = new ArrayList<Long>();

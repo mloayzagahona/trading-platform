@@ -75,14 +75,16 @@ final class PacedRequests {
                 check(start, deadline);
                 long startMillis = start.toEpochMilli();
                 starts.removeIf(previous -> previous <= startMillis - WINDOW);
+                // Persist the send start before the attempt so a crash cannot erase history and
+                // the in-flight send is still counted on restart. Rate is anchored to the send,
+                // not to completion, so transport latency cannot inflate throttle intervals.
+                starts.add(startMillis);
                 PacingHistory.save(dir, starts, true);
+                recordMonotonicStart();
                 try {
                   check(deadline);
                   return attempt.get();
                 } finally {
-                  // Completion bounds the send even when authorization or transport stalls.
-                  starts.add(Math.max(startMillis, clock.millis()));
-                  recordMonotonicStart();
                   PacingHistory.save(dir, starts);
                 }
               }
