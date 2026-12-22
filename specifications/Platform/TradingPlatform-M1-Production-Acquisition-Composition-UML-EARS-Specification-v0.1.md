@@ -34,9 +34,7 @@
 - Production account value, dataset ID (`DatasetId`, with UUID syntax required by the production `TimescaleM1Stager`), trading dates, metadata as-of instant, deadline, and attempt limit are not fixed constants in this specification; they are caller-supplied runtime inputs validated before side effects.
 - The dated contract identity is `MNQ|XCME|MNQZ6|2026-12-18` (D3 `BR-MDC-002` and `MassiveContractCodec.resolveResults`); the ticker `MNQZ6` remains the vendor alias. The hardcoded `MassiveContractCodec.MULTIPLIERS` fallback remains a parent-task open item, not resolved by task 1.7.
 - CSV replay calendar digest pinning (`CalendarLoader.loadPinned` in the replay path) is task 2.1 scope. Persistent purge/evidence storage is outside task 1.7; the composition consumes host-supplied evidence.
-- `TimescaleM1Stager` currently constructs an access scope with source `synthetic-m1` and `account=null`; this specification requires the stager's licensed access scope to use the frozen metadata rights source/account so an enabled licensed gate can authorize staging.
 - `TpM1AcquisitionHost` translates composition-visible `IOException`/`UncheckedIOException`/`MarketDataInputException` failures from pacing, archive/checkpoint I/O, canonicalization, and pinned-calendar loading into sanitized fail-closed outcomes without path-bearing diagnostics. `TimescaleM1Stager` stages with its injected clock; database revocation gating uses the database `clock_timestamp()` wall clock, so decision-time alignment between the injected and database clock for licensed use remains an open parent-task item.
-- `TimescaleM1Stager` currently validates UUID syntax only after artifact verification and its early readiness gate opens a database connection; the production composition must validate the dataset ID and production UUID requirement before any protected resource construction or side effect.
 
 ## 1. Use case definitions
 
