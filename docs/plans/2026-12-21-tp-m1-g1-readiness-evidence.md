@@ -42,7 +42,7 @@ Pinned local calendar file: `data/licensed/calendar.yaml` (gitignored under `dat
 ## 3. Approved metadata policy (D03/D06)
 
 - **Instrument:** single actual contract `MNQZ6`; product `MNQ`; group `NQ`; venue `XCME`.
-- **Stable contract ID:** `MNQ|XCME|MNQZ6`; ticker `MNQZ6` is the vendor alias.
+- **Stable contract ID:** `MNQ|XCME|MNQZ6|2026-12-18` (D3 dated outright identity, matching `MassiveContractCodec.resolveResults`); ticker `MNQZ6` is the vendor alias.
 - **Effective dates:** first trade date `2025-09-19`; last trade/settlement date `2026-12-18`; active on the evaluation window (November 2026) and resolved via historical point-in-time lookup with the as-of date.
 - **Tick / currency / multiplier:** trade tick `0.25` (vendor-verified); currency `USD`; multiplier **USD 2 per point** for CME MNQ — vendor-verified through live Massive `GET /futures/v1/products` (`type=single`, `unit_of_measure=IPNT`, `unit_of_measure_qty=2.0`, `trade_currency_code=USD`, price quotation `U.S. dollars and cents per index point`) and corroborated by official CME contract specifications and Rulebook Chapter 361. See [metadata evidence](2026-12-21-tp-m1-metadata-evidence.md) and reproducible script `scripts/market-data/verify_tp_m1_metadata.py`. TP-M1.2 certification pins both `/contracts` and `/products` records in the manifest.
 - **Validation policy:** root-only or unknown metadata is rejected (`MD_METADATA_UNKNOWN`); ticker/product/venue/tick/date mismatches, spreads/combinations, inactive as-of dates, and missing required fields are rejected. Implemented in `MassiveHistoricalProvider.resolveContract` / `MassiveContractCodec` and covered by T03 tests.

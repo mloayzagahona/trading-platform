@@ -99,7 +99,7 @@ Status labels used: `not implemented`, `progress`, `reviewed`, `approved`, `impl
 | 2.2 Label reconciliation and `data-quality.json` | `not implemented` | Reconciliation/discrepancy artifact absent |
 | 2.3 Warmup-readiness calculation | `progress` | Warmup lifecycle exists from 3.3; readiness calculation/log absent |
 | 2.4 Canonical CSV to COPY staging parity | `progress` | D2/tooling and synthetic coverage exist; TP-M1 artifact pending |
-| 2.5 Seven aggregates SQL/Java parity | `implemented` | D4 synthetic parity tests exist; licensed attestation pending |
+| 2.5 Seven aggregates SQL/Java parity | `progress` | D4 synthetic parity tests exist; licensed aggregate attestation pending (G2 dependency) |
 | 2.6 Coverage classification and coverage map | `progress` | Core classification exists; documented-halt classification/map artifact absent |
 | 2.7 Atomic publication and pointer | `progress` | D4 publication code/tests exist; pinned PUBLISHED generation and G2 pending |
 

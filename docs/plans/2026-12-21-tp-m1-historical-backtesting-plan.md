@@ -43,7 +43,7 @@
 
 | Gate | Threshold (summary) | Status | Plan home |
 |---|---|---|---|
-| G0 Connectivity | Contract + M1 response/pagination verified | **PASS** — connector probe (58,635 bars, 0 invalid OHLC) + local REST probes 2026-12-21 (point-in-time contracts, 1-min aggregates, pagination contiguity; see [preflight evidence](2026-12-21-tp-m1-preflight-evidence.md)) | TP-M1.0 ✓ |
+| G0 Connectivity | Contract + M1 response/pagination verified | **PASS** — connector probe (58,635 bars, 0 invalid OHLC) + local REST probes 2026-12-21 (point-in-time contracts, 1-min aggregates, adjacent-slice continuity; live `next_url` not followed — continuation is stub-tested; see [preflight evidence](2026-12-21-tp-m1-preflight-evidence.md)) | TP-M1.0 ✓ |
 | G1 Rights & readiness | Written scoped authorization; approved calendar/metadata/profile policies; local DB; synthetic CI | **APPROVED** 2026-12-21 (rights approved per D-R5). No external vendor correspondence is attached. See the [G1 evidence](2026-12-21-tp-m1-g1-readiness-evidence.md), [calendar provenance](2026-12-21-tp-m1-calendar-provenance-evidence.md), and [task 1.7 implementation evidence](#task-17-implementation-evidence). | TP-M1.0 preflight |
 | G2 Certified snapshot | 0 canonical-key conflicts/invalid OHLC/off-tick/unresolved relevant gaps; 7-frame SQL/Java parity; atomic publish | PENDING | TP-M1.2 |
 | G3 Correctness | Mandatory synthetic + approved real fixtures pass; valid positive entries verified | PENDING — real fixtures blocked on D-R3 sourcing | TP-M1.4 |
