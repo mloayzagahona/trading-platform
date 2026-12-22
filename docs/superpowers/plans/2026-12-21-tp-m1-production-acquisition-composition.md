@@ -44,14 +44,14 @@ This is the original task 1.7 plan. See the [TP-M1 task tracker](../../../progre
 
 **Steps:**
 
-- [ ] **Write the failing access tests.** In `TimescaleM1StagerAccessTest`, write a valid zero-row canonical artifact with metadata rights `("rights-ref-1", "massive", "acct-1")`. Set up the stager with a clock fixed at `2026-12-18T14:30:00Z` and a `PGSimpleDataSource` that never connects. Use an `EntitlementGate` that records the scope and lookup time before denying access. Assert that `stage` rejects with `DATA_ACCESS_DENIED` and that the gate receives `STORE`, source `massive`, account `acct-1`, and the fixed instant. Assert that an invalid UUID produces `M1_INPUT_INVALID` before artifact or gate work. Assert that a manifest rights mismatch produces `M1_ARTIFACT_INVALID` without calling the gate.
-- [ ] **Run red.**
+- [x] **Write the failing access tests.** In `TimescaleM1StagerAccessTest`, write a valid zero-row canonical artifact with metadata rights `("rights-ref-1", "massive", "acct-1")`. Set up the stager with a clock fixed at `2026-12-18T14:30:00Z` and a `PGSimpleDataSource` that never connects. Use an `EntitlementGate` that records the scope and lookup time before denying access. Assert that `stage` rejects with `DATA_ACCESS_DENIED` and that the gate receives `STORE`, source `massive`, account `acct-1`, and the fixed instant. Assert that an invalid UUID produces `M1_INPUT_INVALID` before artifact or gate work. Assert that a manifest rights mismatch produces `M1_ARTIFACT_INVALID` without calling the gate.
+- [x] **Run red.**
 
 Run: `./mvnw -B -pl trading-app -am -Dtest=TimescaleM1StagerAccessTest -Dsurefire.failIfNoSpecifiedTests=false test`
 Expected: FAIL because the clock constructor is missing and scope/ordering assertions fail.
 
-- [ ] **Implement the stager changes.** Add the `Clock` field/overload, replace `Instant.now()` with `clock.instant()`, derive scope source/account from `metadata.rights()`, and move `uuidOf` ahead of artifact verification and `earlyGate` in both `stage` and `reconcile`. Keep existing constructors delegating to `Clock.systemUTC()`.
-- [ ] **Run green.** Rerun `TimescaleM1StagerAccessTest`, existing `CanonicalM1Test` rights-field tests (in `trading-market-data`), and existing `TimescaleM1StagerTest` (requires Docker/Testcontainers; run when available). Require `BUILD SUCCESS` with zero skipped tests.
+- [x] **Implement the stager changes.** Add the `Clock` field/overload, replace `Instant.now()` with `clock.instant()`, derive scope source/account from `metadata.rights()`, and move `uuidOf` ahead of artifact verification and `earlyGate` in both `stage` and `reconcile`. Keep existing constructors delegating to `Clock.systemUTC()`.
+- [x] **Run green.** Rerun `TimescaleM1StagerAccessTest`, existing `CanonicalM1Test` rights-field tests (in `trading-market-data`), and existing `TimescaleM1StagerTest` (requires Docker/Testcontainers; run when available). Require `BUILD SUCCESS` with zero skipped tests.
 
 ## Task 2: Add host-supplied composition and fail-closed host boundary
 
@@ -70,18 +70,18 @@ Expected: FAIL because the clock constructor is missing and scope/ordering asser
 
 **Steps:**
 
-- [ ] **Write failing host tests.**
+- [x] **Write failing host tests.**
   - Configuration: absent or incomplete composition and missing or blank `MASSIVE_API_KEY` or `MARKET_DATA_DB_PASSWORD`.
   - Request: blank account, invalid UUID, invalid digest, missing or malformed calendar, empty dates, future metadata as-of, expired deadline, and a file in place of the acquisition root. Preserve constructor exceptions for null fields, `maxAttempts < 3` (floor only), and a blank rights reference. The planner is the single attempt-budget authority: `maxAttempts >= planningAttempts + 2 * pages`, where `pages = ceil(window minutes / 50_000)` and `planningAttempts` counts provider requests during contract resolution (typically 2: contracts + products). A full M1 window (a month of sessions ≈ 31,700 minutes → `pages = 1`) therefore needs `maxAttempts >= 4`; larger windows scale linearly.
   - Governance: unknown origin, missing or invalid entitlement or purge evidence, and missing or effective revocation. Assert that neither factory runs and that no root, archive, or checkpoint is created when preflight rejects the request.
   - During collection: revocation between requests and a stager `UncheckedIOException`. Assert that reported failures contain no path, URL, or secret sentinels.
-- [ ] **Run red.**
+- [x] **Run red.**
 
 Run: `./mvnw -B -pl trading-app -am -Dtest=TpM1AcquisitionCompositionTest -Dsurefire.failIfNoSpecifiedTests=false test`
 Expected: FAIL because the composition/host types are missing.
 
-- [ ] **Implement composition and host.** Validate inputs and collaborator completeness without side effects; construct `EntitlementGate` from origin verifier, entitlement lookup, and non-`NONE` revocation gate; run readiness/purge and pinned calendar/bounds checks; check `ACQUIRE` planned-range and dataset scopes; construct provider lazily through `ProviderFactory.create(apiKey, pacingDirectory)` only after preflight passes; pass the gate and clock into `StagerFactory` only when staging occurs; delegate to `TpM1Acquisition` with existing root/clock. Keep only `TpM1Acquisition` outcome semantics for staging; never construct or call publication/current-pointer collaborators.
-- [ ] **Run green.** Rerun `TpM1AcquisitionCompositionTest` and existing `MassiveAcquisitionStubTest`. Require `BUILD SUCCESS`.
+- [x] **Implement composition and host.** Validate inputs and collaborator completeness without side effects; construct `EntitlementGate` from origin verifier, entitlement lookup, and non-`NONE` revocation gate; run readiness/purge and pinned calendar/bounds checks; check `ACQUIRE` planned-range and dataset scopes; construct provider lazily through `ProviderFactory.create(apiKey, pacingDirectory)` only after preflight passes; pass the gate and clock into `StagerFactory` only when staging occurs; delegate to `TpM1Acquisition` with existing root/clock. Keep only `TpM1Acquisition` outcome semantics for staging; never construct or call publication/current-pointer collaborators.
+- [x] **Run green.** Rerun `TpM1AcquisitionCompositionTest` and existing `MassiveAcquisitionStubTest`. Require `BUILD SUCCESS`.
 
 ## Task 3: Expose production Spring wiring and end-to-end synthetic integration
 
@@ -98,14 +98,14 @@ Expected: FAIL because the composition/host types are missing.
 
 **Steps:**
 
-- [ ] **Write failing Spring integration test.** Build a Spring `AnnotationConfigApplicationContext` with `TpM1AcquisitionConfiguration` and a registered `TpM1AcquisitionComposition` using a concrete `MassiveHistoricalProvider` built with its package-private stub constructor against `StubMarketDataServer`, synthetic `EntitlementEvidence`/`PurgeEvidence`, fixed clock, counting provider/stager factories, and an in-memory stager that reads the canonical manifest and calls `gate.require` for the manifest rights scope. Assert startup does not call factories; `host.collect` returns `STAGED`, manifest carries `rights_reference`/`rights_source=massive`/`rights_account=acct-1`, no archive/manifest contains the API-key sentinel, no generation is `PUBLISHED` and no current pointer is written, and the stub saw the expected requests. Add contexts with no composition, incomplete composition, and an offline/reader-role context without writer collaborators asserting `TpM1AcquisitionHost` is exposed and returns sanitized `AUTH_BLOCKED` without side effects. Keep existing `CanonicalM1Test` missing/mismatched rights-field tests green.
-- [ ] **Run red.**
+- [x] **Write failing Spring integration test.** Build a Spring `AnnotationConfigApplicationContext` with `TpM1AcquisitionConfiguration` and a registered `TpM1AcquisitionComposition` using a concrete `MassiveHistoricalProvider` built with its package-private stub constructor against `StubMarketDataServer`, synthetic `EntitlementEvidence`/`PurgeEvidence`, fixed clock, counting provider/stager factories, and an in-memory stager that reads the canonical manifest and calls `gate.require` for the manifest rights scope. Assert startup does not call factories; `host.collect` returns `STAGED`, manifest carries `rights_reference`/`rights_source=massive`/`rights_account=acct-1`, no archive/manifest contains the API-key sentinel, no generation is `PUBLISHED` and no current pointer is written, and the stub saw the expected requests. Add contexts with no composition, incomplete composition, and an offline/reader-role context without writer collaborators asserting `TpM1AcquisitionHost` is exposed and returns sanitized `AUTH_BLOCKED` without side effects. Keep existing `CanonicalM1Test` missing/mismatched rights-field tests green.
+- [x] **Run red.**
 
 Run: `./mvnw -B -pl trading-app -am -Dtest=TpM1AcquisitionCompositionTest -Dsurefire.failIfNoSpecifiedTests=false test`
 Expected: FAIL because the production configuration bean is missing.
 
-- [ ] **Implement Spring wiring.** Add `TpM1AcquisitionConfiguration`, import it in `TradingApplication`, and keep the host passive at startup.
-- [ ] **Run green.** Rerun `TpM1AcquisitionCompositionTest`, `TimescaleM1StagerAccessTest`, `TradingApplicationTest`, and offline smoke if replay/startup behavior is touched. Require green.
+- [x] **Implement Spring wiring.** Add `TpM1AcquisitionConfiguration`, import it in `TradingApplication`, and keep the host passive at startup.
+- [x] **Run green.** Rerun `TpM1AcquisitionCompositionTest`, `TimescaleM1StagerAccessTest`, `TradingApplicationTest`, and offline smoke if replay/startup behavior is touched. Require green.
 
 ## Task 4: Update status records and final verification (single commit)
 
@@ -116,6 +116,6 @@ Expected: FAIL because the production configuration bean is missing.
 
 **Steps:**
 
-- [ ] **Run formatting and targeted checks.** Run `./mvnw spotless:apply`; then focused tests for `TimescaleM1StagerAccessTest`, `TpM1AcquisitionCompositionTest`, `MassiveAcquisitionStubTest`, and `TradingApplicationTest`. Require `BUILD SUCCESS`.
-- [ ] **Run full verification.** Run `./mvnw -B -T 1C clean verify`; require `BUILD SUCCESS` with zero skipped tests. Run the network-disabled `SyntheticReplayTest` smoke if startup wiring affected replay/CLI.
-- [ ] **Commit once.** Review `git diff --check` and status, stage only the plan, code, tests, and status record changes, and commit with `feat(tp-m1): wire production acquisition composition`.
+- [x] **Run formatting and targeted checks.** Run `./mvnw spotless:apply`; then focused tests for `TimescaleM1StagerAccessTest`, `TpM1AcquisitionCompositionTest`, `MassiveAcquisitionStubTest`, and `TradingApplicationTest`. Require `BUILD SUCCESS`.
+- [x] **Run full verification.** Run `./mvnw -B -T 1C clean verify`; require `BUILD SUCCESS` with zero skipped tests. Run the network-disabled `SyntheticReplayTest` smoke if startup wiring affected replay/CLI.
+- [x] **Commit once.** Review `git diff --check` and status, stage only the plan, code, tests, and status record changes, and commit with `feat(tp-m1): wire production acquisition composition`.

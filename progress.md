@@ -47,7 +47,7 @@ Task 1.7 production wiring is in place and passed synthetic tests. No acquisitio
 | --- | --- | --- |
 | Specification | [M1 Historical Backtesting v0.1](specifications/Platform/TradingPlatform-M1-HistoricalBacktesting-Specification-v0.1.md) | Proposed (2026-12-20 snapshot) — live gate status in [plan §3.1](docs/plans/2026-12-21-tp-m1-historical-backtesting-plan.md#31-gate-status-spec-1011) and [task status](#tp-m1-task-status) |
 | Execution plan | [2026-12-21 TP-M1 plan](docs/plans/2026-12-21-tp-m1-historical-backtesting-plan.md) | **Ready** — approved 2026-12-21; see [task status](#tp-m1-task-status) |
-| TP-M1.0 preflight | [2026-12-21 preflight evidence](docs/plans/2026-12-21-tp-m1-preflight-evidence.md); [G1 readiness evidence](docs/plans/2026-12-21-tp-m1-g1-readiness-evidence.md); [command evidence](docs/plans/2026-12-21-tp-m1-command-evidence.md) | Recorded 2026-12-21 — synthetic smoke PASS, G0 local-REST/pagination PASS, U1–U4 closed, G1 APPROVED (rights approved per D-R5); see [task status](#tp-m1-0-preflight) |
+| TP-M1.0 preflight | [2026-12-21 preflight evidence](docs/plans/2026-12-21-tp-m1-preflight-evidence.md); [G1 readiness evidence](docs/plans/2026-12-21-tp-m1-g1-readiness-evidence.md); [command evidence](docs/plans/2026-12-21-tp-m1-command-evidence.md) | Recorded 2026-12-21 — synthetic smoke PASS, G0 local-REST probes PASS (live `next_url` not followed; continuation stub-tested only), U1–U4 closed, G1 APPROVED (rights approved per D-R5); see [task status](#tp-m1-0-preflight) |
 | TP-M1.1 acquire | [Acquisition task status](#tp-m11-acquire) | Implemented and verified with synthetic data — see [task status](#tp-m11-acquire) |
 | Gates | G0 **PASS** (connector + local REST probes 2026-12-21); G1 **APPROVED** (2026-12-21, U1–U4 closed); G2–G6 PENDING | See [plan §3](docs/plans/2026-12-21-tp-m1-historical-backtesting-plan.md#3-gates-and-blocking-items), [gates](#gates), [preflight evidence](docs/plans/2026-12-21-tp-m1-preflight-evidence.md) |
 
@@ -61,7 +61,7 @@ Status labels used: `not implemented`, `progress`, `reviewed`, `approved`, `impl
 
 | Gate | Status | Evidence |
 |---|---|---|
-| G0 Connectivity | `approved` | Connector + local REST probes recorded; PASS |
+| G0 Connectivity | `approved` | Connector + local REST probes recorded; PASS; live `next_url` not followed (continuation stub-tested only) |
 | G1 Rights and readiness | `approved` | U1–U4 closed; G1 APPROVED in `3d09bcf` |
 | G2 Certified snapshot | `not implemented` | Pending TP-M1.2 exit |
 | G3 Correctness | `not implemented` | Synthetic half covered by 4.1–4.3; real labels blocked by 4.4 |
