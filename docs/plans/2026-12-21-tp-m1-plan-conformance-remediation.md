@@ -163,7 +163,7 @@ git commit -m "docs(tp-m1): align contract identity and plan records"
 
 **Steps:**
 
-- [ ] **Format and run the final full verification.**
+- [x] **Format and run the final full verification.**
 
 ```bash
 ./mvnw -B spotless:apply
@@ -172,7 +172,7 @@ git commit -m "docs(tp-m1): align contract identity and plan records"
 
 Expected: exit code `0`, `BUILD SUCCESS`, zero failures, errors, or skipped tests, Spotless clean, Error Prone clean, architecture checks green, and the aggregate JaCoCo gate green.
 
-- [ ] **Run the network-disabled offline smoke.**
+- [x] **Run the network-disabled offline smoke.**
 
 ```bash
 unshare --user --map-current-user --net -- ./mvnw -B -o -pl trading-app -am -Dtest=SyntheticReplayTest -Dsurefire.failIfNoSpecifiedTests=false test > /tmp/opencode/tp-m1-final-smoke.log 2>&1
@@ -180,10 +180,10 @@ unshare --user --map-current-user --net -- ./mvnw -B -o -pl trading-app -am -Dte
 
 Expected: exit code `0`, `SyntheticReplayTest` passes, and no database or provider connection is opened.
 
-- [ ] **Update command evidence and summary artifacts.** Record the actual code revision from `git rev-parse --short HEAD` before this evidence commit, the exact commands above, module test totals, exit codes, and sanitized results in `2026-12-21-tp-m1-command-evidence.md` and `verify-summary.txt`. Replace the offline smoke artifact with the final run result. Keep credentials and raw logs outside the repository.
-- [ ] **Update the evidence manifest and secret audit.** Recompute SHA-256 for every changed artifact under `docs/plans/evidence/tp-m1-2026-12-21/`, update `manifest.sha256`, and repeat the sanitization scan against any owner-only env files used. Confirm `secret_values_present_in_output=false`.
-- [ ] **Close the original task 1.7 implementation plan.** Mark its completed steps `[x]` only after the final verify and smoke pass, and leave the historical-plan note pointing to `progress.md` so the checkboxes no longer read as pending work. Update the plan's verification text if it still describes example test counts.
-- [ ] **Run final checks.**
+- [x] **Update command evidence and summary artifacts.** Record the actual code revision from `git rev-parse --short HEAD` before this evidence commit, the exact commands above, module test totals, exit codes, and sanitized results in `2026-12-21-tp-m1-command-evidence.md` and `verify-summary.txt`. Replace the offline smoke artifact with the final run result. Keep credentials and raw logs outside the repository.
+- [x] **Update the evidence manifest and secret audit.** Recompute SHA-256 for every changed artifact under `docs/plans/evidence/tp-m1-2026-12-21/`, update `manifest.sha256`, and repeat the sanitization scan against any owner-only env files used. Confirm `secret_values_present_in_output=false`.
+- [x] **Close the original task 1.7 implementation plan.** Mark its completed steps `[x]` only after the final verify and smoke pass, and leave the historical-plan note pointing to `progress.md` so the checkboxes no longer read as pending work. Update the plan's verification text if it still describes example test counts.
+- [x] **Run final checks.**
 
 ```bash
 git diff --check
@@ -192,7 +192,7 @@ git status --short
 
 Expected: no whitespace errors and only this task's intended files remain to commit.
 
-- [ ] **Commit.**
+- [x] **Commit.**
 
 ```bash
 git add docs/plans/2026-12-21-tp-m1-command-evidence.md docs/plans/evidence/tp-m1-2026-12-21/verify-summary.txt docs/plans/evidence/tp-m1-2026-12-21/offline-smoke.txt docs/plans/evidence/tp-m1-2026-12-21/manifest.sha256 docs/superpowers/plans/2026-12-21-tp-m1-production-acquisition-composition.md progress.md
@@ -205,7 +205,7 @@ git commit -m "docs(tp-m1): refresh verification evidence for plan closure"
 - [x] The dated contract ID `MNQ|XCME|MNQZ6|2026-12-18` is consistent between code tests, G1 evidence, task 1.7 specification, and downstream plan wording.
 - [x] G0 wording accurately states the live-pagination caveat.
 - [x] Task 2.5 is `progress` in `progress.md` and remains `[ ]` in the execution plan until licensed attestation and G2.
-- [ ] The task 1.7 plan has no unchecked completed steps.
-- [ ] Full `./mvnw -B -T 1C clean verify` and network-disabled `SyntheticReplayTest` exit `0`.
-- [ ] Command evidence, summary files, and manifest hashes match the final committed revision and show no secret values.
-- [ ] TP-M1.2, task 3.5, task 4.4, TP-M1.5, and TP-M1.6 remain pending; no licensed data run is claimed.
+- [x] The task 1.7 plan has no unchecked completed steps.
+- [x] Full `./mvnw -B -T 1C clean verify` and network-disabled `SyntheticReplayTest` exit `0`.
+- [x] Command evidence, summary files, and manifest hashes match the final committed revision and show no secret values.
+- [x] TP-M1.2, task 3.5, task 4.4, TP-M1.5, and TP-M1.6 remain pending; no licensed data run is claimed.

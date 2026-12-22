@@ -1,28 +1,28 @@
 TP-M1 network-disabled offline smoke
-Revision: 0315b6d66030ba4e02890b3a9bfcc6c0d692e4c2
-Command: unshare --user --map-current-user --net -- ./mvnw -B -o -pl trading-app -am '-Dtest=SyntheticReplayTest,DatabaseProfileStartupTest#offlineReplayDoesNotCreateOrConnectToDatabase' -Dsurefire.failIfNoSpecifiedTests=false test
+Revision: dd256a59105630d6e2f23b27513d141cf1121d5e
+Command: unshare --user --map-current-user --net -- ./mvnw -B -o -pl trading-app -am -Dtest=SyntheticReplayTest -Dsurefire.failIfNoSpecifiedTests=false test
 Exit code: 0
-Captured (UTC): 2026-12-21T17:46:32Z
-Raw log SHA-256: 2f3df71b97fe51e8c3dd53446b66fc7675d364ae96f7e884f834eafaac8bc9aa
-Raw log bytes: 40821
+Captured (UTC): 2026-12-22T04:53:23Z
+Raw log SHA-256: 6604c505a173cb6ec354eed0bef3bd27e60d123f032b787d2f41d157d7e6f4c0
+Raw log bytes: 43534
 
 Module test totals:
-- trading-app: Tests run: 3, Failures: 0, Errors: 0, Skipped: 0
+- trading-app: Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
 
 Formatting check:
 
 Reactor summary:
-- trading-platform ................................... SUCCESS [  0.741 s]
-- trading-core ....................................... SUCCESS [  0.720 s]
-- trading-market-data ................................ SUCCESS [  0.192 s]
-- trading-analysis ................................... SUCCESS [  0.168 s]
-- trading-strategies ................................. SUCCESS [  0.157 s]
-- trading-backtesting ................................ SUCCESS [  0.178 s]
-- trading-app ........................................ SUCCESS [  9.824 s]
+- trading-platform ................................... SUCCESS [  0.592 s]
+- trading-core ....................................... SUCCESS [  0.460 s]
+- trading-market-data ................................ SUCCESS [  0.157 s]
+- trading-analysis ................................... SUCCESS [  0.151 s]
+- trading-strategies ................................. SUCCESS [  0.141 s]
+- trading-backtesting ................................ SUCCESS [  0.125 s]
+- trading-app ........................................ SUCCESS [  4.772 s]
 
 Build result:
 - BUILD SUCCESS
-- Total time:  11.801 s (Wall Clock)
-- Finished at: 2026-12-21T12:45:16-05:00
+- Total time:  6.244 s (Wall Clock)
+- Finished at: 2026-12-21T23:53:23-05:00
 
 secret_values_present_in_output=false
