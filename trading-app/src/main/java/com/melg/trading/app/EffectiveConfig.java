@@ -42,7 +42,9 @@ final class EffectiveConfig {
         plan.strategies().stream()
             .anyMatch(
                 strategy -> strategy.descriptor().profileId().equals(TtfmProfileConfig.PROFILE_ID));
-    if (!enabled) {
+    // Without a backtest configuration the profile is not evaluated through the backtest engine,
+    // so there is no resolved instrument identity to publish.
+    if (!enabled || backtest == null) {
       return Optional.empty();
     }
     return Optional.of(

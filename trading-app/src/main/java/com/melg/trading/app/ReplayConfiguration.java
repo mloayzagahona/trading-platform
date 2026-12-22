@@ -93,11 +93,6 @@ class ReplayConfiguration {
       }
       MarketDataProperties properties = marketDataProperties.getIfAvailable();
       coordinator.replay(source, aggregation, replaySnapshotListeners.get());
-      if (properties != null) {
-        EffectiveConfig effectiveConfig =
-            EffectiveConfig.resolve(plan, instrumentFacts.getIfAvailable(), null).orElse(null);
-        publishEffectiveConfig(effectiveConfig, Path.of(properties.resultsDirectory()));
-      }
       publishManifest(properties, manifestWriter.getIfAvailable(), plan);
       System.out.println("ReplayCompleted orders=0");
     };
