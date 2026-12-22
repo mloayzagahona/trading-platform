@@ -71,6 +71,15 @@ final class MassiveContinuation {
     }
   }
 
+  /** Resolves an implicit default port to the scheme's well-known port for comparison. */
+  private static int normalizedPort(URI uri) {
+    int port = uri.getPort();
+    if (port != -1) {
+      return port;
+    }
+    return "https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
+  }
+
   static URI validate(String value, URI origin, String expectedPath, String apiKey) {
     if (value == null) throw invalid();
     try {
@@ -80,7 +89,7 @@ final class MassiveContinuation {
           || origin.getHost() == null
           || uri.getHost() == null
           || !origin.getHost().equalsIgnoreCase(uri.getHost())
-          || origin.getPort() != uri.getPort()
+          || normalizedPort(origin) != normalizedPort(uri)
           || uri.getRawUserInfo() != null
           || uri.getRawFragment() != null
           || path == null

@@ -176,6 +176,26 @@ class MassiveContinuationTest {
   }
 
   @Test
+  void acceptsExplicitDefaultPortContinuation() {
+    String value = "https://api.massive.com:443" + PATH + "?cursor=2";
+    assertEquals(
+        URI.create(value), MassiveContinuation.forRequest(value, ORIGIN_URI, FIRST, API_KEY));
+    assertEquals(URI.create(value), validate(value));
+  }
+
+  @Test
+  void acceptsExplicitDefaultHttpPortWhenOriginUsesHttp() {
+    URI origin = URI.create("http://api.massive.com");
+    String value = "http://api.massive.com:80" + PATH + "?cursor=2";
+    assertEquals(URI.create(value), MassiveContinuation.validate(value, origin, PATH, API_KEY));
+  }
+
+  @Test
+  void rejectsExplicitNonDefaultPortContinuation() {
+    assertInvalidContinuation("https://api.massive.com:444" + PATH + "?cursor=2");
+  }
+
+  @Test
   void rejectsForeignOriginPathUserInfoFragmentAndNonNormalizedPaths() {
     for (String value :
         List.of(
