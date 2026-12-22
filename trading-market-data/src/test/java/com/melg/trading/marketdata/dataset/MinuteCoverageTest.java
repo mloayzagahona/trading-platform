@@ -113,4 +113,21 @@ class MinuteCoverageTest {
     assertEquals(0, assessment.observedMinutes());
     assertEquals(0, assessment.unknownMinutes());
   }
+
+  @Test
+  void observedBarOnScheduledClosureMinuteCountsAsUnknown() {
+    Instant start = Instant.parse("2026-12-18T14:00:00Z");
+    Instant end = start.plusSeconds(60);
+    // closure evidence at start plus a bar at start itself: the bar contradicts the
+    // closure, so the minute is unknown rather than a closure or an observation
+    MarketDataMetadata meta = metadata(start, end, List.of(start), List.of());
+
+    CoverageAssessment assessment =
+        MinuteCoverage.assess(meta, java.util.stream.Stream.of(bar(start)));
+
+    assertEquals(1, assessment.expectedTradingMinutes());
+    assertEquals(0, assessment.scheduledClosureMinutes());
+    assertEquals(0, assessment.observedMinutes());
+    assertEquals(1, assessment.unknownMinutes());
+  }
 }

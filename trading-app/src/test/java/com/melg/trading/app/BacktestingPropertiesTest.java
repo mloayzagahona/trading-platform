@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.melg.trading.core.Timeframe;
+import com.melg.trading.marketdata.MarketDataInputException;
 import com.melg.trading.marketdata.calendar.CalendarSession;
 import com.melg.trading.marketdata.calendar.TradingInterval;
 import com.melg.trading.marketdata.calendar.YamlExchangeCalendar;
@@ -68,6 +69,45 @@ class BacktestingPropertiesTest {
                 "REJECT_OPPOSING",
                 "0.00",
                 null));
+  }
+
+  @Test
+  void offsetLessEvaluationStartIsRejected() {
+    var failure =
+        assertThrows(MarketDataInputException.class, () -> evaluationStart("2026-03-09T14:00:00"));
+    assertTrue(failure.getMessage().contains("offset-bearing ISO-8601"));
+  }
+
+  @Test
+  void nonMinuteAlignedEvaluationStartIsRejected() {
+    var failure =
+        assertThrows(MarketDataInputException.class, () -> evaluationStart("2026-03-09T14:00:30Z"));
+    assertTrue(failure.getMessage().contains("minute-aligned"));
+  }
+
+  @Test
+  void minuteAlignedEvaluationStartIsAccepted() {
+    var properties = evaluationStart("2026-03-09T14:00:00Z");
+    assertEquals(
+        Instant.parse("2026-03-09T14:00:00Z"), properties.toConfiguration().evaluationStart());
+  }
+
+  private static BacktestingProperties evaluationStart(String value) {
+    return new BacktestingProperties(
+        "10000.00",
+        1,
+        1,
+        1,
+        "0.40",
+        1,
+        1,
+        "TRADE_PRICE_PROXY",
+        "STOP_FIRST",
+        "STRICT_TRADE_THROUGH",
+        "MARK_OPEN_AND_FLAG",
+        "REJECT_OPPOSING",
+        null,
+        value);
   }
 
   @Test
