@@ -3,6 +3,8 @@ package com.melg.trading.app;
 import com.melg.trading.core.backtesting.BacktestConfiguration;
 import com.melg.trading.marketdata.MarketDataInputException;
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -100,10 +102,10 @@ record BacktestingProperties(
     }
   }
 
-  private static java.time.Instant requireEvaluationStart(String value) {
-    java.time.Instant instant;
+  private static Instant requireEvaluationStart(String value) {
+    Instant instant;
     try {
-      instant = java.time.OffsetDateTime.parse(value).toInstant();
+      instant = OffsetDateTime.parse(value).toInstant();
     } catch (RuntimeException e) {
       throw MarketDataInputException.forProperty(
           PREFIX + ".evaluation-start", "must be an offset-bearing ISO-8601 instant: " + value);
