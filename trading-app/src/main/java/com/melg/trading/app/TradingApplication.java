@@ -39,7 +39,8 @@ import org.springframework.context.annotation.Import;
   DatabaseProfileConfiguration.class,
   ReplaySnapshotConfiguration.class,
   StrategyConfiguration.class,
-  BacktestingConfiguration.class
+  BacktestingConfiguration.class,
+  TpM1AcquisitionConfiguration.class
 })
 public class TradingApplication {
   public static void main(String[] args) {

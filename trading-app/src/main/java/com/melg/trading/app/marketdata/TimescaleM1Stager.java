@@ -20,13 +20,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.time.Instant;
+import java.time.Clock;
 import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
@@ -40,15 +39,22 @@ import tools.jackson.databind.json.JsonMapper;
  * stored rows back inside the same transaction before committing frozen metadata/evidence and a
  * matching attestation atomically. Never publishes, never writes {@code dataset_current}, never
  * exposes staged data to the reader.
+ *
+ * <p>Java-side access decisions use the injected {@link Clock}, while the database revocation gate
+ * uses the database transaction clock; production clocks must stay synchronized.
  */
 public final class TimescaleM1Stager implements DatasetStager {
   private static final JsonMapper JSON = JsonMapper.builder().build();
   private static final Pattern DB_CATEGORY = Pattern.compile("\\bDB_[A-Za-z_]+\\b");
+  private static final Pattern UUID_PATTERN =
+      Pattern.compile(
+          "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
 
   private final MarketDataMetadata metadata;
   private final DataSource source;
   private final EntitlementGate gate;
   private final DatabaseReadiness readiness;
+  private final Clock clock;
   private final ControlledM1StageSql stageSql = new ControlledM1StageSql();
   private final Runnable beforeCopy;
   private final Runnable afterLocked;
@@ -58,7 +64,16 @@ public final class TimescaleM1Stager implements DatasetStager {
       DataSource source,
       EntitlementGate gate,
       DatabaseReadiness readiness) {
-    this(metadata, source, gate, readiness, () -> {}, () -> {});
+    this(metadata, source, gate, readiness, Clock.systemUTC());
+  }
+
+  public TimescaleM1Stager(
+      MarketDataMetadata metadata,
+      DataSource source,
+      EntitlementGate gate,
+      DatabaseReadiness readiness,
+      Clock clock) {
+    this(metadata, source, gate, readiness, clock, () -> {}, () -> {});
   }
 
   TimescaleM1Stager(
@@ -68,10 +83,22 @@ public final class TimescaleM1Stager implements DatasetStager {
       DatabaseReadiness readiness,
       Runnable beforeCopy,
       Runnable afterLocked) {
+    this(metadata, source, gate, readiness, Clock.systemUTC(), beforeCopy, afterLocked);
+  }
+
+  private TimescaleM1Stager(
+      MarketDataMetadata metadata,
+      DataSource source,
+      EntitlementGate gate,
+      DatabaseReadiness readiness,
+      Clock clock,
+      Runnable beforeCopy,
+      Runnable afterLocked) {
     this.metadata = Objects.requireNonNull(metadata, "metadata");
     this.source = Objects.requireNonNull(source, "source");
     this.gate = Objects.requireNonNull(gate, "gate");
     this.readiness = Objects.requireNonNull(readiness, "readiness");
+    this.clock = Objects.requireNonNull(clock, "clock");
     // Test-only seams: beforeCopy fires during the COPY; afterLocked fires after the per-ID
     // advisory lock is acquired inside the transaction. Neither is invoked in production.
     this.beforeCopy = Objects.requireNonNull(beforeCopy, "beforeCopy");
@@ -82,6 +109,12 @@ public final class TimescaleM1Stager implements DatasetStager {
 
   @Override
   public StagingResult stage(DatasetId id, Path artifact) {
+    String uuid;
+    try {
+      uuid = uuidOf(id);
+    } catch (IllegalArgumentException ex) {
+      return StagingResult.rejected("M1_INPUT_INVALID", "dataset ID must be a UUID");
+    }
     VerifiedArtifact verified;
     try {
       verified = verifyArtifact(artifact);
@@ -94,17 +127,17 @@ public final class TimescaleM1Stager implements DatasetStager {
     if (early != null) {
       return early;
     }
+    return execute(id, verified, uuid, true);
+  }
+
+  @Override
+  public StagingResult reconcile(DatasetId id, Path artifact) {
     String uuid;
     try {
       uuid = uuidOf(id);
     } catch (IllegalArgumentException ex) {
       return StagingResult.rejected("M1_INPUT_INVALID", "dataset ID must be a UUID");
     }
-    return execute(id, verified, uuid, true);
-  }
-
-  @Override
-  public StagingResult reconcile(DatasetId id, Path artifact) {
     VerifiedArtifact verified;
     try {
       verified = verifyArtifact(artifact);
@@ -116,12 +149,6 @@ public final class TimescaleM1Stager implements DatasetStager {
     StagingResult early = earlyGate(id, true);
     if (early != null) {
       return early;
-    }
-    String uuid;
-    try {
-      uuid = uuidOf(id);
-    } catch (IllegalArgumentException ex) {
-      return StagingResult.rejected("M1_INPUT_INVALID", "dataset ID must be a UUID");
     }
     return execute(id, verified, uuid, false);
   }
@@ -171,8 +198,13 @@ public final class TimescaleM1Stager implements DatasetStager {
   private void requireAccess(DatasetId id) {
     gate.require(
         new AccessScope(
-            AccessScope.Operation.STORE, id.value(), "synthetic-m1", null, id.value(), null),
-        Instant.now());
+            AccessScope.Operation.STORE,
+            id.value(),
+            metadata.rights().source(),
+            metadata.rights().account(),
+            id.value(),
+            null),
+        clock.instant());
   }
 
   private static String dbCategory(Throwable ex) {
@@ -184,12 +216,11 @@ public final class TimescaleM1Stager implements DatasetStager {
   }
 
   private static String uuidOf(DatasetId id) {
-    try {
-      UUID.fromString(id.value());
-      return id.value();
-    } catch (IllegalArgumentException ex) {
-      throw new IllegalArgumentException("dataset ID must be a UUID", ex);
+    String value = id.value();
+    if (value == null || !UUID_PATTERN.matcher(value).matches()) {
+      throw new IllegalArgumentException("dataset ID must be a UUID");
     }
+    return value;
   }
 
   /* ---------------- transaction flow ---------------- */

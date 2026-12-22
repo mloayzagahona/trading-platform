@@ -4,8 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.melg.trading.app.marketdata.TpM1AcquisitionHost;
 import com.melg.trading.core.BarSource;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -76,6 +78,7 @@ class TradingApplicationTest {
     try (var context = TradingApplication.application().run(PROBE_CONFIGURATION)) {
       assertInstanceOf(AnnotationConfigApplicationContext.class, context);
       assertTrue(context.isActive());
+      assertNotNull(context.getBean(TpM1AcquisitionHost.class));
     }
   }
 
