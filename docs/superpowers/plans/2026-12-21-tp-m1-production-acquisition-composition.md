@@ -1,5 +1,7 @@
 # TP-M1 Production Acquisition Composition Implementation Plan
 
+This is the original task 1.7 plan. See the [TP-M1 task tracker](../../../progress.md#tp-m11-acquire) for current status.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Wire the host-supplied production acquisition composition for `TpM1Acquisition` with fail-closed validation, lazy protected-resource construction, licensed stager rights scope, and sanitized outcomes.
@@ -16,12 +18,12 @@
 - Add no new public CLI subcommand or Spring property namespace; keep source fixed to `massive` and ticker fixed to `MNQZ6`.
 - Preserve `TpM1Acquisition.Request`/`collect`, D3 pacing/archive/checkpoint, D4 publication, and D5 replay contracts.
 - Production credentials come only from `MASSIVE_API_KEY` and `MARKET_DATA_DB_PASSWORD`; fail closed on missing/blank values and never leak credentials, paths, raw URLs, protected values, or unsanitized causes.
-- Follow [coding guidelines](../../code-guidelines.md); keep classes near 150 lines, use imports only in Java bodies (no fully qualified class names), and make surgical changes.
+- Follow the [coding guidelines](../../code-guidelines.md). Keep classes near 150 lines and make surgical changes. Use imported class names in Java code bodies.
 - Work test-first: red test, minimal implementation, green test. **One commit total** after `./mvnw spotless:apply`, focused tests, and verification are green. Do not stage unrelated working-tree files.
 
 ## Review Focus
 
-1. Absent, incomplete, reader-role/offline, or invalid composition plus missing credentials must return a sanitized fail-closed outcome without constructing the provider, stager, archive, or checkpoint or touching the database.
+1. Return a sanitized, fail-closed outcome if the composition is absent, incomplete, or invalid, or if credentials are missing. Apply the same rule in offline or reader-role contexts without writer collaborators. Do not construct acquisition resources or connect to the acquisition database.
 2. `TimescaleM1Stager` must authorize the metadata rights source/account with the injected clock, reject non-UUID dataset IDs before artifact/DB work, and reject manifest rights mismatches before staging.
 3. Revocation effective before or between provider requests/retries/continuations or before staging must stop work immediately with a blocked outcome and no fallback/switch.
 4. Propagated path-bearing `IOException`, `UncheckedIOException`, and `MarketDataInputException` failures from calendar, pacing, archive/checkpoint, canonicalization, or stager must translate into sanitized outcomes.
@@ -42,7 +44,7 @@
 
 **Steps:**
 
-- [ ] **Write the failing access tests.** In `TimescaleM1StagerAccessTest`, write a valid zero-row canonical artifact with metadata rights `("rights-ref-1", "massive", "acct-1")`, a capturing `EntitlementGate` that records the `AccessScope` and lookup instant then denies with `Optional.empty()`, a fixed clock `Instant.parse("2026-12-18T14:30:00Z")`, and a `PGSimpleDataSource` that never connects. Assert `stage` returns rejected `DATA_ACCESS_DENIED`, captured scope operation is `STORE`, source/account are `massive`/`acct-1`, and captured instant equals the fixed clock. Add tests asserting a non-UUID `DatasetId` returns rejected `M1_INPUT_INVALID` before a missing artifact or gate call, and a metadata-rights mismatch between written artifact and stager metadata returns rejected `M1_ARTIFACT_INVALID` without calling the gate.
+- [ ] **Write the failing access tests.** In `TimescaleM1StagerAccessTest`, write a valid zero-row canonical artifact with metadata rights `("rights-ref-1", "massive", "acct-1")`. Set up the stager with a clock fixed at `2026-12-18T14:30:00Z` and a `PGSimpleDataSource` that never connects. Use an `EntitlementGate` that records the scope and lookup time before denying access. Assert that `stage` rejects with `DATA_ACCESS_DENIED` and that the gate receives `STORE`, source `massive`, account `acct-1`, and the fixed instant. Assert that an invalid UUID produces `M1_INPUT_INVALID` before artifact or gate work. Assert that a manifest rights mismatch produces `M1_ARTIFACT_INVALID` without calling the gate.
 - [ ] **Run red.**
 
 Run: `./mvnw -B -pl trading-app -am -Dtest=TimescaleM1StagerAccessTest -Dsurefire.failIfNoSpecifiedTests=false test`
@@ -60,12 +62,19 @@ Expected: FAIL because the clock constructor is missing and scope/ordering asser
 
 **Interfaces:**
 - Produces `TpM1AcquisitionComposition` record components: `Path acquisitionRoot`, `Path pacingDirectory`, `InputOriginVerifier originVerifier`, `EntitlementLookup entitlementLookup`, `RevocationGate revocationGate`, `StagerFactory stagerFactory`, `Clock clock`, `ProviderFactory providerFactory`, `Environment environment`. Nested functional interfaces: `ProviderFactory.create(String apiKey, Path pacingDirectory) -> MassiveHistoricalProvider`, `StagerFactory.create(MarketDataMetadata metadata, EntitlementGate gate, Clock clock) -> DatasetStager`, `Environment.get(String name) -> String`. Seven-argument production convenience constructor uses `(apiKey, dir) -> new MassiveHistoricalProvider(apiKey, dir)` (fixed production origin) and `System::getenv`; the nine-argument factory seam is for host/test provider injection only.
-- Produces `TpM1AcquisitionHost(TpM1AcquisitionComposition composition)` with `CollectionOutcome collect(TpM1Acquisition.Request request, PurgeEvidence purge)`. Null/incomplete/disabled composition, `RevocationGate.NONE`, or missing/blank env credentials return sanitized `AUTH_BLOCKED`/`DATA_ACCESS_DENIED`; invalid request/calendar/root return sanitized `FAILED`/`MD_PLAN_INVALID`; propagated `IOException`/`UncheckedIOException` return `FAILED`/`MD_ARCHIVE_INVALID`; `MarketDataInputException` returns `FAILED`/`MD_PLAN_INVALID`; `AcquisitionException` preserves its safe category. No runtime input gets a hardcoded production default: account, dataset ID, calendar path/digest, dates, metadata-as-of, deadline, max attempts, rights reference, root, and pacing directory are caller/host-supplied. Validate root/pacing directory as nonblank, non-symlink, and absent or directory before side effects. Preflight checks `STORE` readiness/purge, `CalendarLoader.loadPinned`, `TradingDateBounds.resolve`, historical dates, `ACQUIRE` planned-range and dataset scopes, and revocation before constructing provider or invoking `TpM1Acquisition`. Fixed scopes use source `massive` and ticker `MNQZ6`.
+- Produces `TpM1AcquisitionHost(TpM1AcquisitionComposition composition)` with `CollectionOutcome collect(TpM1Acquisition.Request request, PurgeEvidence purge)`.
+- **Inputs:** The host or caller supplies the account, dataset ID, calendar path and digest, trading dates, metadata as-of instant, deadline, attempt limit, rights reference, acquisition root, and pacing directory.
+- **Preflight:** Reject blank paths, symbolic links, and existing non-directories for both storage paths. Check `STORE` readiness and purge evidence, verify the pinned calendar, resolve historical bounds, and check both `ACQUIRE` scopes and revocation before constructing the provider. The vendor source and ticker are fixed at `massive` and `MNQZ6`.
+- **Outcomes:** Absent or incomplete composition, `RevocationGate.NONE`, and missing or blank environment credentials return `AUTH_BLOCKED` with category `DATA_ACCESS_DENIED`. Invalid request, calendar, or root inputs return `FAILED` with category `MD_PLAN_INVALID`, as does `MarketDataInputException`. Propagated I/O failures return `FAILED` with category `MD_ARCHIVE_INVALID`. Preserve the safe category of `AcquisitionException`.
 - Covers: REQ-M1ACQ-002, REQ-M1ACQ-005–016, REQ-M1ACQ-019, REQ-M1ACQ-020, REQ-M1ACQ-022, REQ-M1ACQ-023.
 
 **Steps:**
 
-- [ ] **Write failing host tests.** Cover: absent/incomplete composition, missing/blank `MASSIVE_API_KEY` and `MARKET_DATA_DB_PASSWORD`, invalid request table (blank account, non-UUID dataset, blank/bad calendar digest, missing calendar with sentinel path, malformed calendar with sentinel `MarketDataInputException` path, empty dates, future metadata-as-of, expired/zero deadline, acquisition root file), unknown origin, missing/expired/wrong-scope/unverified-retention evidence, missing/future/wrong-dataset/incomplete purge evidence, `RevocationGate.NONE`, active revocation, revocation between provider requests, and a stager `UncheckedIOException` containing path/URL/secret sentinels. Assert provider/stager factory counters stay zero on every denial/validation failure, no acquisition root/archive/checkpoint is created, and no outcome contains sentinel text. Preserve `Request` constructor exception assertions for null fields, `maxAttempts < 3`, and blank rights reference.
+- [ ] **Write failing host tests.**
+  - Configuration: absent or incomplete composition and missing or blank `MASSIVE_API_KEY` or `MARKET_DATA_DB_PASSWORD`.
+  - Request: blank account, invalid UUID, invalid digest, missing or malformed calendar, empty dates, future metadata as-of, expired deadline, and a file in place of the acquisition root. Preserve constructor exceptions for null fields, `maxAttempts < 3` (floor only), and a blank rights reference. The planner is the single attempt-budget authority: `maxAttempts >= planningAttempts + 2 * pages`, where `pages = ceil(window minutes / 50_000)` and `planningAttempts` counts provider requests during contract resolution (typically 2: contracts + products). A full M1 window (a month of sessions ≈ 31,700 minutes → `pages = 1`) therefore needs `maxAttempts >= 4`; larger windows scale linearly.
+  - Governance: unknown origin, missing or invalid entitlement or purge evidence, and missing or effective revocation. Assert that neither factory runs and that no root, archive, or checkpoint is created when preflight rejects the request.
+  - During collection: revocation between requests and a stager `UncheckedIOException`. Assert that reported failures contain no path, URL, or secret sentinels.
 - [ ] **Run red.**
 
 Run: `./mvnw -B -pl trading-app -am -Dtest=TpM1AcquisitionCompositionTest -Dsurefire.failIfNoSpecifiedTests=false test`

@@ -1,6 +1,7 @@
 package com.melg.trading.app.marketdata;
 
 import static com.melg.trading.core.marketdata.AcquisitionException.Category.MD_ARCHIVE_INVALID;
+import static com.melg.trading.core.marketdata.AcquisitionException.Category.MD_DEADLINE;
 import static com.melg.trading.core.marketdata.AcquisitionException.Category.MD_PLAN_INVALID;
 
 import com.melg.trading.core.marketdata.AccessScope;
@@ -16,6 +17,7 @@ import com.melg.trading.marketdata.acquisition.TradingDateBounds;
 import com.melg.trading.marketdata.calendar.CalendarLoader;
 import com.melg.trading.marketdata.calendar.YamlExchangeCalendar;
 import com.melg.trading.marketdata.governance.EntitlementGate;
+import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
 import com.melg.trading.marketdata.governance.PurgeEvidence;
 import com.melg.trading.marketdata.governance.RealDataReadiness;
 import java.io.IOException;
@@ -60,8 +62,6 @@ public final class TpM1AcquisitionHost {
       return failed(MD_ARCHIVE_INVALID.name(), "Acquisition archive unavailable");
     } catch (IOException e) {
       return failed(MD_ARCHIVE_INVALID.name(), "Acquisition archive unavailable");
-    } catch (RuntimeException e) {
-      return failed(MD_PLAN_INVALID.name(), "Acquisition input rejected");
     }
   }
 
@@ -78,16 +78,11 @@ public final class TpM1AcquisitionHost {
         || !validRoot(composition.pacingDirectory())) {
       return failed(MD_PLAN_INVALID.name(), "Acquisition request rejected");
     }
-    EntitlementGate gate =
-        new EntitlementGate(
-            composition.originVerifier(),
-            composition.entitlementLookup(),
-            composition.revocationGate());
-    RealDataReadiness readiness = new RealDataReadiness(gate);
-    AccessScope store =
-        new AccessScope(
-            Operation.STORE, TICKER, SOURCE, request.account(), request.datasetId().value(), null);
-    readiness.require(store, purge, now);
+    var store = TpM1Acquisition.storeScope(request);
+    RealDataReadiness.requirePurge(store.datasetId(), purge, now);
+    if (!Files.isRegularFile(request.calendarFile())) {
+      return failed(MD_PLAN_INVALID.name(), "Pinned calendar rejected");
+    }
     YamlExchangeCalendar calendar;
     try {
       calendar = CalendarLoader.loadPinned(request.calendarFile(), request.calendarDigest());
@@ -98,6 +93,15 @@ public final class TpM1AcquisitionHost {
     if (bounds.endExclusive().isAfter(now)) {
       return failed(MD_PLAN_INVALID.name(), "Acquisition dates must be historical");
     }
+    EntitlementGate gate =
+        new EntitlementGate(
+            scope ->
+                composition.originVerifier().verify(scope) == Origin.LICENSED
+                    ? Origin.LICENSED
+                    : Origin.UNKNOWN,
+            composition.entitlementLookup(),
+            composition.revocationGate());
+    RealDataReadiness readiness = new RealDataReadiness(gate);
     AccessScope download =
         new AccessScope(
             Operation.ACQUIRE,
@@ -115,9 +119,18 @@ public final class TpM1AcquisitionHost {
             request.datasetId().value(),
             null);
     Instant decision = composition.clock().instant();
+    readiness.require(store, purge, decision);
     gate.requireLicensed(download, decision);
     gate.requireLicensed(datasetDownload, decision);
-    readiness.require(store, purge, decision);
+    if (!request.deadline().isAfter(composition.clock().instant())) {
+      return new CollectionOutcome(
+          AcquisitionLifecycle.DEADLINE,
+          MD_DEADLINE.name(),
+          "Collection deadline reached",
+          null,
+          null,
+          null);
+    }
     var provider = composition.providerFactory().create(apiKey, composition.pacingDirectory());
     if (provider == null) return failed(MD_PLAN_INVALID.name(), "Acquisition provider unavailable");
     var acquisition =
@@ -127,7 +140,10 @@ public final class TpM1AcquisitionHost {
             metadata -> composition.stagerFactory().create(metadata, gate, composition.clock()),
             composition.acquisitionRoot(),
             composition.clock());
-    return acquisition.collect(request, purge);
+    var result = acquisition.collect(request, purge);
+    return "DATA_ACCESS_DENIED".equals(result.category())
+        ? denied()
+        : TpM1StagingOutcome.sanitized(result);
   }
 
   private static boolean complete(TpM1AcquisitionComposition composition) {
@@ -175,7 +191,10 @@ public final class TpM1AcquisitionHost {
     while (existing != null && !Files.exists(existing, LinkOption.NOFOLLOW_LINKS)) {
       existing = existing.getParent();
     }
-    return existing != null && Files.isDirectory(existing, LinkOption.NOFOLLOW_LINKS);
+    return existing != null
+        && Files.isDirectory(existing, LinkOption.NOFOLLOW_LINKS)
+        && Files.isWritable(existing)
+        && Files.isExecutable(existing);
   }
 
   private static CollectionOutcome denied() {

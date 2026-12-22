@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.melg.trading.app.DatabaseReadiness;
 import com.melg.trading.app.TpM1AcquisitionConfiguration;
 import com.melg.trading.core.marketdata.AccessScope;
 import com.melg.trading.core.marketdata.AccessScope.Operation;
@@ -49,8 +50,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.postgresql.ds.PGSimpleDataSource;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.env.MapPropertySource;
 import tools.jackson.databind.JsonNode;
@@ -70,6 +73,8 @@ class TpM1AcquisitionCompositionTest {
   private static final String SOURCE = "massive";
   private static final String RIGHTS_REFERENCE = "rights-ref-1";
   private static final LocalDate TRADING_DAY = LocalDate.parse("2026-11-20");
+  private static final Map<String, Object> WRITER_PROPERTIES =
+      Map.of("trading.profile", "timescaledb", "trading.database.role", "market_data_writer");
   private static final AtomicInteger FIXTURE_IDS = new AtomicInteger();
   private static final String CALENDAR_YAML =
       """
@@ -129,6 +134,33 @@ class TpM1AcquisitionCompositionTest {
           throw new DataAccessDeniedException(Reason.REVOKED);
         };
     f.assertDenied();
+  }
+
+  @Test
+  void invalidPurgeAndCalendarFailBeforeRevocationLookup() {
+    var f = new Fixture();
+    var revocationCalls = new AtomicInteger();
+    f.revocationGate = id -> revocationCalls.incrementAndGet();
+
+    var missingCalendar =
+        f.request(
+            DATASET,
+            ACCOUNT,
+            f.base.resolve(PATH_SENTINEL + "-before-revocation.yaml"),
+            f.calendarDigest,
+            List.of(TRADING_DAY),
+            START,
+            f.deadline());
+    f.assertNoSideEffects(
+        f.collect(missingCalendar, f.purge()), AcquisitionLifecycle.FAILED, "MD_PLAN_INVALID");
+    assertEquals(0, revocationCalls.get());
+
+    var futurePurge = f.purge(DATASET, f.clock.instant().plusSeconds(1));
+    f.assertNoSideEffects(
+        f.collect(f.request(), futurePurge),
+        AcquisitionLifecycle.AUTH_BLOCKED,
+        "DATA_ACCESS_DENIED");
+    assertEquals(0, revocationCalls.get());
   }
 
   @Test
@@ -490,11 +522,58 @@ class TpM1AcquisitionCompositionTest {
   }
 
   @Test
+  void failedContinuationAfterRevocationReportsDenied() throws Exception {
+    try (var stub = new StubMarketDataServer()) {
+      var f = new Fixture();
+      respondWithSuccess(stub);
+      var respond = stub.responder;
+      stub.responder =
+          request ->
+              stub.requests.size() == 4
+                  ? new StubMarketDataServer.Response(422, "{}")
+                  : respond.apply(request);
+      f.useStubProvider(stub);
+      f.revocationGate =
+          id -> {
+            if (stub.requests.size() >= 4) throw new DataAccessDeniedException(Reason.REVOKED);
+          };
+
+      var outcome = f.collect(f.request(), f.purge());
+
+      assertEquals(AcquisitionLifecycle.AUTH_BLOCKED, outcome.state());
+      assertEquals(4, stub.requests.size());
+      assertEquals(0, f.stagerCalls.get());
+    }
+  }
+
+  @Test
+  void acquireOnlyEntitlementDoesNotConstructProvider() {
+    var f = new Fixture();
+    f.entitlementLookup =
+        (scope, now) ->
+            Optional.of(
+                f.evidence(
+                    ACCOUNT,
+                    SOURCE,
+                    Set.of(Operation.ACQUIRE),
+                    Set.of(DATASET_ID),
+                    new PlannedRange(START, END),
+                    f.expiresAt,
+                    true));
+    f.assertDenied();
+  }
+
+  @Test
   void validCompositionRunsAcquisitionAndPreservesRightsManifest() throws Exception {
     try (var stub = new StubMarketDataServer()) {
       var f = new Fixture();
       respondWithSuccess(stub);
       f.useStubProvider(stub);
+      f.originVerifier =
+          scope ->
+              scope.operation() == Operation.STORE && !DATASET_ID.equals(scope.inputReference())
+                  ? Origin.UNKNOWN
+                  : Origin.LICENSED;
       var stager = new Stager();
       f.stagerFactory =
           (metadata, gate, clock) -> {
@@ -540,7 +619,7 @@ class TpM1AcquisitionCompositionTest {
             f.stagerCalls.incrementAndGet();
             return stager.withGate(gate, clock);
           };
-      try (var context = springContext(Map.of(), f.composition())) {
+      try (var context = springContext(WRITER_PROPERTIES, f.composition())) {
         var host = context.getBean(TpM1AcquisitionHost.class);
         assertNotNull(host);
         assertEquals(0, f.providerCalls.get());
@@ -593,7 +672,7 @@ class TpM1AcquisitionCompositionTest {
   @Test
   void springContextWithoutCompositionFailsClosed() {
     var f = new Fixture();
-    try (var context = springContext(Map.of(), null)) {
+    try (var context = springContext(WRITER_PROPERTIES, null)) {
       assertFailClosedHost(context, f);
     }
   }
@@ -601,7 +680,7 @@ class TpM1AcquisitionCompositionTest {
   @Test
   void springContextWithIncompleteCompositionFailsClosed() {
     var f = new Fixture();
-    try (var context = springContext(Map.of(), incomplete(f.composition(), 3))) {
+    try (var context = springContext(WRITER_PROPERTIES, incomplete(f.composition(), 3))) {
       assertFailClosedHost(context, f);
     }
   }
@@ -611,12 +690,62 @@ class TpM1AcquisitionCompositionTest {
     List<Map<String, Object>> contexts =
         List.of(
             Map.of("trading.profile", "offline"),
+            Map.of("trading.profile", "timescaledb", "trading.database.role", "market_data_reader"),
             Map.of(
-                "trading.profile", "timescaledb", "trading.database.role", "market_data_reader"));
+                "trading.profile",
+                "timescaledb",
+                "trading.database.role",
+                "market_data_writer",
+                "test.writerCollaboratorsMissing",
+                true));
     for (Map<String, Object> properties : contexts) {
       var f = new Fixture();
-      try (var context = springContext(properties, incomplete(f.composition(), 5))) {
+      try (var context = springContext(properties, f.composition())) {
         assertFailClosedHost(context, f);
+      }
+    }
+  }
+
+  @Test
+  void expiredDeadlineAtEndOfPreflightDoesNotConstructProvider() {
+    var f = new Fixture();
+    var request = f.request();
+    f.entitlementLookup =
+        (scope, now) -> {
+          if (scope.operation() == Operation.ACQUIRE) f.clock.advance(600_000);
+          return Optional.of(f.evidence());
+        };
+    var result = f.collect(request, f.purge());
+    f.assertNoSideEffects(result, AcquisitionLifecycle.DEADLINE, "MD_DEADLINE");
+  }
+
+  @Test
+  void stagingDenialAndAdapterFailureAreSanitized() throws Exception {
+    for (String category : List.of("DATA_ACCESS_DENIED", PATH_SENTINEL)) {
+      try (var stub = new StubMarketDataServer()) {
+        var f = new Fixture();
+        respondWithSuccess(stub);
+        f.useStubProvider(stub);
+        f.stagerFactory =
+            (metadata, gate, clock) ->
+                new DatasetStager() {
+                  @Override
+                  public StagingResult stage(DatasetId id, Path artifact) {
+                    return StagingResult.rejected(category, URL_SENTINEL);
+                  }
+
+                  @Override
+                  public StagingResult reconcile(DatasetId id, Path artifact) {
+                    throw new AssertionError();
+                  }
+                };
+        var outcome = f.collect(f.request(), f.purge());
+        boolean denied = "DATA_ACCESS_DENIED".equals(category);
+        assertEquals(
+            denied ? AcquisitionLifecycle.AUTH_BLOCKED : AcquisitionLifecycle.FAILED,
+            outcome.state());
+        assertEquals(denied ? "DATA_ACCESS_DENIED" : "M1_UNAVAILABLE", outcome.category());
+        f.assertSanitized(outcome);
       }
     }
   }
@@ -625,7 +754,12 @@ class TpM1AcquisitionCompositionTest {
   void springContextWithAmbiguousCompositionFailsClosed() {
     var f = new Fixture();
     var context = new AnnotationConfigApplicationContext();
+    context
+        .getEnvironment()
+        .getPropertySources()
+        .addFirst(new MapPropertySource("test", WRITER_PROPERTIES));
     context.register(TpM1AcquisitionConfiguration.class);
+    registerWriterCollaborators(context);
     context.getBeanFactory().registerSingleton("firstComposition", f.composition());
     context.getBeanFactory().registerSingleton("secondComposition", f.composition());
     context.refresh();
@@ -694,16 +828,14 @@ class TpM1AcquisitionCompositionTest {
   }
 
   @Test
-  void genericRuntimeExceptionIsSanitizedAsPlanInvalid() {
+  void genericRuntimeExceptionPropagatesUntranslated() {
     var f = new Fixture();
     f.revocationGate =
         id -> {
           throw new IllegalStateException(
               "path=" + PATH_SENTINEL + " " + URL_SENTINEL + " " + SECRET);
         };
-    var outcome = f.collect(f.request(), f.purge());
-    f.assertNoSideEffects(outcome, AcquisitionLifecycle.FAILED, "MD_PLAN_INVALID");
-    assertEquals("Acquisition input rejected", outcome.reason());
+    assertThrows(IllegalStateException.class, () -> f.collect(f.request(), f.purge()));
   }
 
   @Test
@@ -725,7 +857,7 @@ class TpM1AcquisitionCompositionTest {
   }
 
   @Test
-  void productionConstructorUsesEnvironmentAndFixedProviderFactory() {
+  void productionConstructorUsesEnvironmentAndFixedProviderFactory() throws IOException {
     var f = new Fixture();
     var composition =
         new TpM1AcquisitionComposition(
@@ -741,6 +873,12 @@ class TpM1AcquisitionCompositionTest {
     assertNotNull(composition.providerFactory());
     assertNotNull(composition.environment());
     assertNull(composition.environment().get("TRADING_PLATFORM_SENTINEL_MISSING_ENV"));
+    // The host clock has time left; the system clock would reject this historical deadline.
+    Files.createFile(f.pacing);
+    var provider = composition.providerFactory().create(SECRET, f.pacing);
+    assertThrows(
+        UncheckedIOException.class,
+        () -> provider.resolveTpM1Contract(START, f.deadline(), () -> {}));
   }
 
   @Test
@@ -809,11 +947,22 @@ class TpM1AcquisitionCompositionTest {
           .addFirst(new MapPropertySource("test", properties));
     }
     context.register(TpM1AcquisitionConfiguration.class);
+    if ("timescaledb".equals(properties.get("trading.profile"))
+        && !properties.containsKey("test.writerCollaboratorsMissing")) {
+      registerWriterCollaborators(context);
+    }
     if (composition != null) {
       context.getBeanFactory().registerSingleton("acquisitionComposition", composition);
     }
     context.refresh();
     return context;
+  }
+
+  private static void registerWriterCollaborators(AnnotationConfigApplicationContext context) {
+    var database = new PGSimpleDataSource();
+    context.registerBean(DataSource.class, () -> database);
+    context.registerBean(
+        DatabaseReadiness.class, () -> new DatabaseReadiness(database, "market_data_writer"));
   }
 
   private static void assertFailClosedHost(AnnotationConfigApplicationContext context, Fixture f) {

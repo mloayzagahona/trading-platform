@@ -11,6 +11,7 @@ import com.melg.trading.core.marketdata.DataAccessDeniedException;
 import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.DatasetStager;
 import com.melg.trading.core.marketdata.MarketDataMetadata;
+import com.melg.trading.marketdata.MarketDataInputException;
 import com.melg.trading.marketdata.acquisition.AcquisitionCheckpoint;
 import com.melg.trading.marketdata.acquisition.AcquisitionLifecycle;
 import com.melg.trading.marketdata.acquisition.AcquisitionRunner;
@@ -19,10 +20,12 @@ import com.melg.trading.marketdata.acquisition.RawPageArchive;
 import com.melg.trading.marketdata.acquisition.SingleContractPlanner;
 import com.melg.trading.marketdata.acquisition.TradingDateBounds;
 import com.melg.trading.marketdata.calendar.CalendarLoader;
+import com.melg.trading.marketdata.calendar.YamlExchangeCalendar;
 import com.melg.trading.marketdata.governance.EntitlementGate;
 import com.melg.trading.marketdata.governance.PurgeEvidence;
 import com.melg.trading.marketdata.governance.RealDataReadiness;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
@@ -30,11 +33,15 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 
 /** Explicit local host entry point for the approved MNQZ6 acquisition. */
 public final class TpM1Acquisition {
   private static final String SOURCE = "massive";
   private static final String TICKER = "MNQZ6";
+  private static final Pattern UUID_PATTERN =
+      Pattern.compile(
+          "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
   private final MassiveHistoricalProvider provider;
   private final EntitlementGate entitlement;
   private final RealDataReadiness readiness;
@@ -106,11 +113,23 @@ public final class TpM1Acquisition {
 
   private CollectionOutcome collectAuthorized(Request request, PurgeEvidence purge)
       throws IOException {
-    var store =
-        new AccessScope(
-            Operation.STORE, TICKER, SOURCE, request.account(), request.datasetId().value(), null);
+    if (!validRequest(request) || !validRoot(root)) {
+      throw new AcquisitionException(MD_PLAN_INVALID, "Acquisition request rejected");
+    }
+    var store = storeScope(request);
     readiness.require(store, purge, clock.instant());
-    var calendar = CalendarLoader.loadPinned(request.calendarFile(), request.calendarDigest());
+    YamlExchangeCalendar calendar;
+    try {
+      calendar = CalendarLoader.loadPinned(request.calendarFile(), request.calendarDigest());
+    } catch (IOException | MarketDataInputException e) {
+      return new CollectionOutcome(
+          AcquisitionLifecycle.FAILED,
+          MD_PLAN_INVALID.name(),
+          "Pinned calendar rejected",
+          null,
+          null,
+          null);
+    }
     var bounds = TradingDateBounds.resolve(calendar, request.tradingDates());
     if (bounds.endExclusive().isAfter(clock.instant())
         || request.metadataAsOf().isAfter(clock.instant())) {
@@ -147,7 +166,7 @@ public final class TpM1Acquisition {
             request.deadline(),
             () -> {
               authorized.run();
-              if (planningAttempts[0] >= request.maxAttempts() - 2) {
+              if (planningAttempts[0] >= request.maxAttempts()) {
                 throw new AcquisitionException(MD_BUDGET_DENIED, "Planning attempt limit reached");
               }
               planningAttempts[0]++;
@@ -176,5 +195,29 @@ public final class TpM1Acquisition {
             request.deadline(),
             clock);
     return runner.collect(plan, request.datasetId());
+  }
+
+  static AccessScope storeScope(Request request) {
+    return new AccessScope(
+        Operation.STORE,
+        request.datasetId().value(),
+        SOURCE,
+        request.account(),
+        request.datasetId().value(),
+        null);
+  }
+
+  private static boolean validRequest(Request request) {
+    return !request.account().isBlank()
+        && UUID_PATTERN.matcher(request.datasetId().value()).matches()
+        && !request.tradingDates().isEmpty();
+  }
+
+  private static boolean validRoot(Path root) {
+    if (!root.isAbsolute() || !root.normalize().equals(root)) return false;
+    for (Path component = root; component != null; component = component.getParent()) {
+      if (Files.isSymbolicLink(component)) return false;
+    }
+    return true;
   }
 }

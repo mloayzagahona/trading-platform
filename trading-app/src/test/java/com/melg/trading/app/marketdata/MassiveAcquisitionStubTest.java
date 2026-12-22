@@ -37,7 +37,7 @@ class MassiveAcquisitionStubTest {
   private static final String SECRET = "secret-key-sentinel";
   private static final Instant START = Instant.parse("2026-11-20T14:00:00Z");
   private static final Instant END = START.plusSeconds(180);
-  private static final DatasetId DATASET = new DatasetId("dataset-1");
+  private static final DatasetId DATASET = new DatasetId("aaaa0000-0000-0000-0000-000000000001");
   private static final String PATH = "/futures/v1/aggs/MNQZ6";
   private static final String RIGHTS_REFERENCE = "rights-ref-1";
   @TempDir Path dir;
@@ -134,6 +134,73 @@ class MassiveAcquisitionStubTest {
         acquisition(Origin.SYNTHETIC).collect(request(), purge()).state());
     assertTrue(stub.requests.isEmpty());
     assertFalse(Files.exists(dir.resolve("acquisition")));
+  }
+
+  @Test
+  void directUseRejectsInvalidRequestInputs() throws Exception {
+    var base = request();
+    var blankAccount =
+        new TpM1Acquisition.Request(
+            base.datasetId(),
+            "  ",
+            base.calendarFile(),
+            base.calendarDigest(),
+            base.tradingDates(),
+            base.metadataAsOf(),
+            base.deadline(),
+            base.maxAttempts(),
+            base.rightsReference());
+    var outcome = acquisition(Origin.LICENSED).collect(blankAccount, purge());
+    assertEquals(AcquisitionLifecycle.FAILED, outcome.state());
+    assertEquals("MD_PLAN_INVALID", outcome.category());
+    var nonUuidDataset =
+        new TpM1Acquisition.Request(
+            new DatasetId("dataset-1"),
+            base.account(),
+            base.calendarFile(),
+            base.calendarDigest(),
+            base.tradingDates(),
+            base.metadataAsOf(),
+            base.deadline(),
+            base.maxAttempts(),
+            base.rightsReference());
+    var second = acquisition(Origin.LICENSED).collect(nonUuidDataset, purge());
+    assertEquals(AcquisitionLifecycle.FAILED, second.state());
+    assertEquals("MD_PLAN_INVALID", second.category());
+    assertTrue(stub.requests.isEmpty());
+  }
+
+  @Test
+  void pinnedCalendarReloadFailureFailsClosedAsPlanInvalid() throws Exception {
+    Path calendar = dir.resolve("calendar.yaml");
+    Files.writeString(
+        calendar,
+        """
+        id: CME
+        version: fixture
+        exchangeTimeZone: America/New_York
+        sessions:
+          - tradingDay: 2026-11-20
+            intervals:
+              - open: 2026-11-20T09:00:00-05:00
+                close: 2026-11-20T09:03:00-05:00
+        """);
+    var request =
+        new TpM1Acquisition.Request(
+            DATASET,
+            "acct-1",
+            calendar,
+            "0".repeat(64),
+            List.of(LocalDate.parse("2026-11-20")),
+            START,
+            clock.instant().plusSeconds(600),
+            8,
+            RIGHTS_REFERENCE);
+    var outcome = acquisition(Origin.LICENSED).collect(request, purge());
+    assertEquals(AcquisitionLifecycle.FAILED, outcome.state());
+    assertEquals("MD_PLAN_INVALID", outcome.category());
+    assertEquals("Pinned calendar rejected", outcome.reason());
+    assertTrue(stub.requests.isEmpty());
   }
 
   private TpM1Acquisition acquisition(Origin origin) {
