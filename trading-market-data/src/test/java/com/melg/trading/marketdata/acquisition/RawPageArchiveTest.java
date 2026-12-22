@@ -44,6 +44,7 @@ class RawPageArchiveTest {
     String response =
         "{\"results\":[],\"next_url\":\"https://example.test/aggs?cursor=2&apiKey=secret\"}";
     byte[] stored = bytes(sanitized);
+    String originalDigest = AcquisitionFiles.digest(bytes(response));
     String digest =
         archive.store(
             "plan-1",
@@ -58,7 +59,8 @@ class RawPageArchiveTest {
                 null,
                 null,
                 "https://example.test/aggs?cursor=2&apiKey=secret",
-                RawPage.ArchiveFormat.REDACTED_JSON_V1),
+                RawPage.ArchiveFormat.REDACTED_JSON_V1,
+                originalDigest),
             RECEIVED);
 
     assertEquals(AcquisitionFiles.digest(stored), digest);
@@ -73,9 +75,20 @@ class RawPageArchiveTest {
     assertEquals("REDACTED_JSON_V1", parsed.path("archiveFormat").asText());
     assertEquals(digest, parsed.path("responseDigest").asText());
     assertEquals("req-redacted", parsed.path("requestIdentity").asText());
+    assertEquals(originalDigest, parsed.path("originalResponseDigest").asText());
     var provenance = archive.provenance("fp-1", "page-redacted").orElseThrow();
     assertEquals(RawPage.ArchiveFormat.REDACTED_JSON_V1, provenance.archiveFormat());
     assertEquals(digest, provenance.responseDigest());
+    assertEquals(originalDigest, provenance.originalResponseDigest());
+  }
+
+  @Test
+  void omitsOriginalDigestForExactPages() throws IOException {
+    var archive = new RawPageArchive(root);
+    store(archive, BODY);
+    String meta = Files.readString(provenance());
+    assertFalse(meta.contains("originalResponseDigest"));
+    assertNull(archive.provenance("fp-1", "page-0").orElseThrow().originalResponseDigest());
   }
 
   @Test

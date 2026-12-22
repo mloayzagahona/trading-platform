@@ -14,6 +14,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.Duration;
@@ -23,6 +25,7 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeoutException;
@@ -62,11 +65,14 @@ public final class MassiveHistoricalProvider implements HistoricalMarketDataProv
   }
 
   public MassiveHistoricalProvider(String apiKey, Path budgetDirectory) {
+    this(apiKey, budgetDirectory, Clock.systemUTC());
+  }
+
+  MassiveHistoricalProvider(String apiKey, Path budgetDirectory, Clock clock) {
     this(
         "https://api.massive.com",
         apiKey,
-        new PacedRequests(
-            Objects.requireNonNull(budgetDirectory), Clock.systemUTC(), Thread::sleep));
+        new PacedRequests(Objects.requireNonNull(budgetDirectory), clock, Thread::sleep));
   }
 
   MassiveHistoricalProvider(String baseUrl, String apiKey, PacedRequests paced) {
@@ -271,7 +277,8 @@ public final class MassiveHistoricalProvider implements HistoricalMarketDataProv
         query.start(),
         query.end(),
         envelope.nextUrl(),
-        envelope.changed() ? RawPage.ArchiveFormat.REDACTED_JSON_V1 : RawPage.ArchiveFormat.EXACT);
+        envelope.changed() ? RawPage.ArchiveFormat.REDACTED_JSON_V1 : RawPage.ArchiveFormat.EXACT,
+        envelope.originalResponseDigest());
   }
 
   private URI scheduleUri(String root, ScheduleQuery query) {
@@ -345,7 +352,8 @@ public final class MassiveHistoricalProvider implements HistoricalMarketDataProv
       }
       byte[] sanitized = changed ? JSON.writeValueAsBytes(node) : body;
       if (containsCredential(sanitized) || containsDecodedCredential(node)) throw invalid();
-      return new Envelope(node, sanitized, nextUrl, changed);
+      String originalResponseDigest = changed ? sha256Hex(body) : null;
+      return new Envelope(node, sanitized, nextUrl, changed, originalResponseDigest);
     } catch (JacksonException e) {
       throw invalid();
     }
@@ -472,9 +480,18 @@ public final class MassiveHistoricalProvider implements HistoricalMarketDataProv
     }
   }
 
-  private record Envelope(JsonNode node, byte[] body, String nextUrl, boolean changed) {
+  private record Envelope(
+      JsonNode node, byte[] body, String nextUrl, boolean changed, String originalResponseDigest) {
     JsonNode results() {
       return node.path("results");
+    }
+  }
+
+  private static String sha256Hex(byte[] bytes) {
+    try {
+      return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+    } catch (NoSuchAlgorithmException e) {
+      throw new AssertionError(e);
     }
   }
 

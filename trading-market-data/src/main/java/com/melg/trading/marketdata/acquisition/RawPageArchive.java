@@ -13,6 +13,7 @@ import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.util.Optional;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.node.ObjectNode;
 
 /** Immutable raw responses and their redacted logical-page lineage. */
 public final class RawPageArchive {
@@ -56,17 +57,23 @@ public final class RawPageArchive {
     } else {
       AcquisitionFiles.write(object, bytes);
     }
-    AcquisitionFiles.write(
-        metadata,
-        JSON.writeValueAsBytes(
-            new Provenance(
-                planId,
-                requestFingerprint,
-                pageId,
-                requestIdentity,
-                receivedAt.toString(),
-                digest,
-                page.archiveFormat())));
+    String originalDigest = page.originalResponseDigest();
+    if (originalDigest != null && !AcquisitionFiles.isDigest(originalDigest)) {
+      throw invalid("Invalid original response digest");
+    }
+    var provenance =
+        new Provenance(
+            planId,
+            requestFingerprint,
+            pageId,
+            requestIdentity,
+            receivedAt.toString(),
+            digest,
+            page.archiveFormat(),
+            originalDigest);
+    var meta = (ObjectNode) JSON.valueToTree(provenance);
+    if (originalDigest == null) meta.remove("originalResponseDigest");
+    AcquisitionFiles.write(metadata, JSON.writeValueAsBytes(meta));
     return digest;
   }
 
@@ -97,7 +104,9 @@ public final class RawPageArchive {
           || !fingerprint.equals(previous.requestFingerprint())
           || !pageId.equals(previous.pageId())
           || !AcquisitionFiles.safeComponent(previous.planId())
-          || !AcquisitionFiles.isDigest(previous.responseDigest())) {
+          || !AcquisitionFiles.isDigest(previous.responseDigest())
+          || (previous.originalResponseDigest() != null
+              && !AcquisitionFiles.isDigest(previous.originalResponseDigest()))) {
         throw invalid("Invalid raw page provenance");
       }
       return Optional.of(previous);
@@ -127,7 +136,8 @@ public final class RawPageArchive {
       String requestIdentity,
       String receivedAt,
       String responseDigest,
-      RawPage.ArchiveFormat archiveFormat) {}
+      RawPage.ArchiveFormat archiveFormat,
+      String originalResponseDigest) {}
 
   private static AcquisitionException invalid(String reason) {
     return new AcquisitionException(MD_ARCHIVE_INVALID, reason);

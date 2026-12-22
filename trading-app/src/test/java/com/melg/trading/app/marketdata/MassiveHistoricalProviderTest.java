@@ -314,6 +314,36 @@ class MassiveHistoricalProviderTest {
   }
 
   @Test
+  void redactedPageRetainsOriginalWireDigest() {
+    String next = stub.origin() + PATH + "?cursor=page2&apiKey=" + SECRET;
+    String raw =
+        "{\"request_id\":\"req\",\"status\":\"OK\",\"results\":[{\"ticker\":\"NQZ6\"}],"
+            + "\"next_url\":\""
+            + next
+            + "\"}";
+    stub.responder = req -> new StubMarketDataServer.Response(200, raw);
+    RawPage page = provider.fetch(query(null, 600));
+    assertEquals(RawPage.ArchiveFormat.REDACTED_JSON_V1, page.archiveFormat());
+    assertEquals(sha256(raw), page.originalResponseDigest());
+    assertFalse(new String(page.body(), StandardCharsets.UTF_8).contains(SECRET));
+    assertFalse(page.originalResponseDigest().contains(SECRET));
+  }
+
+  @Test
+  void exactPageOmitsOriginalWireDigest() {
+    String next = stub.origin() + PATH + "?cursor=page2";
+    String raw =
+        "{\"request_id\":\"req\",\"status\":\"OK\",\"results\":[{\"ticker\":\"NQZ6\"}],"
+            + "\"next_url\":\""
+            + next
+            + "\"}";
+    stub.responder = req -> new StubMarketDataServer.Response(200, raw);
+    RawPage page = provider.fetch(query(null, 600));
+    assertEquals(RawPage.ArchiveFormat.EXACT, page.archiveFormat());
+    assertNull(page.originalResponseDigest());
+  }
+
+  @Test
   void foreignContinuationAbortsRequest() {
     for (String cursor :
         List.of(
@@ -865,6 +895,17 @@ class MassiveHistoricalProviderTest {
         END,
         cursor,
         clock.instant().plusSeconds(seconds));
+  }
+
+  private static String sha256(String text) {
+    try {
+      return java.util.HexFormat.of()
+          .formatHex(
+              java.security.MessageDigest.getInstance("SHA-256")
+                  .digest(text.getBytes(StandardCharsets.UTF_8)));
+    } catch (java.security.NoSuchAlgorithmException e) {
+      throw new AssertionError(e);
+    }
   }
 
   private static StubMarketDataServer.Response retry() {
