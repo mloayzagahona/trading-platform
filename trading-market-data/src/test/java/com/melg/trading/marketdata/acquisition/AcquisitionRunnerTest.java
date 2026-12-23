@@ -117,6 +117,16 @@ class AcquisitionRunnerTest {
   }
 
   @Test
+  void unresolvedCoverageBlocksCanonicalizationLeavingNoArtifactFile() throws IOException {
+    fixture.reply = q -> page(q, range(0, q.contractId().startsWith("NQ") ? 3 : 4), null);
+    var result = fixture.collect(plan);
+    assertEquals(AcquisitionLifecycle.QUALITY_BLOCKED, result.state());
+    assertEquals("MD_COVERAGE_UNRESOLVED", result.category());
+    assertFalse(Files.exists(root.resolve("artifacts/plan-1/dataset-1")));
+    assertEquals(0, fixture.stages);
+  }
+
+  @Test
   void collectWritesDataQualityReportForMatchedLabels() throws IOException {
     fixture.reply = q -> massivePage(q, rangeStarts(0, 4), null);
     var result = fixture.collect(plan);
