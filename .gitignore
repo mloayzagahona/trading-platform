@@ -1,6 +1,7 @@
 target/
 data/licensed/
 data/massive-fetch/
+data/databento-fetch/
 data/timescaledb/
 __pycache__/
 *.pyc

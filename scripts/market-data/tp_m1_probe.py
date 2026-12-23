@@ -16,7 +16,7 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def load_api_key(env_file: Path | None) -> str:
+def load_api_key(env_file: Path | None, var_name: str = "MASSIVE_API_KEY") -> str:
     if env_file is not None:
         try:
             with env_file.open(encoding="utf-8") as source:
@@ -26,15 +26,15 @@ def load_api_key(env_file: Path | None) -> str:
                 for raw in source:
                     line = raw.strip()
                     name, separator, value = line.partition("=")
-                    if separator and name.strip() == "MASSIVE_API_KEY":
+                    if separator and name.strip() == var_name:
                         key = value.strip().strip('"').strip("'")
                         if key:
                             return key
         except (OSError, UnicodeError):
             raise VerificationError("API env file could not be read") from None
-    key = os.environ.get("MASSIVE_API_KEY", "").strip()
+    key = os.environ.get(var_name, "").strip()
     if not key:
-        raise VerificationError("MASSIVE_API_KEY is required")
+        raise VerificationError(f"{var_name} is required")
     return key
 
 
