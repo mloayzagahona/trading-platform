@@ -78,7 +78,8 @@ final class CsvM1Materializer {
                 bar.observedMinutes(),
                 bar.verifiedNoTradeMinutes(),
                 0,
-                unknown);
+                unknown,
+                0L);
         BucketBar bucketBar =
             new BucketBar(
                 definition.key(),
@@ -100,7 +101,7 @@ final class CsvM1Materializer {
         bucket =
             new ReducedBucket(
                 definition,
-                new CoverageAssessment(expected, 0, noTrade, closure, unknown),
+                new CoverageAssessment(expected, 0, noTrade, closure, unknown, 0L),
                 quality,
                 Optional.empty());
       }

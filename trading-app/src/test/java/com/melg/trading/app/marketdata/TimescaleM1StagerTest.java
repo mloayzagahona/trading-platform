@@ -79,7 +79,8 @@ class TimescaleM1StagerTest {
   private static final String ID_INGRESS = "aaaa0000-0000-0000-0000-000000000012";
   private static final String ID_REVOKED = "aaaa0000-0000-0000-0000-000000000013";
   private static final String MIGRATOR = "market_data_migrator";
-  private static final CoverageAssessment EXPECTED_COVERAGE = new CoverageAssessment(3, 2, 0, 1, 0);
+  private static final CoverageAssessment EXPECTED_COVERAGE =
+      new CoverageAssessment(3, 2, 0, 1, 0, 0L);
 
   private static final PostgreSQLContainer DATABASE_SERVICE =
       new PostgreSQLContainer(DockerImageName.parse(IMAGE).asCompatibleSubstituteFor("postgres"))
@@ -896,7 +897,7 @@ class TimescaleM1StagerTest {
     assertNotNull(result.staged());
     assertEquals(new DatasetId(id), result.staged().id());
     assertEquals(digest, result.staged().digest());
-    assertEquals(new CoverageAssessment(3, 0, 1, 2, 0), result.staged().coverage());
+    assertEquals(new CoverageAssessment(3, 0, 1, 2, 0, 0L), result.staged().coverage());
 
     assertEquals(0, candleRowCount(id));
     assertEquals(1, metadataRowCount(id));

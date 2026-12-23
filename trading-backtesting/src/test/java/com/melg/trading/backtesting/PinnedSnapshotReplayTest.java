@@ -83,7 +83,7 @@ class PinnedSnapshotReplayTest {
             new BigDecimal("1000.00"),
             2L);
     LocalDate date = start.atZone(java.time.ZoneOffset.UTC).toLocalDate();
-    CoverageAssessment coverage = new CoverageAssessment(1, 1, 0, 0, 0);
+    CoverageAssessment coverage = new CoverageAssessment(1, 1, 0, 0, 0, 0L);
     StrictEligibility eligibility =
         new StrictEligibility(key, root, eligible, reason, decisionReference);
     return new SnapshotBar(
@@ -137,7 +137,7 @@ class PinnedSnapshotReplayTest {
         false,
         false,
         false,
-        new CoverageAssessment(1, 0, 1, 0, 0),
+        new CoverageAssessment(1, 0, 1, 0, 0, 0L),
         quality);
   }
 
@@ -178,7 +178,7 @@ class PinnedSnapshotReplayTest {
         null,
         null,
         null,
-        new CoverageAssessment(0, 0, 0, 0, 0),
+        new CoverageAssessment(0, 0, 0, 0, 0, 0L),
         contracts,
         List.of(),
         definitions,

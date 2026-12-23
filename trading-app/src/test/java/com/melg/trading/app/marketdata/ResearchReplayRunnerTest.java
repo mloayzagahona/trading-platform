@@ -67,7 +67,7 @@ class ResearchReplayRunnerTest {
             false,
             false,
             true,
-            new CoverageAssessment(1, 1, 0, 0, 0),
+            new CoverageAssessment(1, 1, 0, 0, 0, 0L),
             Quality.COMPLETE);
     return new SnapshotMetadata(
         PROFILE,
@@ -101,7 +101,7 @@ class ResearchReplayRunnerTest {
         null,
         null,
         "digest",
-        new CoverageAssessment(1, 1, 0, 0, 0),
+        new CoverageAssessment(1, 1, 0, 0, 0, 0L),
         List.of(),
         List.of(),
         List.of(),
@@ -127,7 +127,7 @@ class ResearchReplayRunnerTest {
         bucket,
         LocalDate.parse("2026-12-18"),
         LocalDate.parse("2026-12-14"),
-        new CoverageAssessment(1, 1, 0, 0, 0),
+        new CoverageAssessment(1, 1, 0, 0, 0, 0L),
         Quality.COMPLETE,
         new StrictEligibility(key, "ES", true, "ACTIVE_CONTRACT", "ref"));
   }

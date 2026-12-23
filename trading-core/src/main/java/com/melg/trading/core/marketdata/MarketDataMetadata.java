@@ -210,7 +210,8 @@ public record MarketDataMetadata(
   public record NoTradeEvidence(String contractId, Instant minuteStart, Kind kind, String reason) {
     public enum Kind {
       NO_TRADE,
-      SCHEDULED_CLOSURE
+      SCHEDULED_CLOSURE,
+      DOCUMENTED_HALT
     }
 
     public NoTradeEvidence {

@@ -222,7 +222,7 @@ class TimescaleRollPreparationTest {
             new DatabaseReadiness(DATABASE.writerSource(), WRITER),
             accessFor(id, syntheticGate()));
     return preparation.prepare(
-        new StagedDataset(new DatasetId(id), digest, new CoverageAssessment(8, 8, 0, 0, 0)),
+        new StagedDataset(new DatasetId(id), digest, new CoverageAssessment(8, 8, 0, 0, 0, 0L)),
         List.of(calendar()),
         Map.of(),
         CLOSED_THROUGH);
@@ -317,7 +317,8 @@ class TimescaleRollPreparationTest {
 
       String rollDigest =
           preparation.prepare(
-              new StagedDataset(new DatasetId(id), digest, new CoverageAssessment(8, 8, 0, 0, 0)),
+              new StagedDataset(
+                  new DatasetId(id), digest, new CoverageAssessment(8, 8, 0, 0, 0, 0L)),
               policy());
 
       assertNotNull(rollDigest);
@@ -418,7 +419,8 @@ class TimescaleRollPreparationTest {
 
       String again =
           preparation.prepare(
-              new StagedDataset(new DatasetId(id), digest, new CoverageAssessment(8, 8, 0, 0, 0)),
+              new StagedDataset(
+                  new DatasetId(id), digest, new CoverageAssessment(8, 8, 0, 0, 0, 0L)),
               policy());
       assertEquals(rollDigest, again);
       assertEquals(1, count("roll_attestation", id));
@@ -441,7 +443,8 @@ class TimescaleRollPreparationTest {
               accessFor(id, syntheticGate()));
       String rollDigest =
           allowed.prepare(
-              new StagedDataset(new DatasetId(id), digest, new CoverageAssessment(8, 8, 0, 0, 0)),
+              new StagedDataset(
+                  new DatasetId(id), digest, new CoverageAssessment(8, 8, 0, 0, 0, 0L)),
               policy());
       long beforeDecisions = count("roll_decision", id);
       long beforeEligibility = count("strict_eligibility", id);
@@ -462,7 +465,7 @@ class TimescaleRollPreparationTest {
               () ->
                   denied.prepare(
                       new StagedDataset(
-                          new DatasetId(id), digest, new CoverageAssessment(8, 8, 0, 0, 0)),
+                          new DatasetId(id), digest, new CoverageAssessment(8, 8, 0, 0, 0, 0L)),
                       policy()));
       expectCategory(failure, "DATA_ACCESS_DENIED");
       assertEquals(0, protectedCalls.get());
@@ -516,7 +519,9 @@ class TimescaleRollPreparationTest {
             () ->
                 preparation.prepare(
                     new StagedDataset(
-                        new DatasetId(id), "a".repeat(64), new CoverageAssessment(1, 1, 0, 0, 0)),
+                        new DatasetId(id),
+                        "a".repeat(64),
+                        new CoverageAssessment(1, 1, 0, 0, 0, 0L)),
                     policy()));
     expectCategory(failure, readinessFailure ? "DB_UNREACHABLE" : "DATA_ACCESS_DENIED");
     assertEquals(0, protectedCalls.get());

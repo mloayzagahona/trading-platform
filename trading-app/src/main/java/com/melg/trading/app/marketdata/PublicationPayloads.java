@@ -82,6 +82,7 @@ final class PublicationPayloads {
     coverage.put("verifiedNoTrade", c.verifiedNoTradeMinutes());
     coverage.put("scheduledClosure", c.scheduledClosureMinutes());
     coverage.put("unknown", c.unknownMinutes());
+    coverage.put("documentedHalt", c.documentedHaltMinutes());
     payload.put("m1_coverage", coverage);
     payload.put("content_digest", contentDigest);
     return JSON.writeValueAsString(payload);

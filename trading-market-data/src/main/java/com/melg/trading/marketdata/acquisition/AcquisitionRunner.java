@@ -6,6 +6,7 @@ import static com.melg.trading.marketdata.acquisition.AcquisitionLifecycle.*;
 import com.melg.trading.core.marketdata.AccessScope;
 import com.melg.trading.core.marketdata.AcquisitionException;
 import com.melg.trading.core.marketdata.AcquisitionPlan;
+import com.melg.trading.core.marketdata.CoverageAssessment;
 import com.melg.trading.core.marketdata.DataAccessDeniedException;
 import com.melg.trading.core.marketdata.DataAccessGate;
 import com.melg.trading.core.marketdata.DatasetId;
@@ -30,8 +31,11 @@ import java.nio.file.StandardOpenOption;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
@@ -107,7 +111,7 @@ public final class AcquisitionRunner {
           if (result.blocked())
             throw new AcquisitionException(
                 MD_LABEL_UNRESOLVED, "Vendor labels could not be mapped unambiguously");
-          MarketDataMetadata metadata = metadata(plan, root);
+          MarketDataMetadata metadata = metadata(plan, root, id);
           Collection<MinuteBar> rows = bars.values();
           if (gapFillSnapshotDirectory != null) {
             var snapshot = DatabentoGapFill.read(gapFillSnapshotDirectory);
@@ -117,7 +121,7 @@ public final class AcquisitionRunner {
             metadata = merged.metadata();
           }
           Path artifact = artifact(plan, id);
-          String digest = canonicalize(plan, root, artifact, rows, metadata);
+          String digest = canonicalize(plan, root, artifact, rows, id, metadata);
           loop.complete();
           return stage(plan, id, artifact, digest, true, metadata);
         });
@@ -237,9 +241,13 @@ public final class AcquisitionRunner {
   }
 
   static String canonicalize(
-      AcquisitionPlan plan, Path root, Path artifact, Collection<MinuteBar> rows)
+      AcquisitionPlan plan,
+      Path root,
+      Path artifact,
+      Collection<MinuteBar> rows,
+      DatasetId datasetId)
       throws IOException {
-    return canonicalize(plan, root, artifact, rows, metadata(plan, root));
+    return canonicalize(plan, root, artifact, rows, datasetId, metadata(plan, root, datasetId));
   }
 
   static String canonicalize(
@@ -247,16 +255,60 @@ public final class AcquisitionRunner {
       Path root,
       Path artifact,
       Collection<MinuteBar> rows,
+      DatasetId datasetId,
       MarketDataMetadata metadata)
       throws IOException {
     AcquisitionFiles.rejectSymlinks(artifact);
-    if (MinuteCoverage.assess(metadata, rows.stream()).unknownMinutes() > 0) {
+    CoverageAssessment totals = MinuteCoverage.assess(metadata, rows.stream());
+    if (totals.unknownMinutes() > 0) {
       throw new AcquisitionException(MD_COVERAGE_UNRESOLVED, "Eligible minutes remain unresolved");
     }
-    return CanonicalM1.write(artifact, rows.stream(), metadata);
+    String digest = CanonicalM1.write(artifact, rows.stream(), metadata);
+    CoverageMapReport.write(
+        root,
+        plan,
+        datasetId,
+        totals,
+        MinuteCoverage.assessBySession(metadata, rows.stream(), sessionSpans(plan)),
+        digest);
+    return digest;
   }
 
-  static MarketDataMetadata metadata(AcquisitionPlan plan, Path root) throws IOException {
+  /**
+   * Session spans tiling each declared contract window exactly as {@link #metadata} closure-fills
+   * it: one span per scheduled session, absorbing the gap before a session into that session's span
+   * (the leading gap into the first, any trailing gap into the last), so the per-session walk sums
+   * to the global assessment without overlap and without skipping any minute.
+   */
+  private static List<MinuteCoverage.SessionSpan> sessionSpans(AcquisitionPlan plan) {
+    var spans = new ArrayList<MinuteCoverage.SessionSpan>();
+    for (var candidate : plan.candidates()) {
+      var contract =
+          ScheduleRules.contractRange(
+              candidate, plan.sessionsFor(candidate), plan.actualCoverage());
+      if (contract == null) continue;
+      var starts = new ArrayList<Instant>();
+      var days = new ArrayList<LocalDate>();
+      Instant cursor = contract.startInclusive();
+      for (var open : plan.sessionsFor(candidate)) {
+        var eligible = ScheduleRules.intersection(contract, open.range());
+        if (eligible == null) continue;
+        starts.add(cursor);
+        days.add(open.tradingDate());
+        cursor = eligible.endExclusive();
+      }
+      for (int i = 0; i < starts.size(); i++) {
+        Instant end = i == starts.size() - 1 ? contract.endExclusive() : starts.get(i + 1);
+        spans.add(
+            new MinuteCoverage.SessionSpan(
+                candidate.contractId(), days.get(i), starts.get(i), end));
+      }
+    }
+    return List.copyOf(spans);
+  }
+
+  static MarketDataMetadata metadata(AcquisitionPlan plan, Path root, DatasetId datasetId)
+      throws IOException {
     var contracts = new ArrayList<ContractTick>();
     var windows = new ArrayList<CoverageWindow>();
     var closed = new ArrayList<NoTradeEvidence>();
@@ -279,7 +331,11 @@ public final class AcquisitionRunner {
       }
       addClosures(closed, id, cursor, contract.endExclusive());
     }
-    closed.addAll(NoTradeEvidenceFile.read(root, plan));
+    var noTrade = NoTradeEvidenceFile.read(root, plan);
+    var coverage = CoverageEvidenceFile.read(root, plan, datasetId);
+    rejectConflictingMinutes(noTrade, coverage);
+    closed.addAll(noTrade);
+    closed.addAll(coverage);
     return new MarketDataMetadata(
         plan.source(),
         contracts,
@@ -299,6 +355,21 @@ public final class AcquisitionRunner {
     }
   }
 
+  /** Rejects one minute corroborated with conflicting kinds across the two evidence files. */
+  private static void rejectConflictingMinutes(
+      List<NoTradeEvidence> noTrade, List<NoTradeEvidence> coverage) {
+    var kinds = new HashMap<Map.Entry<String, Instant>, NoTradeEvidence.Kind>();
+    for (var item : noTrade) {
+      kinds.put(Map.entry(item.contractId(), item.minuteStart()), item.kind());
+    }
+    for (var item : coverage) {
+      var previous =
+          kinds.putIfAbsent(Map.entry(item.contractId(), item.minuteStart()), item.kind());
+      if (previous != null && previous != item.kind())
+        throw new AcquisitionException(MD_METADATA_UNKNOWN, "Conflicting evidence for one minute");
+    }
+  }
+
   private Path artifact(AcquisitionPlan plan, DatasetId id) {
     return root.resolve("artifacts").resolve(plan.planId()).resolve(id.value());
   }
@@ -306,7 +377,7 @@ public final class AcquisitionRunner {
   private CollectionOutcome stage(
       AcquisitionPlan plan, DatasetId id, Path artifact, String digest, boolean direct)
       throws IOException {
-    return stage(plan, id, artifact, digest, direct, metadata(plan, root));
+    return stage(plan, id, artifact, digest, direct, metadata(plan, root, id));
   }
 
   private CollectionOutcome stage(

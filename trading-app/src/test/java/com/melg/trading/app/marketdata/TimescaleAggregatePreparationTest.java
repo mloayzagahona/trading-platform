@@ -209,7 +209,7 @@ class TimescaleAggregatePreparationTest {
   }
 
   private StagedDataset staged(String id, String digest, Instant start, Instant end) {
-    return new StagedDataset(new DatasetId(id), digest, new CoverageAssessment(10, 5, 5, 0, 0));
+    return new StagedDataset(new DatasetId(id), digest, new CoverageAssessment(10, 5, 5, 0, 0, 0L));
   }
 
   private static SnapshotException expectCategory(RuntimeException error, String category) {
@@ -524,7 +524,7 @@ class TimescaleAggregatePreparationTest {
       CalendarDefinition calendar = calendar(ROOT, START, end);
       String digest = stage(id, metadata, List.of());
       StagedDataset staged =
-          new StagedDataset(new DatasetId(id), digest, new CoverageAssessment(2, 0, 2, 0, 0));
+          new StagedDataset(new DatasetId(id), digest, new CoverageAssessment(2, 0, 2, 0, 0, 0L));
 
       String parityDigest =
           preparation(DATABASE.writerSource(), syntheticAccess(id))
@@ -589,7 +589,7 @@ class TimescaleAggregatePreparationTest {
       CalendarDefinition calendar = calendar(ROOT, START, end);
       String digest = stage(id, metadata, bars);
       StagedDataset staged =
-          new StagedDataset(new DatasetId(id), digest, new CoverageAssessment(2, 2, 0, 0, 0));
+          new StagedDataset(new DatasetId(id), digest, new CoverageAssessment(2, 2, 0, 0, 0, 0L));
 
       SnapshotException failure =
           assertThrows(
@@ -751,7 +751,9 @@ class TimescaleAggregatePreparationTest {
             () ->
                 preparation.prepare(
                     new StagedDataset(
-                        new DatasetId(id), "a".repeat(64), new CoverageAssessment(1, 1, 0, 0, 0)),
+                        new DatasetId(id),
+                        "a".repeat(64),
+                        new CoverageAssessment(1, 1, 0, 0, 0, 0L)),
                     List.of(),
                     Map.of(),
                     START.plusSeconds(60)));
@@ -775,7 +777,9 @@ class TimescaleAggregatePreparationTest {
             () ->
                 preparation.prepare(
                     new StagedDataset(
-                        new DatasetId(id), "a".repeat(64), new CoverageAssessment(1, 1, 0, 0, 0)),
+                        new DatasetId(id),
+                        "a".repeat(64),
+                        new CoverageAssessment(1, 1, 0, 0, 0, 0L)),
                     List.of(),
                     Map.of(),
                     START.plusSeconds(60)));

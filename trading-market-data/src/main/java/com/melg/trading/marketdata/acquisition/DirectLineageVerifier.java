@@ -59,7 +59,7 @@ final class DirectLineageVerifier {
       Path acquisitionRoot, AcquisitionPlan plan, StagedDataset staged) throws IOException {
     Path artifact =
         acquisitionRoot.resolve("artifacts").resolve(plan.planId()).resolve(staged.id().value());
-    var metadata = AcquisitionRunner.metadata(plan, acquisitionRoot);
+    var metadata = AcquisitionRunner.metadata(plan, acquisitionRoot, staged.id());
     List<MinuteBar> rows;
     try (var stream = CanonicalM1.open(artifact, metadata)) {
       rows = stream.toList();
@@ -100,7 +100,7 @@ final class DirectLineageVerifier {
                 .sorted(
                     Comparator.comparing(MinuteBar::contractId).thenComparing(MinuteBar::barStart))
                 .toList();
-    var metadata = AcquisitionRunner.metadata(plan, acquisitionRoot);
+    var metadata = AcquisitionRunner.metadata(plan, acquisitionRoot, staged.id());
     CoverageAssessment coverage = MinuteCoverage.assess(metadata, rows.stream());
     String digest = CanonicalM1.logicalDigest(rows, coverage, CanonicalM1.metadataDigest(metadata));
     if (!digest.equals(staged.digest())) {

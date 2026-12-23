@@ -58,6 +58,9 @@ final class CalendarContractIndex {
       if (item.kind() == NoTradeEvidence.Kind.NO_TRADE && !minute.trading()) {
         throw CalendarIndex.invalid("contradictory calendar evidence");
       }
+      if (item.kind() == NoTradeEvidence.Kind.DOCUMENTED_HALT && !minute.trading()) {
+        throw CalendarIndex.invalid("contradictory calendar evidence");
+      }
       if (item.kind() == NoTradeEvidence.Kind.SCHEDULED_CLOSURE && minute.trading()) {
         throw CalendarIndex.invalid("contradictory calendar evidence");
       }

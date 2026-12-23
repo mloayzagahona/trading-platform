@@ -45,7 +45,8 @@ final class RollEvidenceDecoders {
                 row.observedMinutes,
                 row.verifiedNoTradeMinutes,
                 row.scheduledClosureMinutes,
-                row.unknownMinutes);
+                row.unknownMinutes,
+                0L);
         Optional<BucketBar> bar;
         if (row.hasCandle) {
           if (row.open == null

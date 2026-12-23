@@ -189,9 +189,9 @@ final class RefreshCollection {
               .sorted(
                   Comparator.comparing(MinuteBar::contractId).thenComparing(MinuteBar::barStart))
               .toList();
-      verifyDigest(previous, root, prior, receipt.digest());
+      verifyDigest(previous, root, prior, receipt.digest(), new DatasetId(receipt.datasetId()));
     } else {
-      prior = verifiedRows(previous, receipt.datasetId(), receipt.digest());
+      prior = verifiedRows(previous, new DatasetId(receipt.datasetId()), receipt.digest());
     }
     var matching = matchingContracts(previous, next);
     var ranges = new HashMap<String, List<PlannedRange>>();
@@ -229,7 +229,7 @@ final class RefreshCollection {
     requireBoth.run();
     String digest =
         AcquisitionRunner.canonicalize(
-            next, root, artifact(next.planId(), id.value()), combined.values());
+            next, root, artifact(next.planId(), id.value()), combined.values(), id);
     loop.complete();
     if (changes.isEmpty()) {
       AcquisitionFiles.writeRecord(
@@ -277,25 +277,26 @@ final class RefreshCollection {
         return Prepared.pendingReview();
     }
     if (digest == null) return Prepared.incomplete();
-    verifiedRows(next, id.value(), digest);
+    verifiedRows(next, id, digest);
     return Prepared.ready(digest);
   }
 
-  private List<MinuteBar> verifiedRows(AcquisitionPlan plan, String id, String digest)
+  private List<MinuteBar> verifiedRows(AcquisitionPlan plan, DatasetId id, String digest)
       throws IOException {
-    var path = artifact(plan.planId(), id);
+    var path = artifact(plan.planId(), id.value());
     AcquisitionFiles.rejectSymlinks(path);
-    var metadata = AcquisitionRunner.metadata(plan, root);
+    var metadata = AcquisitionRunner.metadata(plan, root, id);
     try (var stream = CanonicalM1.open(path, metadata)) {
       var rows = stream.toList();
-      verifyDigest(plan, root, rows, digest);
+      verifyDigest(plan, root, rows, digest, id);
       return rows;
     }
   }
 
   private static void verifyDigest(
-      AcquisitionPlan plan, Path root, List<MinuteBar> rows, String digest) throws IOException {
-    var metadata = AcquisitionRunner.metadata(plan, root);
+      AcquisitionPlan plan, Path root, List<MinuteBar> rows, String digest, DatasetId datasetId)
+      throws IOException {
+    var metadata = AcquisitionRunner.metadata(plan, root, datasetId);
     var coverage = MinuteCoverage.assess(metadata, rows.stream());
     if (!CanonicalM1.logicalDigest(rows, coverage, CanonicalM1.metadataDigest(metadata))
         .equals(digest)) {

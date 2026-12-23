@@ -63,7 +63,8 @@ class RollEligibilityProjectorTest {
             quality == Quality.UNKNOWN_GAP || quality == Quality.INVALID ? 0 : 1,
             0,
             0,
-            quality == Quality.UNKNOWN_GAP ? 1 : 0);
+            quality == Quality.UNKNOWN_GAP ? 1 : 0,
+            0L);
     Optional<BucketBar> bar =
         quality == Quality.UNKNOWN_GAP || quality == Quality.INVALID
             ? Optional.empty()

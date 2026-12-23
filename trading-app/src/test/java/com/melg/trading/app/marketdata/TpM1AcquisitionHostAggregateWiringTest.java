@@ -185,7 +185,7 @@ class TpM1AcquisitionHostAggregateWiringTest {
   @Test
   void nonWriterCompositionCannotReachStagedBranch() {
     var dataset = new DatasetId("aaaa0000-0000-0000-0000-000000000a53");
-    var coverage = new CoverageAssessment(60, 60, 0, 0, 0);
+    var coverage = new CoverageAssessment(60, 60, 0, 0, 0, 0L);
     var staged = new StagedDataset(dataset, "f".repeat(64), coverage);
     var stagedOutcome =
         new CollectionOutcome(

@@ -283,7 +283,8 @@ class AcquisitionRunnerTest {
       }
     }
     var stagedKeys = new TreeSet<String>();
-    try (var bars = CanonicalM1.open(fixture.artifact, AcquisitionRunner.metadata(plan, root))) {
+    try (var bars =
+        CanonicalM1.open(fixture.artifact, AcquisitionRunner.metadata(plan, root, ID))) {
       bars.forEach(bar -> stagedKeys.add(RangeFetchLoop.key(bar)));
     }
     assertEquals(expected, stagedKeys);
@@ -1022,7 +1023,7 @@ class AcquisitionRunnerTest {
             new StagedDataset(
                 id,
                 manifest().path("logicalDigest").asText(),
-                new CoverageAssessment(rows, rows, 0, 0, 0)));
+                new CoverageAssessment(rows, rows, 0, 0, 0, 0L)));
       } catch (IOException e) {
         throw new AssertionError(e);
       }

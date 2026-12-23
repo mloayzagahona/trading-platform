@@ -65,7 +65,7 @@ class SnapshotMetadataCodecTest {
     assertEquals("dataset-1", metadata.datasetId().value());
     assertEquals("DIRECT", metadata.lineageKind());
     assertEquals("calendar-digest", metadata.calendarDigest());
-    assertEquals(new CoverageAssessment(2, 2, 0, 0, 0), metadata.m1Coverage());
+    assertEquals(new CoverageAssessment(2, 2, 0, 0, 0, 0L), metadata.m1Coverage());
   }
 
   @Test

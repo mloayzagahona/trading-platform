@@ -22,7 +22,8 @@ final class MembershipRules {
 
   static MinuteKind minuteKind(CalendarMinute info, NoTradeEvidence.Kind evidenceKind) {
     if (info.trading()) {
-      if (evidenceKind == NoTradeEvidence.Kind.NO_TRADE) {
+      if (evidenceKind == NoTradeEvidence.Kind.NO_TRADE
+          || evidenceKind == NoTradeEvidence.Kind.DOCUMENTED_HALT) {
         return MinuteKind.VERIFIED_NO_TRADE;
       }
       if (evidenceKind == NoTradeEvidence.Kind.SCHEDULED_CLOSURE) {
@@ -30,7 +31,8 @@ final class MembershipRules {
       }
       return MinuteKind.SCHEDULED_TRADING;
     }
-    if (evidenceKind == NoTradeEvidence.Kind.NO_TRADE) {
+    if (evidenceKind == NoTradeEvidence.Kind.NO_TRADE
+        || evidenceKind == NoTradeEvidence.Kind.DOCUMENTED_HALT) {
       throw CalendarIndex.invalid("contradictory calendar evidence");
     }
     return MinuteKind.CLOSURE;

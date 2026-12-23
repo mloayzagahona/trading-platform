@@ -44,7 +44,7 @@ class ClosedTa4jSeriesTest {
         bucket,
         date,
         date.minusDays(date.getDayOfWeek().getValue() - 1),
-        new CoverageAssessment(1, 1, 0, 0, 0),
+        new CoverageAssessment(1, 1, 0, 0, 0, 0L),
         quality,
         eligibility);
   }

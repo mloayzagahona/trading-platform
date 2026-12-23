@@ -88,11 +88,14 @@ final class AggregateFrozenPayloads {
   static CoverageAssessment coverageFromJson(String json) {
     @SuppressWarnings("unchecked")
     Map<String, Object> map = JSON.readValue(json, Map.class);
+    // Pre-halt frozen generations predate the documentedHalt key; absence means zero.
+    Object documentedHalt = map.get("documentedHalt");
     return new CoverageAssessment(
         ((Number) map.get("expected")).longValue(),
         ((Number) map.get("observed")).longValue(),
         ((Number) map.get("verifiedNoTrade")).longValue(),
         ((Number) map.get("scheduledClosure")).longValue(),
-        ((Number) map.get("unknown")).longValue());
+        ((Number) map.get("unknown")).longValue(),
+        documentedHalt == null ? 0L : ((Number) documentedHalt).longValue());
   }
 }

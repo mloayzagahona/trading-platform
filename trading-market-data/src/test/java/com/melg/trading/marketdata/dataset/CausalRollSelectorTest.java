@@ -107,7 +107,7 @@ class CausalRollSelectorTest {
             null,
             null);
     return new ReducedBucket(
-        definition, new CoverageAssessment(1, 1, 0, 0, 0), quality, Optional.of(bar));
+        definition, new CoverageAssessment(1, 1, 0, 0, 0, 0L), quality, Optional.of(bar));
   }
 
   private static ReducedBucket noTradeDaily(String contract, String date) {
@@ -119,7 +119,7 @@ class CausalRollSelectorTest {
         new Definition(
             key, rootOf(contract), start, end, end, tradingDate, tradingDate, false, false);
     return new ReducedBucket(
-        definition, new CoverageAssessment(1, 0, 1, 0, 0), Quality.COMPLETE, Optional.empty());
+        definition, new CoverageAssessment(1, 0, 1, 0, 0, 0L), Quality.COMPLETE, Optional.empty());
   }
 
   private static List<RollDecision> select(

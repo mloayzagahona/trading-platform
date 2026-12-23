@@ -163,7 +163,7 @@ class ReferenceCandleReducerTest {
     assertNull(bar.dollarVolume(), "any absent optional input keeps the sum null");
     assertNull(bar.tradeCount(), "any absent optional trade count keeps the sum null");
     assertEquals(Quality.COMPLETE, reduced.quality());
-    assertEquals(new CoverageAssessment(2, 2, 0, 0, 0), reduced.coverage());
+    assertEquals(new CoverageAssessment(2, 2, 0, 0, 0, 0L), reduced.coverage());
 
     // Both optional inputs present sum exactly, including 0.1 + 0.2 = 0.3 and 2 + 3 = 5.
     MinuteBar firstPresent = bar(start, "10", "12", "9", "11", 2, "0.1", 2L);
@@ -261,7 +261,7 @@ class ReferenceCandleReducerTest {
     assertTrue(
         reduced.bar().isEmpty(), "fully evidenced closure/no-trade must not fabricate a bar");
     assertEquals(0, reduced.coverage().observedMinutes());
-    assertEquals(new CoverageAssessment(3, 0, 1, 2, 0), reduced.coverage());
+    assertEquals(new CoverageAssessment(3, 0, 1, 2, 0, 0L), reduced.coverage());
     assertEquals(Quality.COMPLETE, reduced.quality());
   }
 

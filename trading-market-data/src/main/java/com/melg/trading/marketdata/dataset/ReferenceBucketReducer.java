@@ -64,7 +64,7 @@ final class ReferenceBucketReducer {
       }
     }
     CoverageAssessment coverage =
-        new CoverageAssessment(expected, observed, verifiedNoTrade, closure, unknown);
+        new CoverageAssessment(expected, observed, verifiedNoTrade, closure, unknown, 0L);
     Quality quality =
         invalidQuality
             ? Quality.INVALID

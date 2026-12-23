@@ -320,7 +320,7 @@ class MassiveAcquisitionStubTest {
             new StagedDataset(
                 id,
                 manifest.path("logicalDigest").asText(),
-                new CoverageAssessment(3, 3, 0, 0, 0)));
+                new CoverageAssessment(3, 3, 0, 0, 0, 0L)));
       } catch (Exception e) {
         throw new AssertionError(e);
       }

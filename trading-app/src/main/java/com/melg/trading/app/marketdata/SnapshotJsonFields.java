@@ -42,7 +42,8 @@ final class SnapshotJsonFields {
                   number(node, "observed_minutes"),
                   number(node, "verified_no_trade_minutes"),
                   number(node, "scheduled_closure_minutes"),
-                  number(node, "unknown_minutes")),
+                  number(node, "unknown_minutes"),
+                  0L),
               Quality.valueOf(text(node, "quality"))));
     }
     return definitions;
@@ -54,7 +55,8 @@ final class SnapshotJsonFields {
         number(node, "observed"),
         number(node, "verifiedNoTrade"),
         number(node, "scheduledClosure"),
-        number(node, "unknown"));
+        number(node, "unknown"),
+        0L);
   }
 
   private static JsonNode required(JsonNode parent, String field) {

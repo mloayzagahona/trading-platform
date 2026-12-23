@@ -48,7 +48,8 @@ final class SnapshotBarMapper {
             rs.getLong("observed_minutes"),
             rs.getLong("verified_no_trade_minutes"),
             rs.getLong("scheduled_closure_minutes"),
-            rs.getLong("unknown_minutes"));
+            rs.getLong("unknown_minutes"),
+            0L);
     Quality quality = Quality.valueOf(rs.getString("quality"));
     String root = rs.getString("root");
     String decisionReference = rs.getString("decision_reference");

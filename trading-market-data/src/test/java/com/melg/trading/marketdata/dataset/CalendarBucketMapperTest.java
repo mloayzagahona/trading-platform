@@ -552,6 +552,88 @@ class CalendarBucketMapperTest {
   }
 
   @Test
+  void documentedHaltOnTradingMinuteBecomesVerifiedNoTradeMembership() {
+    Day day = day("2026-12-18", range("2026-12-18T14:30:00Z", "2026-12-18T14:34:00Z"));
+    MarketDataMetadata meta =
+        metadata(
+            CONTRACT,
+            List.of(
+                new CoverageWindow(
+                    CONTRACT, instant("2026-12-18T14:30:00Z"), instant("2026-12-18T14:34:00Z"))),
+            List.of(
+                new NoTradeEvidence(
+                    CONTRACT,
+                    instant("2026-12-18T14:31:00Z"),
+                    NoTradeEvidence.Kind.DOCUMENTED_HALT,
+                    "exchange halt notice")));
+    BucketMapping mapping =
+        CalendarBucketMapper.map(
+            meta, List.of(calendar(ROOT, List.of(day))), Map.of(), instant("2026-12-18T14:34:00Z"));
+
+    assertTrue(
+        mapping.memberships().stream()
+            .anyMatch(membership ->
+                membership.bucket().frame() == MarketFrame.M1
+                    && membership.minuteStart().equals(instant("2026-12-18T14:31:00Z"))
+                    && membership.kind()
+                        == com.melg.trading.core.marketdata.BucketMapping.MinuteKind
+                            .VERIFIED_NO_TRADE));
+    // corroborated missing minutes never create bars: reducing over the other observed
+    // minutes keeps five-counter bucket semantics with the halt counted as verified no
+    // trade and no unknown residue
+    Definition d1 = definition(mapping, CONTRACT, MarketFrame.D1, "2026-12-18T14:30:00Z");
+    List<MinuteBar> bars =
+        List.of(
+            bar(CONTRACT, instant("2026-12-18T14:30:00Z"), "1", "2", "0", "1", 1, null, null),
+            bar(CONTRACT, instant("2026-12-18T14:32:00Z"), "1", "2", "0", "1", 1, null, null),
+            bar(CONTRACT, instant("2026-12-18T14:33:00Z"), "1", "2", "0", "1", 1, null, null));
+    ReducedBucket reduced =
+        ReferenceCandleReducer.reduce(mapping, bars.stream()).stream()
+            .filter(bucket -> bucket.definition().key().equals(d1.key()))
+            .findFirst()
+            .orElseThrow();
+    assertEquals(4, reduced.coverage().expectedTradingMinutes());
+    assertEquals(3, reduced.coverage().observedMinutes());
+    assertEquals(1, reduced.coverage().verifiedNoTradeMinutes());
+    assertEquals(0, reduced.coverage().scheduledClosureMinutes());
+    assertEquals(0, reduced.coverage().unknownMinutes());
+    assertEquals(0, reduced.coverage().documentedHaltMinutes());
+    assertEquals(Quality.COMPLETE, reduced.quality());
+  }
+
+  @Test
+  void documentedHaltOnClosedMinuteIsContradictoryEvidence() {
+    Day day =
+        new Day(
+            LocalDate.parse("2026-12-18"),
+            List.of(range("2026-12-18T14:30:00Z", "2026-12-18T14:31:00Z")),
+            List.of(range("2026-12-18T14:31:00Z", "2026-12-18T14:32:00Z")));
+    MarketDataMetadata meta =
+        metadata(
+            CONTRACT,
+            List.of(
+                new CoverageWindow(
+                    CONTRACT, instant("2026-12-18T14:30:00Z"), instant("2026-12-18T14:32:00Z"))),
+            List.of(
+                new NoTradeEvidence(
+                    CONTRACT,
+                    instant("2026-12-18T14:31:00Z"),
+                    NoTradeEvidence.Kind.DOCUMENTED_HALT,
+                    "contradicts closed segment")));
+    SnapshotException failure =
+        assertThrows(
+            SnapshotException.class,
+            () ->
+                CalendarBucketMapper.map(
+                    meta,
+                    List.of(calendar(ROOT, List.of(day))),
+                    Map.of(),
+                    instant("2026-12-18T14:32:00Z")));
+    aggregateInvalid(failure);
+    assertEquals("MD_AGGREGATE_INVALID: contradictory calendar evidence", failure.getMessage());
+  }
+
+  @Test
   void mapsAllSevenAggregateFramesWithoutCrossContractMixing() {
     Day esDay = day("2026-12-18", range("2026-12-18T14:30:00Z", "2026-12-18T14:35:00Z"));
     MarketDataMetadata meta =

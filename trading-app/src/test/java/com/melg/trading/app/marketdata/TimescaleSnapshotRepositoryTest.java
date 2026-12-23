@@ -707,7 +707,7 @@ class TimescaleSnapshotRepositoryTest {
       assertEquals(
           PublicationPayloads.calendarDigest(metadata.calendarIdentity()),
           metadata.calendarDigest());
-      assertEquals(new CoverageAssessment(2, 2, 0, 0, 0), metadata.m1Coverage());
+      assertEquals(new CoverageAssessment(2, 2, 0, 0, 0, 0L), metadata.m1Coverage());
       assertTrue(metadata.rollDecisions().isEmpty());
       BucketSummary m5Summary =
           metadata.definitions().stream()
@@ -724,7 +724,7 @@ class TimescaleSnapshotRepositoryTest {
       assertFalse(m5Summary.partialRange());
       assertTrue(m5Summary.truncated());
       assertTrue(m5Summary.hasCandle());
-      assertEquals(new CoverageAssessment(2, 2, 0, 0, 0), m5Summary.coverage());
+      assertEquals(new CoverageAssessment(2, 2, 0, 0, 0, 0L), m5Summary.coverage());
       assertEquals(Quality.TRUNCATED, m5Summary.quality());
       BucketSummary m1Summary =
           metadata.m1Definitions().stream()
@@ -738,7 +738,7 @@ class TimescaleSnapshotRepositoryTest {
       assertFalse(m1Summary.partialRange());
       assertFalse(m1Summary.truncated());
       assertTrue(m1Summary.hasCandle());
-      assertEquals(new CoverageAssessment(1, 1, 0, 0, 0), m1Summary.coverage());
+      assertEquals(new CoverageAssessment(1, 1, 0, 0, 0, 0L), m1Summary.coverage());
       assertEquals(Quality.COMPLETE, m1Summary.quality());
       var noRoll =
           metadata.eligibilityProjection().stream()
@@ -815,7 +815,7 @@ class TimescaleSnapshotRepositoryTest {
     try (SnapshotHandle handle = repository().openCurrent(activeProfile)) {
       SnapshotMetadata metadata = handle.metadata();
       assertEquals(2, metadata.contracts().size());
-      assertEquals(new CoverageAssessment(4, 4, 0, 0, 0), metadata.m1Coverage());
+      assertEquals(new CoverageAssessment(4, 4, 0, 0, 0, 0L), metadata.m1Coverage());
       assertEquals(1, metadata.rollDecisions().size());
       RollDecision decision = metadata.rollDecisions().getFirst();
       assertEquals(ROOT, decision.root());
