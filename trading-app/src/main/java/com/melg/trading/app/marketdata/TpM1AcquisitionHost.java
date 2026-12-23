@@ -34,7 +34,8 @@ import java.util.regex.Pattern;
  * Fail-closed host boundary for {@link TpM1AcquisitionComposition}. Validates collaborators,
  * credentials, request inputs, roots, governance evidence, the pinned calendar, and date bounds
  * before constructing a provider or invoking {@link TpM1Acquisition}; every failure is returned as
- * a sanitized outcome.
+ * a sanitized outcome. After staging reports STAGED, the aggregate-parity seam attaches the
+ * seven-frame parity digest or fails closed under {@code AGGREGATE_PARITY_INVALID}.
  */
 public final class TpM1AcquisitionHost {
   private static final String SOURCE = "massive";
@@ -45,10 +46,17 @@ public final class TpM1AcquisitionHost {
       Pattern.compile(
           "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
   private final TpM1AcquisitionComposition composition;
+  private final TpM1AggregateParitySeam aggregateParity;
 
-  /** Accepts an absent composition and fails closed when {@link #collect} is invoked. */
-  public TpM1AcquisitionHost(TpM1AcquisitionComposition composition) {
+  /**
+   * Accepts an absent composition and fails closed when {@link #collect} is invoked. The aggregate
+   * generator may be absent (non-writer wiring); STAGED outcomes then fail closed at the parity
+   * seam instead of escaping silently without an aggregate parity digest.
+   */
+  public TpM1AcquisitionHost(
+      TpM1AcquisitionComposition composition, TpM1AggregateGeneration generation) {
     this.composition = composition;
+    this.aggregateParity = new TpM1AggregateParitySeam(generation);
   }
 
   public CollectionOutcome collect(TpM1Acquisition.Request request, PurgeEvidence purge) {
@@ -148,6 +156,7 @@ public final class TpM1AcquisitionHost {
           "Collection deadline reached",
           null,
           null,
+          null,
           null);
     }
     var provider = composition.providerFactory().create(apiKey, composition.pacingDirectory());
@@ -162,9 +171,11 @@ public final class TpM1AcquisitionHost {
             composition.clock(),
             policy);
     var result = acquisition.collect(request, purge);
-    return "DATA_ACCESS_DENIED".equals(result.category())
-        ? denied()
-        : TpM1StagingOutcome.sanitized(result);
+    if ("DATA_ACCESS_DENIED".equals(result.category())) return denied();
+    CollectionOutcome sanitized = TpM1StagingOutcome.sanitized(result);
+    return sanitized.state() == AcquisitionLifecycle.STAGED
+        ? aggregateParity.applyStaged(request, sanitized)
+        : sanitized;
   }
 
   private static boolean complete(TpM1AcquisitionComposition composition) {
@@ -231,10 +242,12 @@ public final class TpM1AcquisitionHost {
         "Acquisition entitlement denied",
         null,
         null,
+        null,
         null);
   }
 
   private static CollectionOutcome failed(String category, String reason) {
-    return new CollectionOutcome(AcquisitionLifecycle.FAILED, category, reason, null, null, null);
+    return new CollectionOutcome(
+        AcquisitionLifecycle.FAILED, category, reason, null, null, null, null);
   }
 }

@@ -96,13 +96,13 @@ class TpM1AcquisitionCompositionTest {
     var request = f.request();
     var purge = f.purge();
     f.assertNoSideEffects(
-        new TpM1AcquisitionHost(null).collect(request, purge),
+        new TpM1AcquisitionHost(null, null).collect(request, purge),
         AcquisitionLifecycle.AUTH_BLOCKED,
         "DATA_ACCESS_DENIED");
     for (int nullIndex = 0; nullIndex < 9; nullIndex++) {
       var composition = incomplete(f.composition(), nullIndex);
       f.assertNoSideEffects(
-          new TpM1AcquisitionHost(composition).collect(request, purge),
+          new TpM1AcquisitionHost(composition, null).collect(request, purge),
           AcquisitionLifecycle.AUTH_BLOCKED,
           "DATA_ACCESS_DENIED");
     }
@@ -150,11 +150,15 @@ class TpM1AcquisitionCompositionTest {
               f.providerFactory,
               f.env::get,
               TpM1AcquisitionPolicy.POC_UNLICENSED);
-      var outcome = new TpM1AcquisitionHost(composition).collect(f.request(), null);
+      var outcome = new TpM1AcquisitionHost(composition, null).collect(f.request(), null);
+      // Unit hosts are composed without an aggregate generator: the task 2.5 parity seam must
+      // fail closed rather than let an un-aggregated STAGED outcome escape silently.
       assertEquals(
-          AcquisitionLifecycle.STAGED,
+          AcquisitionLifecycle.FAILED,
           outcome.state(),
           () -> outcome.category() + " " + outcome.reason());
+      assertEquals("AGGREGATE_PARITY_INVALID", outcome.category());
+      assertNull(outcome.aggregateParityDigest());
       assertEquals(1, f.providerCalls.get());
       assertEquals(1, f.stagerCalls.get());
       assertEquals(RIGHTS_REFERENCE, stager.rightsReference);
@@ -204,11 +208,15 @@ class TpM1AcquisitionCompositionTest {
               f.providerFactory,
               f.env::get,
               TpM1AcquisitionPolicy.POC_UNLICENSED);
-      var outcome = new TpM1AcquisitionHost(composition).collect(request, null);
+      var outcome = new TpM1AcquisitionHost(composition, null).collect(request, null);
+      // Unit hosts are composed without an aggregate generator: the task 2.5 parity seam must
+      // fail closed rather than let an un-aggregated STAGED outcome escape silently.
       assertEquals(
-          AcquisitionLifecycle.STAGED,
+          AcquisitionLifecycle.FAILED,
           outcome.state(),
           () -> outcome.category() + " " + outcome.reason());
+      assertEquals("AGGREGATE_PARITY_INVALID", outcome.category());
+      assertNull(outcome.aggregateParityDigest());
       assertEquals(1, f.stagerCalls.get());
       assertEquals(RIGHTS_REFERENCE, stager.rightsReference);
       assertEquals(SOURCE, stager.rightsSource);
@@ -703,10 +711,14 @@ class TpM1AcquisitionCompositionTest {
             return stager.withGate(gate, clock);
           };
       var outcome = f.collect(f.request(), f.purge());
+      // Fixture hosts carry no aggregate generator: the task 2.5 parity seam fails closed here
+      // instead of letting an un-aggregated STAGED outcome escape silently.
       assertEquals(
-          AcquisitionLifecycle.STAGED,
+          AcquisitionLifecycle.FAILED,
           outcome.state(),
           () -> outcome.category() + " " + outcome.reason());
+      assertEquals("AGGREGATE_PARITY_INVALID", outcome.category());
+      assertNull(outcome.aggregateParityDigest());
       assertEquals(1, f.providerCalls.get());
       assertEquals(1, f.stagerCalls.get());
       assertEquals(SECRET, f.providerKey);
@@ -750,10 +762,14 @@ class TpM1AcquisitionCompositionTest {
         assertFalse(Files.exists(f.root));
 
         var outcome = host.collect(f.request(), f.purge());
+        // The Spring-wired writer context finds no SnapshotAccess collaborator in this unit test,
+        // so the host carries a null generator: the parity seam must fail closed on STAGED output.
         assertEquals(
-            AcquisitionLifecycle.STAGED,
+            AcquisitionLifecycle.FAILED,
             outcome.state(),
             () -> outcome.category() + " " + outcome.reason());
+        assertEquals("AGGREGATE_PARITY_INVALID", outcome.category());
+        assertNull(outcome.aggregateParityDigest());
         assertEquals(1, f.providerCalls.get());
         assertEquals(1, f.stagerCalls.get());
         assertEquals(SECRET, f.providerKey);
@@ -1228,7 +1244,7 @@ class TpM1AcquisitionCompositionTest {
     }
 
     CollectionOutcome collect(TpM1Acquisition.Request request, PurgeEvidence purge) {
-      return new TpM1AcquisitionHost(composition()).collect(request, purge);
+      return new TpM1AcquisitionHost(composition(), null).collect(request, purge);
     }
 
     void assertDenied() {

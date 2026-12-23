@@ -322,15 +322,15 @@ public final class AcquisitionRunner {
     if (result.status() == StagingResult.Status.STAGED) {
       requireAccess(plan, id.value());
       refreshCollection.recordStage(plan, id, digest, direct);
-      return new CollectionOutcome(STAGED, null, null, id, digest, result);
+      return new CollectionOutcome(STAGED, null, null, id, digest, result, null);
     }
     String category = result.category() == null ? "DB_UNREACHABLE" : result.category();
-    return new CollectionOutcome(FAILED, category, result.reason(), null, null, result);
+    return new CollectionOutcome(FAILED, category, result.reason(), null, null, result, null);
   }
 
   private static CollectionOutcome failure(
       AcquisitionLifecycle state, String category, String reason) {
-    return new CollectionOutcome(state, category, reason, null, null, null);
+    return new CollectionOutcome(state, category, reason, null, null, null, null);
   }
 
   @FunctionalInterface

@@ -142,12 +142,14 @@ public final class TpM1Acquisition {
           "Acquisition entitlement denied",
           null,
           null,
+          null,
           null);
     } catch (AcquisitionException e) {
       return new CollectionOutcome(
           AcquisitionLifecycle.FAILED,
           e.category().name(),
           "Acquisition planning rejected",
+          null,
           null,
           null,
           null);
@@ -175,6 +177,7 @@ public final class TpM1Acquisition {
           AcquisitionLifecycle.FAILED,
           MD_PLAN_INVALID.name(),
           "Pinned calendar rejected",
+          null,
           null,
           null,
           null);

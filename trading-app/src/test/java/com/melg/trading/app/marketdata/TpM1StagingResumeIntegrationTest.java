@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import com.melg.trading.app.DatabaseReadiness;
+import com.melg.trading.core.marketdata.AccessScope;
 import com.melg.trading.core.marketdata.AccessScope.Operation;
 import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
 import com.melg.trading.core.marketdata.DataAccessDeniedException;
@@ -24,6 +25,7 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Arrays;
@@ -325,7 +327,11 @@ class TpM1StagingResumeIntegrationTest {
     Path pacing = base.resolve("pacing");
     Files.createDirectories(base);
     Path calendarFile = base.resolve("calendar.yaml");
-    Files.writeString(calendarFile, shape.calendarYaml());
+    // Bucket mapping resolves calendars by tick root, so the aggregate path needs the fixture
+    // calendar's id to be the contract root; staging digests recompute from the written bytes.
+    Files.writeString(
+        calendarFile,
+        TpM1SyntheticFixtures.withRootId(shape, TpM1SyntheticFixtures.ROOT).calendarYaml());
     var clock = new PacedRequestsTest.VirtualClock();
     var monotonic = new AtomicLong();
     EntitlementLookup lookup =
@@ -411,7 +417,15 @@ class TpM1StagingResumeIntegrationTest {
                       new PurgeEvidence.LocationResult(
                           kind.name(), kind, PurgeEvidence.Outcome.REMOVED, null))
                   .toList());
-      var outcome = new TpM1AcquisitionHost(composition).collect(request, purge);
+      var outcome =
+          new TpM1AcquisitionHost(
+                  composition,
+                  new TpM1AggregateGeneration(
+                      new TimescaleAggregatePreparation(
+                          writerSource(),
+                          new DatabaseReadiness(writerSource(), WRITER),
+                          datasetAccess(dataset))))
+              .collect(request, purge);
       return new CaseRun(outcome, root);
     }
   }
@@ -492,6 +506,20 @@ class TpM1StagingResumeIntegrationTest {
         .dataSource(DATABASE_SERVICE.getJdbcUrl(), "market_data_migrator", PASSWORD)
         .defaultSchema("market_data")
         .locations("classpath:db/marketdata");
+  }
+
+  private static SnapshotAccess datasetAccess(DatasetId dataset) {
+    return new SnapshotAccess(
+        id ->
+            new AccessScope(
+                Operation.STORE,
+                id.value(),
+                TpM1SyntheticFixtures.SOURCE,
+                TpM1SyntheticFixtures.ACCOUNT,
+                dataset.value(),
+                null),
+        (scope, decision) -> {},
+        Clock.systemUTC());
   }
 
   private static DataSource writerSource() {

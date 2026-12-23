@@ -130,7 +130,11 @@ class TpM1AcquisitionHostTimescaleM1StagerIntegrationTest {
     Path pacing = base.resolve("pacing");
     Path calendarFile = base.resolve("calendar.yaml");
     Files.createDirectories(base);
-    Files.writeString(calendarFile, CALENDAR_YAML);
+    // Bucket mapping resolves calendars by tick root, so the aggregate path needs the fixture
+    // calendar's id to be the contract root; the digest recomputes from the written bytes.
+    Files.writeString(
+        calendarFile,
+        CALENDAR_YAML.replaceFirst("^id: [^\n]*", "id: " + TpM1SyntheticFixtures.ROOT));
     String calendarDigest = digest(calendarFile);
 
     // Record every scope the host and the real stager ask to authorize, and deny any scope
@@ -211,7 +215,15 @@ class TpM1AcquisitionHostTimescaleM1StagerIntegrationTest {
                   .map(kind -> new LocationResult(kind.name(), kind, Outcome.REMOVED, null))
                   .toList());
 
-      var outcome = new TpM1AcquisitionHost(composition).collect(request, purge);
+      var outcome =
+          new TpM1AcquisitionHost(
+                  composition,
+                  new TpM1AggregateGeneration(
+                      new TimescaleAggregatePreparation(
+                          writerSource(),
+                          new DatabaseReadiness(writerSource(), WRITER),
+                          datasetAccess())))
+              .collect(request, purge);
 
       assertEquals(
           AcquisitionLifecycle.STAGED,
@@ -279,6 +291,13 @@ class TpM1AcquisitionHostTimescaleM1StagerIntegrationTest {
         .dataSource(DATABASE_SERVICE.getJdbcUrl(), "market_data_migrator", PASSWORD)
         .defaultSchema("market_data")
         .locations("classpath:db/marketdata");
+  }
+
+  private static SnapshotAccess datasetAccess() {
+    return new SnapshotAccess(
+        id -> new AccessScope(Operation.STORE, id.value(), SOURCE, ACCOUNT, DATASET.value(), null),
+        (scope, decision) -> {},
+        Clock.systemUTC());
   }
 
   private static DataSource writerSource() {

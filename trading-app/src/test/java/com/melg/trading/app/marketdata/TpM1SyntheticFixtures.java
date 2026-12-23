@@ -350,6 +350,30 @@ final class TpM1SyntheticFixtures {
     return build(days);
   }
 
+  /**
+   * Task 2.5 H4 grid-mechanism shape: an EDT Wednesday whose first interval fills the nominal
+   * 06:00–10:00 H4 cell exactly — the only un-truncated, grid-edge-aligned bucket the micro-session
+   * factories cannot express — beside a 14:00–16:00 interval clipped inside the 14:00–18:00 cell
+   * (the master spec §4.4 trailing-bucket mechanism), then the proven 2026-11-01 repeated-hour day
+   * so the stretched daylight-saving cell is exercised, and a normal/shortened EST weekday pair for
+   * the shortened-session edge. Values come from the same tick-grid-conforming {@link #gridBar}
+   * walk as every other factory; the total stays under one stub page.
+   */
+  static Shape h4GridMechanismWindow() {
+    return build(
+        List.of(
+            day(
+                LocalDate.parse("2026-10-28"),
+                new Interval(LocalTime.of(6, 0), LocalTime.of(10, 0), "-04:00"),
+                new Interval(LocalTime.of(14, 0), LocalTime.of(16, 0), "-04:00")),
+            day(
+                LocalDate.parse("2026-11-01"),
+                new Interval(LocalTime.of(1, 0), LocalTime.of(2, 0), "-04:00"),
+                new Interval(LocalTime.of(1, 0), LocalTime.of(2, 0), "-05:00")),
+            day(LocalDate.parse("2026-11-25"), new Interval(OPEN, NORMAL_CLOSE, "-05:00")),
+            day(LocalDate.parse("2026-11-26"), new Interval(OPEN, LocalTime.of(9, 4), "-05:00"))));
+  }
+
   /** Returns a copy of {@code base} whose bars are rewritten by {@code mapper}. */
   static Shape remap(Shape base, Function<SyntheticBar, SyntheticBar> mapper) {
     return new Shape(
@@ -358,6 +382,17 @@ final class TpM1SyntheticFixtures {
         base.windowStart(),
         base.windowEnd(),
         base.bars().stream().map(mapper).toList());
+  }
+
+  /**
+   * Returns a copy of {@code base} whose pinned calendar YAML carries {@code root} as its calendar
+   * id, so bucket mapping resolves the definition under the contract root ({@link #ROOT}) instead
+   * of the vendor exchange default rendered by {@code renderCalendar}. Additive helper for the task
+   * 2.5 aggregate path; existing fixtures keep their original rendered calendar bytes.
+   */
+  static Shape withRootId(Shape base, String root) {
+    String yaml = base.calendarYaml().replaceFirst("^id: [^\n]*", "id: " + root);
+    return new Shape(yaml, base.tradingDates(), base.windowStart(), base.windowEnd(), base.bars());
   }
 
   /** Strips dollar-volume and trade-count from every bar (vendor nulls, never zeros). */
