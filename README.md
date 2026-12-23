@@ -47,6 +47,8 @@ flowchart TD
 
 ## Build and verification
 
+New here? [development.md](development.md) walks through the setup, your first replay, and the database path.
+
 To build the six Maven modules and run the verification suite:
 
 ```sh
