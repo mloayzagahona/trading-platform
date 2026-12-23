@@ -253,8 +253,11 @@ volume. Keep the admin env entry aligned with the `postgres` role password for
 future environment consistency. If the env file and database passwords diverge,
 reset the affected role with `\password` and rerun the readiness script.
 
-A full local reset (`docker compose ... down -v`, then `up -d --wait`) deletes
-the local database volume and reruns `bootstrap.sql` followed by migrations. It
+A full local reset (`docker compose ... down`, then remove the host data
+directory `data/timescaledb` — or whatever `MARKET_DATA_DB_DATA_DIR` points to —
+then `up -d --wait`) deletes the local database files and reruns `bootstrap.sql`
+followed by migrations. The directory is owned by the container's postgres
+account with mode `0700`; use `sudo` if your account cannot remove it. A reset
 is destructive and is only for a disposable local POC dataset.
 
 ## 7. Troubleshooting
@@ -269,7 +272,7 @@ is destructive and is only for a disposable local POC dataset.
 | `timescaledb container image does not match pinned` | Restore the pinned image reference in `compose.timescaledb.yaml`; do not run an unpinned image. |
 | `packaged app jar missing` | Build with `./mvnw -B -pl trading-app -am package -DskipTests`. |
 | `packaged Flyway version ... does not match` | Rebuild the jar from the pinned dependencies; the script requires Flyway `12.11.0`. |
-| `Flyway migration failed` or validation failure | Keep the existing schema unchanged; inspect `flyway_schema_history`, rebuild the jar, and rerun the script with migration enabled. Only intentionally reset a disposable local volume with `down -v` if schema history is corrupt. |
+| `Flyway migration failed` or validation failure | Keep the existing schema unchanged; inspect `flyway_schema_history`, rebuild the jar, and rerun the script with migration enabled. Only intentionally reset the disposable local dataset by removing the host data directory (section 6) if schema history is corrupt. |
 | Readiness `DB_UNREACHABLE` | Confirm container health and loopback port; check `MARKET_DATA_DB_PORT`. |
 | Readiness `DB_ROLE` | Role password in the env file does not match the database, or grants drifted; rotate with `\password`, update the env file, and rerun. |
 | Readiness `DB_SCHEMA` | Migrations V001–V007 are missing or not validated; rerun the script without `--no-migrate`. |

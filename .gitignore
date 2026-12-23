@@ -1,4 +1,6 @@
 target/
 data/licensed/
+data/massive-fetch/
+data/timescaledb/
 __pycache__/
 *.pyc

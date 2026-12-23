@@ -95,13 +95,23 @@ The `timescaledb` profile is a readiness command for the synthetic-only market-d
 
 Under the same profile, Spring exposes only the D4 services for the selected role: the reader composes `TimescaleSnapshotRepository`, while the writer composes aggregate preparation, roll preparation, and `TimescaleSnapshotPublisher`. Trusted dataset/profile scopes, acquisition plans, rights, lineage root, and clock enter through `SnapshotComposition`; absent host inputs fail closed. The readiness CLI output remains unchanged.
 
-Supply the four `MARKET_DATA_DB_{ADMIN,MIGRATOR,READER,WRITER}_PASSWORD` environment variables through your local secret mechanism. Keep them out of shell history and project configuration. Start the pinned service on loopback; the bootstrap SQL initializes roles on an empty local volume. Set `MARKET_DATA_DB_PORT` to override the host port.
+Supply the four `MARKET_DATA_DB_{ADMIN,MIGRATOR,READER,WRITER}_PASSWORD` environment variables through your local secret mechanism. Keep them out of shell history and project configuration. Start the pinned service on loopback; the bootstrap SQL initializes roles when the data directory is empty. Set `MARKET_DATA_DB_PORT` to override the host port.
 
 The durable operator workflow is documented in the [TP-M1 local TimescaleDB runbook](docs/plans/2026-12-21-tp-m1-local-db-runbook.md). `scripts/market-data/local_db_readiness.py` reads an owner-only env file, starts and checks the pinned service, applies the packaged Flyway 12.11.0 migrations without a separate Flyway CLI, and verifies both roles:
 
 ```sh
 python3 scripts/market-data/local_db_readiness.py --env-file /tmp/opencode/tp-m1-db.env
 ```
+
+### Containerized stack (app plus TimescaleDB)
+
+All database files persist as host files under `data/timescaledb` (bind mount; override with the `MARKET_DATA_DB_DATA_DIR` environment variable). `scripts/market-data/deploy_local_stack.py` packages the app jar on the host, builds the image, starts the pinned database, applies the packaged migrations, and runs the app container as a one-shot readiness job:
+
+```sh
+python3 scripts/market-data/deploy_local_stack.py --env-file /tmp/opencode/tp-m1-db.env
+```
+
+The app container shares the database's network namespace because the `timescaledb` profile only accepts loopback hosts. The job prints `DatabaseReady profile=timescaledb` and exits; it is not a resident service. To reset the disposable local dataset, stop the stack and remove `data/timescaledb` (the directory is owned by the container's postgres account with mode `0700`; use `sudo` if your account cannot remove it); bootstrap and migrations rerun on the next start.
 
 Manual commands remain available:
 

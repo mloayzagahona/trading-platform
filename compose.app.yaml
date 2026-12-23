@@ -1,0 +1,30 @@
+# Overlay for compose.timescaledb.yaml. Always use both files together:
+#   docker compose --env-file <owner-only-env-file> \
+#     -f compose.timescaledb.yaml -f compose.app.yaml ...
+#
+# The app is a one-shot readiness job, not a resident service: it verifies the
+# database and exits. It shares the database container's network namespace
+# because the timescaledb profile only accepts loopback database hosts
+# (DatabaseProfileProperties.validate rejects anything else), so it reaches
+# PostgreSQL at 127.0.0.1:5432 — the container-internal port, independent of
+# the host-side MARKET_DATA_DB_PORT mapping.
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    network_mode: "service:timescaledb"
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+    environment:
+      # pgjdbc propagates the client JVM's default timezone into the session;
+      # the readiness check requires UTC (same reason the host-side workflow
+      # passes -Duser.timezone=UTC to the JVM).
+      JAVA_TOOL_OPTIONS: "-Duser.timezone=UTC"
+      TRADING_PROFILE: timescaledb
+      TRADING_DATABASE_HOST: 127.0.0.1
+      TRADING_DATABASE_PORT: "5432"
+      TRADING_DATABASE_NAME: market_data
+      TRADING_DATABASE_ROLE: market_data_writer
+      MARKET_DATA_DB_PASSWORD: ${MARKET_DATA_DB_WRITER_PASSWORD:?Set the writer password in the owner-only env file}

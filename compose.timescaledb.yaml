@@ -11,13 +11,11 @@ services:
     ports:
       - "127.0.0.1:${MARKET_DATA_DB_PORT:-5432}:5432"
     volumes:
-      - timescaledb-data:/var/lib/postgresql/data
+      # Bind mount: every database file persists as host files, never a named volume.
+      - ${MARKET_DATA_DB_DATA_DIR:-./data/timescaledb}:/var/lib/postgresql/data
       - ./scripts/market-data/bootstrap.sql:/docker-entrypoint-initdb.d/100-market-data.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U postgres -d market_data"]
       interval: 2s
       timeout: 3s
       retries: 30
-
-volumes:
-  timescaledb-data:
