@@ -46,6 +46,7 @@ public final class AcquisitionRunner {
   private final Instant deadline;
   private final Clock clock;
   private final RefreshCollection refreshCollection;
+  private final Path gapFillSnapshotDirectory;
 
   public AcquisitionRunner(
       DataAccessGate gate,
@@ -56,6 +57,19 @@ public final class AcquisitionRunner {
       Path acquisitionRoot,
       Instant deadline,
       Clock clock) {
+    this(gate, provider, archive, checkpoints, stagers, acquisitionRoot, deadline, clock, null);
+  }
+
+  public AcquisitionRunner(
+      DataAccessGate gate,
+      MarketDataPageProvider provider,
+      RawPageArchive archive,
+      AcquisitionCheckpoint checkpoints,
+      Function<MarketDataMetadata, DatasetStager> stagers,
+      Path acquisitionRoot,
+      Instant deadline,
+      Clock clock,
+      Path gapFillSnapshotDirectory) {
     this.gate = gate;
     this.provider = provider;
     this.archive = archive;
@@ -64,6 +78,7 @@ public final class AcquisitionRunner {
     this.root = acquisitionRoot;
     this.deadline = deadline;
     this.clock = clock;
+    this.gapFillSnapshotDirectory = gapFillSnapshotDirectory;
     this.refreshCollection =
         new RefreshCollection(gate, provider, archive, checkpoints, root, deadline, clock);
   }
@@ -92,10 +107,19 @@ public final class AcquisitionRunner {
           if (result.blocked())
             throw new AcquisitionException(
                 MD_LABEL_UNRESOLVED, "Vendor labels could not be mapped unambiguously");
+          MarketDataMetadata metadata = metadata(plan, root);
+          Collection<MinuteBar> rows = bars.values();
+          if (gapFillSnapshotDirectory != null) {
+            var snapshot = DatabentoGapFill.read(gapFillSnapshotDirectory);
+            var merged = DatabentoGapFill.merge(plan, metadata, bars, snapshot);
+            snapshot.copyTo(root);
+            rows = merged.bars().values();
+            metadata = merged.metadata();
+          }
           Path artifact = artifact(plan, id);
-          String digest = canonicalize(plan, root, artifact, bars.values());
+          String digest = canonicalize(plan, root, artifact, rows, metadata);
           loop.complete();
-          return stage(plan, id, artifact, digest, true);
+          return stage(plan, id, artifact, digest, true, metadata);
         });
   }
 
@@ -215,8 +239,17 @@ public final class AcquisitionRunner {
   static String canonicalize(
       AcquisitionPlan plan, Path root, Path artifact, Collection<MinuteBar> rows)
       throws IOException {
+    return canonicalize(plan, root, artifact, rows, metadata(plan, root));
+  }
+
+  static String canonicalize(
+      AcquisitionPlan plan,
+      Path root,
+      Path artifact,
+      Collection<MinuteBar> rows,
+      MarketDataMetadata metadata)
+      throws IOException {
     AcquisitionFiles.rejectSymlinks(artifact);
-    var metadata = metadata(plan, root);
     if (MinuteCoverage.assess(metadata, rows.stream()).unknownMinutes() > 0) {
       throw new AcquisitionException(MD_COVERAGE_UNRESOLVED, "Eligible minutes remain unresolved");
     }
@@ -273,8 +306,19 @@ public final class AcquisitionRunner {
   private CollectionOutcome stage(
       AcquisitionPlan plan, DatasetId id, Path artifact, String digest, boolean direct)
       throws IOException {
+    return stage(plan, id, artifact, digest, direct, metadata(plan, root));
+  }
+
+  private CollectionOutcome stage(
+      AcquisitionPlan plan,
+      DatasetId id,
+      Path artifact,
+      String digest,
+      boolean direct,
+      MarketDataMetadata metadata)
+      throws IOException {
     requireAccess(plan, id.value());
-    StagingResult result = stagers.apply(metadata(plan, root)).stage(id, artifact);
+    StagingResult result = stagers.apply(metadata).stage(id, artifact);
     if (result.status() == StagingResult.Status.STAGED) {
       requireAccess(plan, id.value());
       refreshCollection.recordStage(plan, id, digest, direct);

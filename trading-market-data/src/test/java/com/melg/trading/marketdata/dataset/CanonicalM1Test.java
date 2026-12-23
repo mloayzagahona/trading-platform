@@ -125,6 +125,58 @@ class CanonicalM1Test {
   /* ---------- tests ---------- */
 
   @Test
+  void gapFillLineageRoundTripsAndTamperingIsRejected() throws Exception {
+    Instant start = Instant.parse("2026-12-18T14:30:00Z");
+    Instant end = start.plusSeconds(60);
+    var gapFill =
+        new MarketDataMetadata.GapFill(
+            "POC_UNLICENSED_GAP_FILL",
+            "databento",
+            "GLBX.MDP3",
+            "ohlcv-1m",
+            "MNQZ6",
+            "42005282",
+            "a".repeat(64),
+            "b".repeat(64),
+            1,
+            Map.of("raw/window-1.dbn", "c".repeat(64)),
+            List.of(new MarketDataMetadata.GapFill.CoveredRange(start, end)),
+            1,
+            "independent_comparison_snapshot_not_fill_or_repair",
+            "POC_UNLICENSED_NOT_MASSIVE_LICENSED_CERTIFIED_OR_G2");
+    MarketDataMetadata meta = metadataWithSchedule(start, end, SCHEDULE_HASH).withGapFill(gapFill);
+    MinuteBar bar =
+        bar(
+            start,
+            new BigDecimal("1.00"),
+            new BigDecimal("1.50"),
+            new BigDecimal("0.75"),
+            new BigDecimal("1.25"),
+            100,
+            null,
+            null,
+            "databento");
+    String digest = CanonicalM1.write(artifact(), java.util.stream.Stream.of(bar), meta);
+    assertNotNull(digest);
+    Path manifestPath = artifact().resolve(CanonicalM1.MANIFEST_NAME);
+    Map<String, Object> manifest =
+        CanonicalM1.JSON.readValue(Files.readAllBytes(manifestPath), Map.class);
+    assertTrue(manifest.containsKey("gap_fill"));
+    assertEquals("rights-ref-1", manifest.get("rights_reference"));
+    assertEquals("synthetic-source", manifest.get("rights_source"));
+    List<MinuteBar> reopened = CanonicalM1.open(artifact(), meta).toList();
+    assertEquals("databento", reopened.getFirst().source());
+
+    @SuppressWarnings("unchecked")
+    Map<String, Object> gap = (Map<String, Object>) manifest.get("gap_fill");
+    gap.put("rights_label", "tampered");
+    Files.write(manifestPath, CanonicalM1.JSON.writeValueAsBytes(manifest));
+    M1Exception error =
+        assertThrows(M1Exception.class, () -> CanonicalM1.open(artifact(), meta).toList());
+    assertEquals(M1Exception.Code.M1_ARTIFACT_INVALID, error.code());
+  }
+
+  @Test
   void manifestRecordsCalendarIdentity() throws Exception {
     Instant start = Instant.parse("2026-12-18T14:30:00Z");
     Instant end = start.plusSeconds(60);

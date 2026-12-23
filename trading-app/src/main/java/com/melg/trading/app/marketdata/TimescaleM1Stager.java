@@ -4,6 +4,7 @@ import com.melg.trading.app.DatabaseReadiness;
 import com.melg.trading.core.marketdata.AccessScope;
 import com.melg.trading.core.marketdata.CoverageAssessment;
 import com.melg.trading.core.marketdata.DataAccessDeniedException;
+import com.melg.trading.core.marketdata.DataAccessGate;
 import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.DatasetStager;
 import com.melg.trading.core.marketdata.MarketDataMetadata;
@@ -14,7 +15,6 @@ import com.melg.trading.marketdata.MarketDataInputException;
 import com.melg.trading.marketdata.dataset.CanonicalM1;
 import com.melg.trading.marketdata.dataset.M1Exception;
 import com.melg.trading.marketdata.dataset.MinuteCoverage;
-import com.melg.trading.marketdata.governance.EntitlementGate;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -52,7 +52,7 @@ public final class TimescaleM1Stager implements DatasetStager {
 
   private final MarketDataMetadata metadata;
   private final DataSource source;
-  private final EntitlementGate gate;
+  private final DataAccessGate gate;
   private final DatabaseReadiness readiness;
   private final Clock clock;
   private final ControlledM1StageSql stageSql = new ControlledM1StageSql();
@@ -62,7 +62,7 @@ public final class TimescaleM1Stager implements DatasetStager {
   public TimescaleM1Stager(
       MarketDataMetadata metadata,
       DataSource source,
-      EntitlementGate gate,
+      DataAccessGate gate,
       DatabaseReadiness readiness) {
     this(metadata, source, gate, readiness, Clock.systemUTC());
   }
@@ -70,7 +70,7 @@ public final class TimescaleM1Stager implements DatasetStager {
   public TimescaleM1Stager(
       MarketDataMetadata metadata,
       DataSource source,
-      EntitlementGate gate,
+      DataAccessGate gate,
       DatabaseReadiness readiness,
       Clock clock) {
     this(metadata, source, gate, readiness, clock, () -> {}, () -> {});
@@ -79,7 +79,7 @@ public final class TimescaleM1Stager implements DatasetStager {
   TimescaleM1Stager(
       MarketDataMetadata metadata,
       DataSource source,
-      EntitlementGate gate,
+      DataAccessGate gate,
       DatabaseReadiness readiness,
       Runnable beforeCopy,
       Runnable afterLocked) {
@@ -89,7 +89,7 @@ public final class TimescaleM1Stager implements DatasetStager {
   private TimescaleM1Stager(
       MarketDataMetadata metadata,
       DataSource source,
-      EntitlementGate gate,
+      DataAccessGate gate,
       DatabaseReadiness readiness,
       Clock clock,
       Runnable beforeCopy,
@@ -623,6 +623,9 @@ public final class TimescaleM1Stager implements DatasetStager {
               return entry;
             })
             .toList());
+    if (metadata.gapFill() != null) {
+      m.put("gapFill", CanonicalM1.gapFillLineage(metadata.gapFill()));
+    }
     m.put("manifestHashes", metadata.manifestHashes());
     try {
       return JSON.writeValueAsString(m);

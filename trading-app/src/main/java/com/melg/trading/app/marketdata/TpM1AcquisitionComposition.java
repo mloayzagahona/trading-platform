@@ -1,9 +1,9 @@
 package com.melg.trading.app.marketdata;
 
+import com.melg.trading.core.marketdata.DataAccessGate;
 import com.melg.trading.core.marketdata.DatasetStager;
 import com.melg.trading.core.marketdata.MarketDataMetadata;
 import com.melg.trading.core.marketdata.RevocationGate;
-import com.melg.trading.marketdata.governance.EntitlementGate;
 import com.melg.trading.marketdata.governance.EntitlementLookup;
 import com.melg.trading.marketdata.governance.InputOriginVerifier;
 import java.nio.file.Path;
@@ -26,7 +26,32 @@ public record TpM1AcquisitionComposition(
     StagerFactory stagerFactory,
     Clock clock,
     ProviderFactory providerFactory,
-    Environment environment) {
+    Environment environment,
+    TpM1AcquisitionPolicy policy) {
+
+  /** Strict composition for existing nine-argument callers. */
+  public TpM1AcquisitionComposition(
+      Path acquisitionRoot,
+      Path pacingDirectory,
+      InputOriginVerifier originVerifier,
+      EntitlementLookup entitlementLookup,
+      RevocationGate revocationGate,
+      StagerFactory stagerFactory,
+      Clock clock,
+      ProviderFactory providerFactory,
+      Environment environment) {
+    this(
+        acquisitionRoot,
+        pacingDirectory,
+        originVerifier,
+        entitlementLookup,
+        revocationGate,
+        stagerFactory,
+        clock,
+        providerFactory,
+        environment,
+        TpM1AcquisitionPolicy.STRICT);
+  }
 
   /** Production composition seam with the fixed Massive origin and process environment. */
   public TpM1AcquisitionComposition(
@@ -46,7 +71,8 @@ public record TpM1AcquisitionComposition(
         stagerFactory,
         clock,
         (apiKey, directory) -> new MassiveHistoricalProvider(apiKey, directory, clock),
-        System::getenv);
+        System::getenv,
+        TpM1AcquisitionPolicy.STRICT);
   }
 
   /** Creates the side-effecting provider only after host preflight succeeds. */
@@ -55,10 +81,10 @@ public record TpM1AcquisitionComposition(
     MassiveHistoricalProvider create(String apiKey, Path pacingDirectory);
   }
 
-  /** Creates the staging adapter with the licensed gate and host clock when staging occurs. */
+  /** Creates the staging adapter with the access gate and host clock when staging occurs. */
   @FunctionalInterface
   public interface StagerFactory {
-    DatasetStager create(MarketDataMetadata metadata, EntitlementGate gate, Clock clock);
+    DatasetStager create(MarketDataMetadata metadata, DataAccessGate gate, Clock clock);
   }
 
   /** Reads approved environment credentials without exposing them in diagnostics. */

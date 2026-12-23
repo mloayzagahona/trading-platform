@@ -142,6 +142,9 @@ public final class CanonicalM1 {
       manifest.put("metadataDigest", metadataDigest);
       manifest.put("calendarVersion", metadata.schedule().version());
       manifest.put("calendarDigest", metadata.manifestHashes().get("schedule"));
+      if (metadata.gapFill() != null) {
+        manifest.put("gap_fill", gapFillLineage(metadata.gapFill()));
+      }
       manifest.put("coverage", coverageJson);
       manifest.put("files", fileRecords);
       writeFileDurable(tmpDir.resolve(MANIFEST_NAME), JSON.writeValueAsBytes(manifest));
@@ -192,6 +195,7 @@ public final class CanonicalM1 {
         throw new M1Exception(M1Exception.Code.M1_ARTIFACT_INVALID, "unsupported schema version");
       }
       verifyRights(manifest, metadata.rights());
+      verifyGapFill(manifest, metadata.gapFill());
       String metadataDigest = (String) manifest.get("metadataDigest");
       if (!metadataDigest(metadata).equals(metadataDigest)) {
         throw new M1Exception(M1Exception.Code.M1_ARTIFACT_INVALID, "metadata identity mismatch");
@@ -291,6 +295,67 @@ public final class CanonicalM1 {
     if (!(value instanceof String text) || text.isBlank() || !text.equals(expected)) {
       throw new M1Exception(M1Exception.Code.M1_ARTIFACT_INVALID, "manifest rights mismatch");
     }
+  }
+
+  private static void verifyGapFill(
+      Map<String, Object> manifest, MarketDataMetadata.GapFill gapFill) {
+    Object stored = manifest.get("gap_fill");
+    if (gapFill == null) {
+      if (stored != null) {
+        throw new M1Exception(M1Exception.Code.M1_ARTIFACT_INVALID, "unexpected gap-fill lineage");
+      }
+      return;
+    }
+    if (!(stored instanceof Map<?, ?>)) {
+      throw new M1Exception(M1Exception.Code.M1_ARTIFACT_INVALID, "gap-fill lineage missing");
+    }
+    try {
+      if (!JSON.writeValueAsString(stored)
+          .equals(JSON.writeValueAsString(gapFillLineage(gapFill)))) {
+        throw new M1Exception(M1Exception.Code.M1_ARTIFACT_INVALID, "gap-fill lineage mismatch");
+      }
+    } catch (RuntimeException e) {
+      if (e instanceof M1Exception m1) {
+        throw m1;
+      }
+      throw new M1Exception(M1Exception.Code.M1_ARTIFACT_INVALID, "gap-fill lineage unreadable");
+    }
+  }
+
+  public static Map<String, Object> gapFillLineage(MarketDataMetadata.GapFill gapFill) {
+    Map<String, Object> block = new LinkedHashMap<>();
+    block.put("usage", gapFill.usage());
+    block.put("provider", gapFill.provider());
+    block.put("dataset", gapFill.dataset());
+    block.put("schema", gapFill.schema());
+    block.put("symbol", gapFill.symbol());
+    block.put("instrument_id", gapFill.instrumentId());
+    block.put("snapshot_metadata_sha256", gapFill.snapshotMetadataSha256());
+    block.put("bars_csv_sha256", gapFill.barsCsvSha256());
+    block.put("bars_csv_row_count", gapFill.barsCsvRowCount());
+    Map<String, String> raw = new LinkedHashMap<>(gapFill.rawFileSha256());
+    raw =
+        new LinkedHashMap<>(
+            raw.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .collect(
+                    Collectors.toMap(
+                        Map.Entry::getKey, Map.Entry::getValue, (a, b) -> a, LinkedHashMap::new)));
+    block.put("raw_file_sha256", raw);
+    block.put(
+        "covered_ranges",
+        gapFill.coveredRanges().stream()
+            .map(range -> {
+              Map<String, Object> entry = new LinkedHashMap<>();
+              entry.put("start", range.start().toString());
+              entry.put("end", range.end().toString());
+              return entry;
+            })
+            .toList());
+    block.put("filled_bar_count", gapFill.filledBarCount());
+    block.put("original_role", gapFill.originalRole());
+    block.put("rights_label", gapFill.rightsLabel());
+    return block;
   }
 
   static void requireNoSymlinks(Path root, Path target) {
@@ -646,6 +711,9 @@ public final class CanonicalM1 {
                     Collectors.toMap(
                         Map.Entry::getKey, Map.Entry::getValue, (a, b) -> a, LinkedHashMap::new)));
     m.put("manifestHashes", hashes);
+    if (metadata.gapFill() != null) {
+      m.put("gapFill", gapFillLineage(metadata.gapFill()));
+    }
     try {
       return JSON.writeValueAsString(m);
     } catch (RuntimeException e) {

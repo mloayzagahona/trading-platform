@@ -16,6 +16,7 @@ import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
 import com.melg.trading.core.marketdata.CoverageAssessment;
 import com.melg.trading.core.marketdata.DataAccessDeniedException;
 import com.melg.trading.core.marketdata.DataAccessDeniedException.Reason;
+import com.melg.trading.core.marketdata.DataAccessGate;
 import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.DatasetStager;
 import com.melg.trading.core.marketdata.RevocationGate;
@@ -25,7 +26,6 @@ import com.melg.trading.marketdata.MarketDataInputException;
 import com.melg.trading.marketdata.acquisition.AcquisitionLifecycle;
 import com.melg.trading.marketdata.acquisition.CollectionOutcome;
 import com.melg.trading.marketdata.governance.EntitlementEvidence;
-import com.melg.trading.marketdata.governance.EntitlementGate;
 import com.melg.trading.marketdata.governance.EntitlementLookup;
 import com.melg.trading.marketdata.governance.InputOriginVerifier;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
@@ -124,6 +124,128 @@ class TpM1AcquisitionCompositionTest {
     var f = new Fixture();
     f.revocationGate = RevocationGate.NONE;
     f.assertDenied();
+  }
+
+  @Test
+  void pocPolicySkipsGovernanceAndAllowsNullCollaboratorsAndPurge() throws Exception {
+    try (var stub = new StubMarketDataServer()) {
+      var f = new Fixture();
+      respondWithSuccess(stub);
+      f.useStubProvider(stub);
+      var stager = new Stager();
+      f.stagerFactory =
+          (metadata, gate, clock) -> {
+            f.stagerCalls.incrementAndGet();
+            return stager.withGate(gate, clock);
+          };
+      var composition =
+          new TpM1AcquisitionComposition(
+              f.root,
+              f.pacing,
+              null,
+              null,
+              null,
+              f.stagerFactory,
+              f.clock,
+              f.providerFactory,
+              f.env::get,
+              TpM1AcquisitionPolicy.POC_UNLICENSED);
+      var outcome = new TpM1AcquisitionHost(composition).collect(f.request(), null);
+      assertEquals(
+          AcquisitionLifecycle.STAGED,
+          outcome.state(),
+          () -> outcome.category() + " " + outcome.reason());
+      assertEquals(1, f.providerCalls.get());
+      assertEquals(1, f.stagerCalls.get());
+      assertEquals(RIGHTS_REFERENCE, stager.rightsReference);
+      assertEquals(SOURCE, stager.rightsSource);
+      assertEquals(ACCOUNT, stager.rightsAccount);
+      assertSame(f.clock, stager.clock);
+      f.assertSanitized(outcome);
+    }
+  }
+
+  @Test
+  void pocGapFillSnapshotMergesAndStagesManifest() throws Exception {
+    try (var stub = new StubMarketDataServer()) {
+      var f = new Fixture();
+      respondWithMissingMiddleMinute(stub);
+      f.useStubProvider(stub);
+      var stager = new Stager();
+      f.stagerFactory =
+          (metadata, gate, clock) -> {
+            f.stagerCalls.incrementAndGet();
+            return stager.withGate(gate, clock);
+          };
+      Path snapshot = dir.resolve("poc-snapshot");
+      writeSyntheticSnapshot(snapshot, START.plusSeconds(60));
+      var base = f.request();
+      var request =
+          new TpM1Acquisition.Request(
+              base.datasetId(),
+              base.account(),
+              base.calendarFile(),
+              base.calendarDigest(),
+              base.tradingDates(),
+              base.metadataAsOf(),
+              base.deadline(),
+              base.maxAttempts(),
+              base.rightsReference(),
+              snapshot);
+      var composition =
+          new TpM1AcquisitionComposition(
+              f.root,
+              f.pacing,
+              null,
+              null,
+              null,
+              f.stagerFactory,
+              f.clock,
+              f.providerFactory,
+              f.env::get,
+              TpM1AcquisitionPolicy.POC_UNLICENSED);
+      var outcome = new TpM1AcquisitionHost(composition).collect(request, null);
+      assertEquals(
+          AcquisitionLifecycle.STAGED,
+          outcome.state(),
+          () -> outcome.category() + " " + outcome.reason());
+      assertEquals(1, f.stagerCalls.get());
+      assertEquals(RIGHTS_REFERENCE, stager.rightsReference);
+      assertEquals(SOURCE, stager.rightsSource);
+      assertEquals(ACCOUNT, stager.rightsAccount);
+      Path manifest;
+      try (var walk = Files.walk(f.root.resolve("artifacts"))) {
+        manifest =
+            walk.filter(path -> path.getFileName().toString().equals("manifest.json"))
+                .findFirst()
+                .orElseThrow();
+      }
+      JsonNode json = JsonMapper.builder().build().readTree(Files.readString(manifest));
+      assertEquals(RIGHTS_REFERENCE, json.path("rights_reference").asText());
+      assertEquals(SOURCE, json.path("rights_source").asText());
+      assertEquals("POC_UNLICENSED_GAP_FILL", json.path("gap_fill").path("usage").asText());
+      assertTrue(Files.isRegularFile(f.root.resolve("gap-fill/snapshot/bars.csv")));
+      f.assertSanitized(outcome);
+    }
+  }
+
+  @Test
+  void strictPolicyRejectsGapFillSnapshotBeforeSideEffects() {
+    var f = new Fixture();
+    var base = f.request();
+    var request =
+        new TpM1Acquisition.Request(
+            base.datasetId(),
+            base.account(),
+            base.calendarFile(),
+            base.calendarDigest(),
+            base.tradingDates(),
+            base.metadataAsOf(),
+            base.deadline(),
+            base.maxAttempts(),
+            base.rightsReference(),
+            dir.resolve("snapshot"));
+    f.assertInvalid(request);
   }
 
   @Test
@@ -1167,10 +1289,10 @@ class TpM1AcquisitionCompositionTest {
     private String rightsReference;
     private String rightsSource;
     private String rightsAccount;
-    private EntitlementGate gate;
+    private DataAccessGate gate;
     private Clock clock;
 
-    Stager withGate(EntitlementGate gate, Clock clock) {
+    Stager withGate(DataAccessGate gate, Clock clock) {
       this.gate = gate;
       this.clock = clock;
       return this;
@@ -1212,6 +1334,80 @@ class TpM1AcquisitionCompositionTest {
     public StagingResult reconcile(DatasetId id, Path artifact) {
       throw new AssertionError();
     }
+  }
+
+  private static void respondWithMissingMiddleMinute(StubMarketDataServer stub) {
+    long firstPage = nanos(START);
+    long secondPage = nanos(START.plusSeconds(120));
+    stub.responder =
+        request ->
+            switch (stub.requests.size()) {
+              case 1 ->
+                  response(
+                      """
+                      {"status":"OK","results":[{"ticker":"MNQZ6","product_code":"MNQ",
+                      "trading_venue":"XCME","trade_tick_size":0.25,"first_trade_date":"2025-09-19",
+                      "last_trade_date":"2026-12-18","settlement_date":"2026-12-18","active":true}]}
+                      """);
+              case 2 ->
+                  response(
+                      """
+                      {"status":"OK","results":[{"product_code":"MNQ","type":"single",
+                      "trading_venue":"XCME","trade_currency_code":"USD",
+                      "unit_of_measure":"IPNT","unit_of_measure_qty":2.0}]}
+                      """);
+              case 3 ->
+                  response(
+                      """
+                      {"request_id":"r1","status":"OK","results":[%s],
+                       "next_url":"%s%s?cursor=2&apiKey=%s"}
+                      """
+                          .formatted(
+                              bar(firstPage, "20000.00", 10),
+                              stub.origin(),
+                              "/futures/v1/aggs/MNQZ6",
+                              SECRET));
+              default ->
+                  response(
+                      """
+                      {"request_id":"r2","status":"OK","results":[%s]}
+                      """
+                          .formatted(bar(secondPage, "20002.00", 12)));
+            };
+  }
+
+  private static void writeSyntheticSnapshot(Path directory, Instant minute) throws Exception {
+    Files.createDirectories(directory.resolve("raw"));
+    byte[] raw = "synthetic-raw-dbn".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    Files.write(directory.resolve("raw/window-1.dbn"), raw);
+    long nanos =
+        Math.addExact(
+            Math.multiplyExact(minute.getEpochSecond(), 1_000_000_000L), minute.getNano());
+    long rawPrice = 20_000_000_000_000L;
+    String bars =
+        "window,instrument_id,ts_event_ns,ts_event_utc,open_raw,high_raw,low_raw,close_raw,volume,publisher_id,rtype,ts_out,ts_index\n"
+            + "window-1,42005282,%d,%s,%d,%d,%d,%d,11,1,OHLCV_1M,18446744073709551615,%d\n"
+                .formatted(
+                    nanos,
+                    minute,
+                    rawPrice,
+                    rawPrice + 1_000_000_000L,
+                    rawPrice - 1_000_000_000L,
+                    rawPrice,
+                    nanos);
+    Files.writeString(directory.resolve("bars.csv"), bars, java.nio.charset.StandardCharsets.UTF_8);
+    String metadata =
+        """
+        {"provider":"databento","role":"independent_comparison_snapshot_not_fill_or_repair",
+         "dataset":"GLBX.MDP3","schema":"ohlcv-1m","raw_symbol":"MNQZ6",
+         "confirmed_instrument_id":42005282,
+         "bars_csv":{"file":"bars.csv","row_count":1,"sha256":"%s"},
+         "files":{"raw/window-1.dbn":"%s"}}
+        """
+            .formatted(
+                digest(directory.resolve("bars.csv")),
+                digest(directory.resolve("raw/window-1.dbn")));
+    Files.writeString(directory.resolve("metadata.json"), metadata);
   }
 
   private static void assertExpectedStubRequests(StubMarketDataServer stub) {

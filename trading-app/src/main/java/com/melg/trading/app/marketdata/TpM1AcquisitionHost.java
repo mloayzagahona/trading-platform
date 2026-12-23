@@ -9,6 +9,7 @@ import com.melg.trading.core.marketdata.AccessScope.Operation;
 import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
 import com.melg.trading.core.marketdata.AcquisitionException;
 import com.melg.trading.core.marketdata.DataAccessDeniedException;
+import com.melg.trading.core.marketdata.DataAccessGate;
 import com.melg.trading.core.marketdata.RevocationGate;
 import com.melg.trading.marketdata.MarketDataInputException;
 import com.melg.trading.marketdata.acquisition.AcquisitionLifecycle;
@@ -18,6 +19,7 @@ import com.melg.trading.marketdata.calendar.CalendarLoader;
 import com.melg.trading.marketdata.calendar.YamlExchangeCalendar;
 import com.melg.trading.marketdata.governance.EntitlementGate;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
+import com.melg.trading.marketdata.governance.LicensedAccessGate;
 import com.melg.trading.marketdata.governance.PurgeEvidence;
 import com.melg.trading.marketdata.governance.RealDataReadiness;
 import java.io.IOException;
@@ -68,7 +70,9 @@ public final class TpM1AcquisitionHost {
   private CollectionOutcome collectChecked(TpM1Acquisition.Request request, PurgeEvidence purge)
       throws IOException {
     if (!complete(composition)) return denied();
-    if (composition.revocationGate() == RevocationGate.NONE) return denied();
+    TpM1AcquisitionPolicy policy = composition.policy();
+    boolean poc = policy == TpM1AcquisitionPolicy.POC_UNLICENSED;
+    if (!poc && composition.revocationGate() == RevocationGate.NONE) return denied();
     String apiKey = apiKey(composition.environment());
     if (apiKey == null) return denied();
     Instant now = composition.clock().instant();
@@ -78,8 +82,13 @@ public final class TpM1AcquisitionHost {
         || !validRoot(composition.pacingDirectory())) {
       return failed(MD_PLAN_INVALID.name(), "Acquisition request rejected");
     }
-    var store = TpM1Acquisition.storeScope(request);
-    RealDataReadiness.requirePurge(store.datasetId(), purge, now);
+    if (!poc && request.gapFillSnapshotDirectory() != null) {
+      return failed(MD_PLAN_INVALID.name(), "Gap-fill requires POC policy");
+    }
+    if (!poc) {
+      var store = TpM1Acquisition.storeScope(request);
+      RealDataReadiness.requirePurge(store.datasetId(), purge, now);
+    }
     if (!Files.isRegularFile(request.calendarFile())) {
       return failed(MD_PLAN_INVALID.name(), "Pinned calendar rejected");
     }
@@ -93,35 +102,45 @@ public final class TpM1AcquisitionHost {
     if (bounds.endExclusive().isAfter(now)) {
       return failed(MD_PLAN_INVALID.name(), "Acquisition dates must be historical");
     }
-    EntitlementGate gate =
-        new EntitlementGate(
-            scope ->
-                composition.originVerifier().verify(scope) == Origin.LICENSED
-                    ? Origin.LICENSED
-                    : Origin.UNKNOWN,
-            composition.entitlementLookup(),
-            composition.revocationGate());
-    RealDataReadiness readiness = new RealDataReadiness(gate);
-    AccessScope download =
-        new AccessScope(
-            Operation.ACQUIRE,
-            TICKER,
-            SOURCE,
-            request.account(),
-            null,
-            new PlannedRange(bounds.startInclusive(), bounds.endExclusive()));
-    AccessScope datasetDownload =
-        new AccessScope(
-            Operation.ACQUIRE,
-            TICKER,
-            SOURCE,
-            request.account(),
-            request.datasetId().value(),
-            null);
-    Instant decision = composition.clock().instant();
-    readiness.require(store, purge, decision);
-    gate.requireLicensed(download, decision);
-    gate.requireLicensed(datasetDownload, decision);
+    LicensedAccessGate licensedGate;
+    DataAccessGate storeGate;
+    if (poc) {
+      licensedGate = (scope, decision) -> {};
+      storeGate = (scope, decision) -> {};
+    } else {
+      EntitlementGate gate =
+          new EntitlementGate(
+              scope ->
+                  composition.originVerifier().verify(scope) == Origin.LICENSED
+                      ? Origin.LICENSED
+                      : Origin.UNKNOWN,
+              composition.entitlementLookup(),
+              composition.revocationGate());
+      var store = TpM1Acquisition.storeScope(request);
+      RealDataReadiness readiness = new RealDataReadiness(gate);
+      AccessScope download =
+          new AccessScope(
+              Operation.ACQUIRE,
+              TICKER,
+              SOURCE,
+              request.account(),
+              null,
+              new PlannedRange(bounds.startInclusive(), bounds.endExclusive()));
+      AccessScope datasetDownload =
+          new AccessScope(
+              Operation.ACQUIRE,
+              TICKER,
+              SOURCE,
+              request.account(),
+              request.datasetId().value(),
+              null);
+      Instant decision = composition.clock().instant();
+      readiness.require(store, purge, decision);
+      gate.requireLicensed(download, decision);
+      gate.requireLicensed(datasetDownload, decision);
+      licensedGate = gate;
+      storeGate = gate;
+    }
     if (!request.deadline().isAfter(composition.clock().instant())) {
       return new CollectionOutcome(
           AcquisitionLifecycle.DEADLINE,
@@ -136,10 +155,12 @@ public final class TpM1AcquisitionHost {
     var acquisition =
         new TpM1Acquisition(
             provider,
-            gate,
-            metadata -> composition.stagerFactory().create(metadata, gate, composition.clock()),
+            licensedGate,
+            metadata ->
+                composition.stagerFactory().create(metadata, storeGate, composition.clock()),
             composition.acquisitionRoot(),
-            composition.clock());
+            composition.clock(),
+            policy);
     var result = acquisition.collect(request, purge);
     return "DATA_ACCESS_DENIED".equals(result.category())
         ? denied()
@@ -147,16 +168,22 @@ public final class TpM1AcquisitionHost {
   }
 
   private static boolean complete(TpM1AcquisitionComposition composition) {
-    return composition != null
-        && composition.acquisitionRoot() != null
-        && composition.pacingDirectory() != null
-        && composition.originVerifier() != null
+    if (composition == null
+        || composition.policy() == null
+        || composition.acquisitionRoot() == null
+        || composition.pacingDirectory() == null
+        || composition.stagerFactory() == null
+        || composition.clock() == null
+        || composition.providerFactory() == null
+        || composition.environment() == null) {
+      return false;
+    }
+    if (composition.policy() == TpM1AcquisitionPolicy.POC_UNLICENSED) {
+      return true;
+    }
+    return composition.originVerifier() != null
         && composition.entitlementLookup() != null
-        && composition.revocationGate() != null
-        && composition.stagerFactory() != null
-        && composition.clock() != null
-        && composition.providerFactory() != null
-        && composition.environment() != null;
+        && composition.revocationGate() != null;
   }
 
   private static String apiKey(TpM1AcquisitionComposition.Environment environment) {

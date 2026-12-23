@@ -20,7 +20,27 @@ public record MarketDataMetadata(
     ScheduleVersion schedule,
     List<NoTradeEvidence> noTradeEvidence,
     Map<String, String> manifestHashes,
-    Rights rights) {
+    Rights rights,
+    GapFill gapFill) {
+
+  public MarketDataMetadata(
+      String sourceIdentity,
+      List<ContractTick> contracts,
+      List<CoverageWindow> windows,
+      ScheduleVersion schedule,
+      List<NoTradeEvidence> noTradeEvidence,
+      Map<String, String> manifestHashes,
+      Rights rights) {
+    this(
+        sourceIdentity,
+        contracts,
+        windows,
+        schedule,
+        noTradeEvidence,
+        manifestHashes,
+        rights,
+        null);
+  }
 
   public MarketDataMetadata {
     Objects.requireNonNull(sourceIdentity, "sourceIdentity");
@@ -40,6 +60,19 @@ public record MarketDataMetadata(
     manifestHashes =
         Collections.unmodifiableMap(
             new LinkedHashMap<>(Objects.requireNonNull(manifestHashes, "manifestHashes")));
+  }
+
+  /** Returns a copy with explicit gap-fill lineage attached. */
+  public MarketDataMetadata withGapFill(GapFill gapFill) {
+    return new MarketDataMetadata(
+        sourceIdentity,
+        contracts,
+        windows,
+        schedule,
+        noTradeEvidence,
+        manifestHashes,
+        rights,
+        gapFill);
   }
 
   /** Per-contract tick size for the canonical M1 layout. */
@@ -95,6 +128,80 @@ public record MarketDataMetadata(
       }
       if (account.isBlank()) {
         throw new IllegalArgumentException("rights account must not be blank");
+      }
+    }
+  }
+
+  /** Explicit POC gap-fill lineage kept separate from the primary source rights. */
+  public record GapFill(
+      String usage,
+      String provider,
+      String dataset,
+      String schema,
+      String symbol,
+      String instrumentId,
+      String snapshotMetadataSha256,
+      String barsCsvSha256,
+      int barsCsvRowCount,
+      Map<String, String> rawFileSha256,
+      List<CoveredRange> coveredRanges,
+      int filledBarCount,
+      String originalRole,
+      String rightsLabel) {
+    public record CoveredRange(Instant start, Instant end) {
+      public CoveredRange {
+        Objects.requireNonNull(start, "start");
+        Objects.requireNonNull(end, "end");
+        if (!start.isBefore(end)) {
+          throw new IllegalArgumentException("covered range start must be before end");
+        }
+        if (Math.floorMod(start.getEpochSecond(), 60) != 0
+            || Math.floorMod(end.getEpochSecond(), 60) != 0
+            || start.getNano() != 0
+            || end.getNano() != 0) {
+          throw new IllegalArgumentException("covered range bounds must align to minutes");
+        }
+      }
+    }
+
+    public GapFill {
+      requireText(usage, "usage");
+      requireText(provider, "provider");
+      requireText(dataset, "dataset");
+      requireText(schema, "schema");
+      requireText(symbol, "symbol");
+      requireText(instrumentId, "instrumentId");
+      requireDigest(snapshotMetadataSha256, "snapshotMetadataSha256");
+      requireDigest(barsCsvSha256, "barsCsvSha256");
+      if (barsCsvRowCount < 0 || filledBarCount <= 0 || filledBarCount > barsCsvRowCount) {
+        throw new IllegalArgumentException("invalid gap-fill bar counts");
+      }
+      rawFileSha256 =
+          Collections.unmodifiableMap(
+              new LinkedHashMap<>(Objects.requireNonNull(rawFileSha256, "rawFileSha256")));
+      rawFileSha256.forEach((path, digest) -> {
+        requireText(path, "raw file path");
+        requireDigest(digest, "raw file digest");
+      });
+      coveredRanges = List.copyOf(Objects.requireNonNull(coveredRanges, "coveredRanges"));
+      if (coveredRanges.isEmpty()) {
+        throw new IllegalArgumentException("coveredRanges must not be empty");
+      }
+      requireText(originalRole, "originalRole");
+      requireText(rightsLabel, "rightsLabel");
+    }
+
+    private static void requireText(String value, String name) {
+      Objects.requireNonNull(value, name);
+      if (value.isBlank()) {
+        throw new IllegalArgumentException(name + " must not be blank");
+      }
+    }
+
+    private static void requireDigest(String value, String name) {
+      Objects.requireNonNull(value, name);
+      if (!value.matches("[0-9a-f]{64}")) {
+        throw new IllegalArgumentException(name + " must be a lowercase SHA-256 digest");
       }
     }
   }

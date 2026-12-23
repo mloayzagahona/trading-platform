@@ -22,6 +22,7 @@ import com.melg.trading.marketdata.acquisition.TradingDateBounds;
 import com.melg.trading.marketdata.calendar.CalendarLoader;
 import com.melg.trading.marketdata.calendar.YamlExchangeCalendar;
 import com.melg.trading.marketdata.governance.EntitlementGate;
+import com.melg.trading.marketdata.governance.LicensedAccessGate;
 import com.melg.trading.marketdata.governance.PurgeEvidence;
 import com.melg.trading.marketdata.governance.RealDataReadiness;
 import java.io.IOException;
@@ -43,11 +44,12 @@ public final class TpM1Acquisition {
       Pattern.compile(
           "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
   private final MassiveHistoricalProvider provider;
-  private final EntitlementGate entitlement;
+  private final LicensedAccessGate entitlement;
   private final RealDataReadiness readiness;
   private final Function<MarketDataMetadata, DatasetStager> stagers;
   private final Path root;
   private final Clock clock;
+  private final TpM1AcquisitionPolicy policy;
 
   public record Request(
       DatasetId datasetId,
@@ -58,7 +60,31 @@ public final class TpM1Acquisition {
       Instant metadataAsOf,
       Instant deadline,
       int maxAttempts,
-      String rightsReference) {
+      String rightsReference,
+      Path gapFillSnapshotDirectory) {
+    public Request(
+        DatasetId datasetId,
+        String account,
+        Path calendarFile,
+        String calendarDigest,
+        List<LocalDate> tradingDates,
+        Instant metadataAsOf,
+        Instant deadline,
+        int maxAttempts,
+        String rightsReference) {
+      this(
+          datasetId,
+          account,
+          calendarFile,
+          calendarDigest,
+          tradingDates,
+          metadataAsOf,
+          deadline,
+          maxAttempts,
+          rightsReference,
+          null);
+    }
+
     public Request {
       Objects.requireNonNull(datasetId);
       Objects.requireNonNull(account);
@@ -81,12 +107,29 @@ public final class TpM1Acquisition {
       Function<MarketDataMetadata, DatasetStager> stagers,
       Path acquisitionRoot,
       Clock clock) {
+    this(
+        provider,
+        (LicensedAccessGate) entitlement,
+        stagers,
+        acquisitionRoot,
+        clock,
+        TpM1AcquisitionPolicy.STRICT);
+  }
+
+  public TpM1Acquisition(
+      MassiveHistoricalProvider provider,
+      LicensedAccessGate entitlement,
+      Function<MarketDataMetadata, DatasetStager> stagers,
+      Path acquisitionRoot,
+      Clock clock,
+      TpM1AcquisitionPolicy policy) {
     this.provider = Objects.requireNonNull(provider);
     this.entitlement = Objects.requireNonNull(entitlement);
     this.readiness = new RealDataReadiness(entitlement);
     this.stagers = Objects.requireNonNull(stagers);
     this.root = Objects.requireNonNull(acquisitionRoot);
     this.clock = Objects.requireNonNull(clock);
+    this.policy = Objects.requireNonNull(policy);
   }
 
   public CollectionOutcome collect(Request request, PurgeEvidence purge) throws IOException {
@@ -116,8 +159,14 @@ public final class TpM1Acquisition {
     if (!validRequest(request) || !validRoot(root)) {
       throw new AcquisitionException(MD_PLAN_INVALID, "Acquisition request rejected");
     }
+    boolean poc = policy == TpM1AcquisitionPolicy.POC_UNLICENSED;
+    if (!poc && request.gapFillSnapshotDirectory() != null) {
+      throw new AcquisitionException(MD_PLAN_INVALID, "Gap-fill requires POC policy");
+    }
     var store = storeScope(request);
-    readiness.require(store, purge, clock.instant());
+    if (!poc) {
+      readiness.require(store, purge, clock.instant());
+    }
     YamlExchangeCalendar calendar;
     try {
       calendar = CalendarLoader.loadPinned(request.calendarFile(), request.calendarDigest());
@@ -152,12 +201,14 @@ public final class TpM1Acquisition {
             request.datasetId().value(),
             null);
     Runnable authorized =
-        () -> {
-          Instant now = clock.instant();
-          entitlement.requireLicensed(download, now);
-          entitlement.requireLicensed(datasetDownload, now);
-          readiness.require(store, purge, now);
-        };
+        poc
+            ? () -> {}
+            : () -> {
+              Instant now = clock.instant();
+              entitlement.requireLicensed(download, now);
+              entitlement.requireLicensed(datasetDownload, now);
+              readiness.require(store, purge, now);
+            };
     authorized.run();
     int[] planningAttempts = {0};
     var contract =
@@ -193,7 +244,8 @@ public final class TpM1Acquisition {
             stagers,
             root,
             request.deadline(),
-            clock);
+            clock,
+            poc ? request.gapFillSnapshotDirectory() : null);
     return runner.collect(plan, request.datasetId());
   }
 

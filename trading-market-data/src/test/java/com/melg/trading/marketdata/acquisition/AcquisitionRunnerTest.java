@@ -923,6 +923,10 @@ class AcquisitionRunnerTest {
     }
 
     AcquisitionRunner runner(Instant deadline) {
+      return runner(deadline, null);
+    }
+
+    AcquisitionRunner runner(Instant deadline, Path gapFillSnapshotDirectory) {
       return new AcquisitionRunner(
           gate,
           this,
@@ -946,7 +950,8 @@ class AcquisitionRunnerTest {
             public Clock withZone(ZoneId zone) {
               throw new UnsupportedOperationException();
             }
-          });
+          },
+          gapFillSnapshotDirectory);
     }
 
     CollectionOutcome collect(AcquisitionPlan plan) throws IOException {
