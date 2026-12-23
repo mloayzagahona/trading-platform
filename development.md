@@ -56,7 +56,7 @@ install -m 600 /dev/null /tmp/opencode/tp-m1-db.env
 
 Fill the file with non-empty values for `MARKET_DATA_DB_ADMIN_PASSWORD`, `MARKET_DATA_DB_MIGRATOR_PASSWORD`, `MARKET_DATA_DB_READER_PASSWORD`, and `MARKET_DATA_DB_WRITER_PASSWORD`. The runbook [TP-M1 local TimescaleDB runbook](docs/plans/2026-12-21-tp-m1-local-db-runbook.md) documents the template and the password workflow.
 
-Then deploy the full local stack. The script packages the jar, builds the image, starts the pinned TimescaleDB, applies migrations V001 through V007, and runs the app container as a one-shot readiness job:
+Then deploy the full local stack. The script packages the jar, builds the image, starts the pinned TimescaleDB, applies migrations V001 through V008, and runs the app container as a one-shot readiness job:
 
 ```sh
 python3 scripts/market-data/deploy_local_stack.py --env-file /tmp/opencode/tp-m1-db.env
