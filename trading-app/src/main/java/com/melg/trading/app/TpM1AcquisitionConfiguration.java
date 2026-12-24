@@ -5,6 +5,8 @@ import com.melg.trading.app.marketdata.TimescaleAggregatePreparation;
 import com.melg.trading.app.marketdata.TpM1AcquisitionComposition;
 import com.melg.trading.app.marketdata.TpM1AcquisitionHost;
 import com.melg.trading.app.marketdata.TpM1AggregateGeneration;
+import com.melg.trading.app.marketdata.TpM1PublicationEvidence;
+import com.melg.trading.core.marketdata.RevocationGate;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
@@ -29,14 +31,24 @@ public class TpM1AcquisitionConfiguration {
             && writerSource != null;
     DatabaseReadiness writerReadiness = writer ? readiness.getIfUnique() : null;
     SnapshotAccess writerAccess = writer ? access.getIfUnique() : null;
+    TpM1AcquisitionComposition hostComposition =
+        writerReadiness != null && writerReadiness.writerRole() ? composition.getIfUnique() : null;
     TpM1AggregateGeneration generation = null;
-    if (writerReadiness != null && writerReadiness.writerRole() && writerAccess != null) {
+    TpM1PublicationEvidence publication = null;
+    if (hostComposition != null && writerAccess != null) {
       generation =
           new TpM1AggregateGeneration(
               new TimescaleAggregatePreparation(writerSource, writerReadiness, writerAccess));
+      publication =
+          new TpM1PublicationEvidence(
+              writerSource,
+              writerReadiness,
+              hostComposition.revocationGate() == null
+                  ? RevocationGate.NONE
+                  : hostComposition.revocationGate(),
+              hostComposition.acquisitionRoot(),
+              hostComposition.clock());
     }
-    return new TpM1AcquisitionHost(
-        writerReadiness != null && writerReadiness.writerRole() ? composition.getIfUnique() : null,
-        generation);
+    return new TpM1AcquisitionHost(hostComposition, generation, publication);
   }
 }

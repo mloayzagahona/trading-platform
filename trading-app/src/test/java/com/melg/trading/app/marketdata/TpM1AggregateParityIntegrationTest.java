@@ -173,10 +173,13 @@ class TpM1AggregateParityIntegrationTest {
 
     var dataset = new DatasetId("aaaa0000-0000-0000-0000-000000000b01");
     var outcome = collect(shape, dataset, "rights-ref-t11-seven-frames", generationFor(dataset));
+    // OD-1: the two-arg host fail-closes publication, so a staged+parity outcome is
+    // FAILED/PUBLICATION_INVALID with the staging and parity evidence retained.
     assertEquals(
-        AcquisitionLifecycle.STAGED,
+        AcquisitionLifecycle.FAILED,
         outcome.state(),
         () -> outcome.category() + " " + outcome.reason());
+    assertEquals(TpM1PublicationEvidence.PUBLICATION_INVALID, outcome.category());
     assertNotNull(outcome.staging(), "expected a staging result");
     assertEquals(
         StagingResult.Status.STAGED,
@@ -312,10 +315,13 @@ class TpM1AggregateParityIntegrationTest {
     var nullDataset = new DatasetId("aaaa0000-0000-0000-0000-000000000b02");
     var nullOutcome =
         collect(nullTotals, nullDataset, "rights-ref-t11-null-totals", generationFor(nullDataset));
+    // OD-1: the two-arg host fail-closes publication, so a staged+parity outcome is
+    // FAILED/PUBLICATION_INVALID with the staging and parity evidence retained.
     assertEquals(
-        AcquisitionLifecycle.STAGED,
+        AcquisitionLifecycle.FAILED,
         nullOutcome.state(),
         () -> nullOutcome.category() + " " + nullOutcome.reason());
+    assertEquals(TpM1PublicationEvidence.PUBLICATION_INVALID, nullOutcome.category());
     var nullPrepared = reconstruct(nullTotals, nullDataset);
     AggregateParity.require(nullPrepared.sqlRows(), nullPrepared.javaRows());
     assertTrue(
@@ -348,10 +354,13 @@ class TpM1AggregateParityIntegrationTest {
     var shape = rooted(TpM1SyntheticFixtures.h4GridMechanismWindow());
     var dataset = new DatasetId("aaaa0000-0000-0000-0000-000000000b03");
     var outcome = collect(shape, dataset, "rights-ref-t11-h4-grid", generationFor(dataset));
+    // OD-1: the two-arg host fail-closes publication, so a staged+parity outcome is
+    // FAILED/PUBLICATION_INVALID with the staging and parity evidence retained.
     assertEquals(
-        AcquisitionLifecycle.STAGED,
+        AcquisitionLifecycle.FAILED,
         outcome.state(),
         () -> outcome.category() + " " + outcome.reason());
+    assertEquals(TpM1PublicationEvidence.PUBLICATION_INVALID, outcome.category());
     var prepared = reconstruct(shape, dataset);
     AggregateParity.require(prepared.sqlRows(), prepared.javaRows());
 
@@ -488,10 +497,13 @@ class TpM1AggregateParityIntegrationTest {
     var shape = rooted(TpM1SyntheticFixtures.h4GridMechanismWindow());
     var dataset = new DatasetId("aaaa0000-0000-0000-0000-000000000b04");
     var outcome = collect(shape, dataset, "rights-ref-t11-calendar-edges", generationFor(dataset));
+    // OD-1: the two-arg host fail-closes publication, so a staged+parity outcome is
+    // FAILED/PUBLICATION_INVALID with the staging and parity evidence retained.
     assertEquals(
-        AcquisitionLifecycle.STAGED,
+        AcquisitionLifecycle.FAILED,
         outcome.state(),
         () -> outcome.category() + " " + outcome.reason());
+    assertEquals(TpM1PublicationEvidence.PUBLICATION_INVALID, outcome.category());
     var prepared = reconstruct(shape, dataset);
     AggregateParity.require(prepared.sqlRows(), prepared.javaRows());
 
@@ -695,10 +707,13 @@ class TpM1AggregateParityIntegrationTest {
     var shape = rooted(TpM1SyntheticFixtures.sessionRange(LocalDate.parse("2026-10-26"), 10));
     var dataset = new DatasetId("aaaa0000-0000-0000-0000-000000000b05");
     var outcome = collect(shape, dataset, "rights-ref-t11-idempotent", generationFor(dataset));
+    // OD-1: the two-arg host fail-closes publication, so a staged+parity outcome is
+    // FAILED/PUBLICATION_INVALID with the staging and parity evidence retained.
     assertEquals(
-        AcquisitionLifecycle.STAGED,
+        AcquisitionLifecycle.FAILED,
         outcome.state(),
         () -> outcome.category() + " " + outcome.reason());
+    assertEquals(TpM1PublicationEvidence.PUBLICATION_INVALID, outcome.category());
     String stored = outcome.aggregateParityDigest();
     assertNotNull(stored, "the first preparation must attest");
     assertFalse(stored.isBlank());

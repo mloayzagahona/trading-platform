@@ -110,10 +110,13 @@ class TpM1FrameVisibilityTest {
             TpM1SyntheticFixtures.h4GridMechanismWindow(), TpM1SyntheticFixtures.ROOT);
     var dataset = new DatasetId("aaaa0000-0000-0000-0000-000000000c01");
     var outcome = collect(shape, dataset, "rights-ref-t12-visibility");
+    // OD-1: the two-arg host fail-closes publication, so a staged+parity outcome is
+    // FAILED/PUBLICATION_INVALID with the staging and parity evidence retained.
     assertEquals(
-        AcquisitionLifecycle.STAGED,
+        AcquisitionLifecycle.FAILED,
         outcome.state(),
         () -> outcome.category() + " " + outcome.reason());
+    assertEquals(TpM1PublicationEvidence.PUBLICATION_INVALID, outcome.category());
     String digest = outcome.aggregateParityDigest();
     assertNotNull(digest, "the seam must attach an aggregate parity digest");
     assertFalse(digest.isBlank());
@@ -191,10 +194,13 @@ class TpM1FrameVisibilityTest {
             TpM1SyntheticFixtures.h4GridMechanismWindow(), TpM1SyntheticFixtures.ROOT);
     var dataset = new DatasetId("aaaa0000-0000-0000-0000-000000000c02");
     var outcome = collect(shape, dataset, "rights-ref-t12-truncation");
+    // OD-1: the two-arg host fail-closes publication, so a staged+parity outcome is
+    // FAILED/PUBLICATION_INVALID with the staging and parity evidence retained.
     assertEquals(
-        AcquisitionLifecycle.STAGED,
+        AcquisitionLifecycle.FAILED,
         outcome.state(),
         () -> outcome.category() + " " + outcome.reason());
+    assertEquals(TpM1PublicationEvidence.PUBLICATION_INVALID, outcome.category());
 
     var prepared = reconstruct(shape, dataset);
 

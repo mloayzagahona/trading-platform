@@ -8,9 +8,16 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 
-/** Canonical content-digest construction for snapshot publication evidence. */
+/**
+ * Canonical content-digest construction for snapshot publication evidence.
+ *
+ * <p>The `CanonicalM1` manifest's coverage block intentionally stays five-key (`expected`,
+ * `observed`, `verifiedNoTrade`, `scheduledClosure`, `unknown`); the publication-evidence content
+ * digest hashes all six coverage components including `documentedHalt`. The asymmetry is by design
+ * (SPEC-M1-PUB-001 §11 F3, ruling 2026-12-23).
+ */
 final class PublicationContentDigest {
-  private static final String EVIDENCE_PREFIX = "d4-snapshot-evidence/v1\n";
+  static final String EVIDENCE_PREFIX = "d4-snapshot-evidence/v2\n";
 
   private PublicationContentDigest() {}
 
@@ -30,6 +37,7 @@ final class PublicationContentDigest {
     field(sb, "m1NoTrade", Long.toString(coverage.verifiedNoTradeMinutes()));
     field(sb, "m1Closure", Long.toString(coverage.scheduledClosureMinutes()));
     field(sb, "m1Unknown", Long.toString(coverage.unknownMinutes()));
+    field(sb, "m1DocumentedHalt", Long.toString(coverage.documentedHaltMinutes()));
     field(sb, "rightsReference", evidence.rightsReference());
     field(sb, "rightsSource", rights.source());
     field(sb, "rightsAccount", rights.account());

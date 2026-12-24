@@ -7,6 +7,7 @@ import com.melg.trading.core.marketdata.AccessScope;
 import com.melg.trading.core.marketdata.AccessScope.Operation;
 import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
 import com.melg.trading.core.marketdata.AcquisitionException;
+import com.melg.trading.core.marketdata.AcquisitionPlan;
 import com.melg.trading.core.marketdata.DataAccessDeniedException;
 import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.DatasetStager;
@@ -132,32 +133,49 @@ public final class TpM1Acquisition {
     this.policy = Objects.requireNonNull(policy);
   }
 
+  /** A collection outcome plus the frozen plan when planning reached the acquisition runner. */
+  public record Collected(CollectionOutcome outcome, AcquisitionPlan plan) {}
+
   public CollectionOutcome collect(Request request, PurgeEvidence purge) throws IOException {
+    return collectWithPlan(request, purge).outcome();
+  }
+
+  /**
+   * Collects and returns the frozen {@link AcquisitionPlan} alongside the outcome, so a
+   * post-staging seam can verify lineage against the actual plan the runner used. The plan is null
+   * when planning failed before the freeze.
+   */
+  public Collected collectWithPlan(Request request, PurgeEvidence purge) throws IOException {
     try {
       return collectAuthorized(request, purge);
     } catch (DataAccessDeniedException e) {
-      return new CollectionOutcome(
-          AcquisitionLifecycle.AUTH_BLOCKED,
-          "DATA_ACCESS_DENIED",
-          "Acquisition entitlement denied",
-          null,
-          null,
-          null,
+      return new Collected(
+          new CollectionOutcome(
+              AcquisitionLifecycle.AUTH_BLOCKED,
+              "DATA_ACCESS_DENIED",
+              "Acquisition entitlement denied",
+              null,
+              null,
+              null,
+              null,
+              null),
           null);
     } catch (AcquisitionException e) {
-      return new CollectionOutcome(
-          AcquisitionLifecycle.FAILED,
-          e.category().name(),
-          "Acquisition planning rejected",
-          null,
-          null,
-          null,
+      return new Collected(
+          new CollectionOutcome(
+              AcquisitionLifecycle.FAILED,
+              e.category().name(),
+              "Acquisition planning rejected",
+              null,
+              null,
+              null,
+              null,
+              null),
           null);
     }
   }
 
-  private CollectionOutcome collectAuthorized(Request request, PurgeEvidence purge)
-      throws IOException {
+  private Collected collectAuthorized(Request request, PurgeEvidence purge) throws IOException {
     if (!validRequest(request) || !validRoot(root)) {
       throw new AcquisitionException(MD_PLAN_INVALID, "Acquisition request rejected");
     }
@@ -173,13 +191,16 @@ public final class TpM1Acquisition {
     try {
       calendar = CalendarLoader.loadPinned(request.calendarFile(), request.calendarDigest());
     } catch (IOException | MarketDataInputException e) {
-      return new CollectionOutcome(
-          AcquisitionLifecycle.FAILED,
-          MD_PLAN_INVALID.name(),
-          "Pinned calendar rejected",
-          null,
-          null,
-          null,
+      return new Collected(
+          new CollectionOutcome(
+              AcquisitionLifecycle.FAILED,
+              MD_PLAN_INVALID.name(),
+              "Pinned calendar rejected",
+              null,
+              null,
+              null,
+              null,
+              null),
           null);
     }
     var bounds = TradingDateBounds.resolve(calendar, request.tradingDates());
@@ -249,7 +270,7 @@ public final class TpM1Acquisition {
             request.deadline(),
             clock,
             poc ? request.gapFillSnapshotDirectory() : null);
-    return runner.collect(plan, request.datasetId());
+    return new Collected(runner.collect(plan, request.datasetId()), plan);
   }
 
   static AccessScope storeScope(Request request) {

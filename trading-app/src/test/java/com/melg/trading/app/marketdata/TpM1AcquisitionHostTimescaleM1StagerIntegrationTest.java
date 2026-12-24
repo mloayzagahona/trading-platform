@@ -225,10 +225,13 @@ class TpM1AcquisitionHostTimescaleM1StagerIntegrationTest {
                           datasetAccess())))
               .collect(request, purge);
 
+      // OD-1: the two-arg host fail-closes publication, so a staged+parity outcome is
+      // FAILED/PUBLICATION_INVALID with the staging and parity evidence retained.
       assertEquals(
-          AcquisitionLifecycle.STAGED,
+          AcquisitionLifecycle.FAILED,
           outcome.state(),
           () -> outcome.category() + " " + outcome.reason());
+      assertEquals(TpM1PublicationEvidence.PUBLICATION_INVALID, outcome.category());
       StagingResult staged = outcome.staging();
       assertNotNull(staged);
       assertEquals(StagingResult.Status.STAGED, staged.status());

@@ -51,12 +51,13 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
- * Pins the task 2.5 aggregate-parity host seam end to end: a STAGED collection outcome leaving
- * {@link TpM1AcquisitionHost#collect} carries the seven-frame parity digest computed through the
- * post-staging seam and matches the persisted attestation; a forced preparation failure fails
- * closed under {@code AGGREGATE_PARITY_INVALID} while the committed staging evidence survives; and
- * a composition wired without a generator can never silently reach STAGED. Mirrors the harness
- * idioms of {@link TpM1StagingParityIntegrationTest}; every value is synthetic.
+ * Pins the task 2.5 aggregate-parity host seam end to end: a collection outcome leaving {@link
+ * TpM1AcquisitionHost#collect} carries the seven-frame parity digest computed through the
+ * post-staging seam and matches the persisted attestation, and under task 2.7 the publication seam
+ * carries it on to a PUBLISHED generation; a forced preparation failure fails closed under {@code
+ * AGGREGATE_PARITY_INVALID} while the committed staging evidence survives; and a composition wired
+ * without a generator can never silently reach STAGED. Mirrors the harness idioms of {@link
+ * TpM1StagingParityIntegrationTest}; every value is synthetic.
  */
 class TpM1AcquisitionHostAggregateWiringTest {
   private static final String IMAGE =
@@ -103,9 +104,12 @@ class TpM1AcquisitionHostAggregateWiringTest {
     }
   }
 
-  /** Step 3(a): the seam attaches the attestation's parity digest to a STAGED outcome. */
+  /**
+   * Step 3(a): the parity seam attaches the attestation's parity digest, and task 2.7's publication
+   * seam carries the outcome on to PUBLISHED while retaining the parity pin.
+   */
   @Test
-  void stagedOutcomeCarriesAggregateParityDigest() throws Exception {
+  void publishedOutcomeCarriesAggregateParityDigest() throws Exception {
     // Restored intended scope: ten consecutive trading weekdays (Oct 26 - Nov 6) straddle the
     // 2026-11-01 fallback, so the multi-day hull exercises the F3 hull-enriched calendar through
     // the full seam. Root-id resolution stays required for bucket mapping under the contract root.
@@ -119,9 +123,10 @@ class TpM1AcquisitionHostAggregateWiringTest {
     var dataset = new DatasetId("aaaa0000-0000-0000-0000-000000000a51");
     var outcome = collect(shape, dataset, "rights-ref-wiring-parity", generationFor(dataset));
     assertEquals(
-        AcquisitionLifecycle.STAGED,
+        AcquisitionLifecycle.PUBLISHED,
         outcome.state(),
         () -> outcome.category() + " " + outcome.reason());
+    assertEquals(dataset, outcome.publishedDatasetId(), "the publication seam must carry the id");
     assertNotNull(outcome.staging(), "expected a staging result");
     assertEquals(
         StagingResult.Status.STAGED,
@@ -195,6 +200,7 @@ class TpM1AcquisitionHostAggregateWiringTest {
             dataset,
             "a".repeat(64),
             StagingResult.staged(staged),
+            null,
             null);
     var request =
         new TpM1Acquisition.Request(
@@ -299,7 +305,10 @@ class TpM1AcquisitionHostAggregateWiringTest {
               Arrays.stream(PurgeInventory.Kind.values())
                   .map(kind -> new LocationResult(kind.name(), kind, Outcome.REMOVED, null))
                   .toList());
-      return new TpM1AcquisitionHost(composition, generation).collect(request, purge);
+      var publication =
+          new TpM1PublicationEvidence(
+              writerSource(), new DatabaseReadiness(writerSource(), WRITER), id -> {}, root, clock);
+      return new TpM1AcquisitionHost(composition, generation, publication).collect(request, purge);
     }
   }
 

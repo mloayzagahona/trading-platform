@@ -415,10 +415,13 @@ class TpM1StagingParityIntegrationTest {
   }
 
   private static StagedDataset staged(CollectionOutcome outcome) {
+    // OD-1: the two-arg host fail-closes publication, so a staged+parity outcome is
+    // FAILED/PUBLICATION_INVALID with the staging and parity evidence retained.
     assertEquals(
-        AcquisitionLifecycle.STAGED,
+        AcquisitionLifecycle.FAILED,
         outcome.state(),
         () -> outcome.category() + " " + outcome.reason());
+    assertEquals(TpM1PublicationEvidence.PUBLICATION_INVALID, outcome.category());
     assertNotNull(outcome.staging(), "expected a staging result");
     assertEquals(
         StagingResult.Status.STAGED,

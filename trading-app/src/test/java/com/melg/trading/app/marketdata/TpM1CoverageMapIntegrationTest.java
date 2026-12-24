@@ -248,10 +248,13 @@ class TpM1CoverageMapIntegrationTest {
     var evidence = coverageEvidence(dataset, evidenceEntry(TUESDAY_MINUTE, "DOCUMENTED_HALT"));
     var recovered = stage(gapped, dataset, "rights-ref-recovery-map", evidence);
     var outcome = recovered.outcome();
+    // OD-1: the two-arg host fail-closes publication, so a staged+parity outcome is
+    // FAILED/PUBLICATION_INVALID with the staging and parity evidence retained.
     assertEquals(
-        AcquisitionLifecycle.STAGED,
+        AcquisitionLifecycle.FAILED,
         outcome.state(),
         () -> outcome.category() + " " + outcome.reason());
+    assertEquals(TpM1PublicationEvidence.PUBLICATION_INVALID, outcome.category());
     var staged = staged(outcome);
 
     var maps = filesNamedUnder(recovered.root(), "coverage-map.json");
@@ -414,10 +417,13 @@ class TpM1CoverageMapIntegrationTest {
   }
 
   private static StagedDataset staged(CollectionOutcome outcome) {
+    // OD-1: the two-arg host fail-closes publication, so a staged+parity outcome is
+    // FAILED/PUBLICATION_INVALID with the staging and parity evidence retained.
     assertEquals(
-        AcquisitionLifecycle.STAGED,
+        AcquisitionLifecycle.FAILED,
         outcome.state(),
         () -> outcome.category() + " " + outcome.reason());
+    assertEquals(TpM1PublicationEvidence.PUBLICATION_INVALID, outcome.category());
     assertNotNull(outcome.staging(), "expected a staging result");
     assertEquals(
         StagingResult.Status.STAGED,

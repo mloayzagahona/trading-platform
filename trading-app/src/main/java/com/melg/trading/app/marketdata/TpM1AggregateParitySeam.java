@@ -48,6 +48,7 @@ final class TpM1AggregateParitySeam {
         staged.datasetId(),
         staged.canonicalDigest(),
         staged.staging(),
+        null,
         null);
   }
 }

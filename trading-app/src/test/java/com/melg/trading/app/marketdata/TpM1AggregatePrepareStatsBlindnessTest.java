@@ -73,10 +73,13 @@ class TpM1AggregatePrepareStatsBlindnessTest {
         TpM1SyntheticFixtures.withRootId(
             TpM1SyntheticFixtures.h4GridMechanismWindow(), TpM1SyntheticFixtures.ROOT);
     var datasetA = new DatasetId(DATASET_A);
+    var stagedA = collect(shape, datasetA, new TpM1AggregateGeneration(preparationFor(datasetA)));
+    // OD-1: dataset A stages and prepares cleanly, then the two-arg host fail-closes publication.
     assertEquals(
-        AcquisitionLifecycle.STAGED,
-        collect(shape, datasetA, new TpM1AggregateGeneration(preparationFor(datasetA))).state(),
-        "dataset A must stage and prepare cleanly");
+        AcquisitionLifecycle.FAILED,
+        stagedA.state(),
+        "dataset A stages and prepares, then fail-closes at publication");
+    assertEquals(TpM1PublicationEvidence.PUBLICATION_INVALID, stagedA.category());
     DATABASE.execute("ANALYZE market_data.bucket_membership");
     DATABASE.execute("ANALYZE market_data.bucket_definition");
 

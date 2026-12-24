@@ -11,7 +11,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** Canonical serialization and content digest helpers for snapshot publication evidence. */
 final class PublicationPayloads {
   private static final JsonMapper JSON = JsonMapper.builder().build();
-  private static final String EVIDENCE_PREFIX = "d4-snapshot-evidence/v1\n";
+  static final String EVIDENCE_PREFIX = "d4-snapshot-evidence/v2\n";
 
   private PublicationPayloads() {}
 

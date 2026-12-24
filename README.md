@@ -97,6 +97,8 @@ The `timescaledb` profile is a readiness command for the synthetic-only market-d
 
 Under the same profile, Spring exposes only the D4 services for the selected role: the reader composes `TimescaleSnapshotRepository`, while the writer composes aggregate preparation, roll preparation, and `TimescaleSnapshotPublisher`. Trusted dataset/profile scopes, acquisition plans, rights, lineage root, and clock enter through `SnapshotComposition`; absent host inputs fail closed. The readiness CLI output remains unchanged.
 
+Mixed-era generations fail closed: a generation staged before the documented-halt coverage alignment cannot be published by post-alignment code — the stored evidence and digests are never rewritten in place, and corrections generate a new dataset ID (SPEC-M1-PUB-001).
+
 Supply the four `MARKET_DATA_DB_{ADMIN,MIGRATOR,READER,WRITER}_PASSWORD` environment variables through your local secret mechanism. Keep them out of shell history and project configuration. Start the pinned service on loopback; the bootstrap SQL initializes roles when the data directory is empty. Set `MARKET_DATA_DB_PORT` to override the host port.
 
 The durable operator workflow is documented in the [TP-M1 local TimescaleDB runbook](docs/plans/2026-12-21-tp-m1-local-db-runbook.md). `scripts/market-data/local_db_readiness.py` reads an owner-only env file, starts and checks the pinned service, applies the packaged Flyway 12.11.0 migrations without a separate Flyway CLI, and verifies both roles:

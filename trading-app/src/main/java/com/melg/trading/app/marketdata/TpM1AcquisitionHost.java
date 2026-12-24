@@ -35,7 +35,9 @@ import java.util.regex.Pattern;
  * credentials, request inputs, roots, governance evidence, the pinned calendar, and date bounds
  * before constructing a provider or invoking {@link TpM1Acquisition}; every failure is returned as
  * a sanitized outcome. After staging reports STAGED, the aggregate-parity seam attaches the
- * seven-frame parity digest or fails closed under {@code AGGREGATE_PARITY_INVALID}.
+ * seven-frame parity digest or fails closed under {@code AGGREGATE_PARITY_INVALID}; the publication
+ * seam then publishes through the writer composition or fails closed under {@code
+ * PUBLICATION_INVALID}, so an un-published STAGED outcome can never escape silently.
  */
 public final class TpM1AcquisitionHost {
   private static final String SOURCE = "massive";
@@ -47,6 +49,7 @@ public final class TpM1AcquisitionHost {
           "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
   private final TpM1AcquisitionComposition composition;
   private final TpM1AggregateParitySeam aggregateParity;
+  private final TpM1PublicationEvidence publication;
 
   /**
    * Accepts an absent composition and fails closed when {@link #collect} is invoked. The aggregate
@@ -55,8 +58,20 @@ public final class TpM1AcquisitionHost {
    */
   public TpM1AcquisitionHost(
       TpM1AcquisitionComposition composition, TpM1AggregateGeneration generation) {
+    this(composition, generation, null);
+  }
+
+  /**
+   * Accepts an absent publication seam; STAGED outcomes carrying a parity digest then fail closed
+   * under {@code PUBLICATION_INVALID} instead of escaping silently without publication.
+   */
+  public TpM1AcquisitionHost(
+      TpM1AcquisitionComposition composition,
+      TpM1AggregateGeneration generation,
+      TpM1PublicationEvidence publication) {
     this.composition = composition;
     this.aggregateParity = new TpM1AggregateParitySeam(generation);
+    this.publication = publication;
   }
 
   public CollectionOutcome collect(TpM1Acquisition.Request request, PurgeEvidence purge) {
@@ -157,6 +172,7 @@ public final class TpM1AcquisitionHost {
           null,
           null,
           null,
+          null,
           null);
     }
     var provider = composition.providerFactory().create(apiKey, composition.pacingDirectory());
@@ -170,12 +186,16 @@ public final class TpM1AcquisitionHost {
             composition.acquisitionRoot(),
             composition.clock(),
             policy);
-    var result = acquisition.collect(request, purge);
+    var collected = acquisition.collectWithPlan(request, purge);
+    CollectionOutcome result = collected.outcome();
     if ("DATA_ACCESS_DENIED".equals(result.category())) return denied();
     CollectionOutcome sanitized = TpM1StagingOutcome.sanitized(result);
-    return sanitized.state() == AcquisitionLifecycle.STAGED
-        ? aggregateParity.applyStaged(request, sanitized)
-        : sanitized;
+    if (sanitized.state() != AcquisitionLifecycle.STAGED) return sanitized;
+    CollectionOutcome parity = aggregateParity.applyStaged(request, sanitized);
+    if (parity.state() != AcquisitionLifecycle.STAGED) return parity;
+    return publication == null
+        ? TpM1PublicationEvidence.publicationFailed(parity)
+        : publication.applyStaged(request, parity, collected.plan());
   }
 
   private static boolean complete(TpM1AcquisitionComposition composition) {
@@ -243,11 +263,12 @@ public final class TpM1AcquisitionHost {
         null,
         null,
         null,
+        null,
         null);
   }
 
   private static CollectionOutcome failed(String category, String reason) {
     return new CollectionOutcome(
-        AcquisitionLifecycle.FAILED, category, reason, null, null, null, null);
+        AcquisitionLifecycle.FAILED, category, reason, null, null, null, null, null);
   }
 }

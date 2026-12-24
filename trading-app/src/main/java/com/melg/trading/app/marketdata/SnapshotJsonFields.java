@@ -25,6 +25,12 @@ final class SnapshotJsonFields {
               text(node, "contract_id"),
               MarketFrame.valueOf(text(node, "frame")),
               instant(node, "bucket_start"));
+      // Pre-halt payloads predate the documented_halt_minutes key; absence means zero.
+      long documentedHalt =
+          node.get("documented_halt_minutes") == null
+                  || node.get("documented_halt_minutes").isNull()
+              ? 0L
+              : number(node, "documented_halt_minutes");
       definitions.add(
           new BucketSummary(
               key,
@@ -43,20 +49,25 @@ final class SnapshotJsonFields {
                   number(node, "verified_no_trade_minutes"),
                   number(node, "scheduled_closure_minutes"),
                   number(node, "unknown_minutes"),
-                  0L),
+                  documentedHalt),
               Quality.valueOf(text(node, "quality"))));
     }
     return definitions;
   }
 
   static CoverageAssessment coverage(JsonNode node) {
+    // Pre-halt payloads predate the documentedHalt key; absence means zero.
+    long documentedHalt =
+        node.get("documentedHalt") == null || node.get("documentedHalt").isNull()
+            ? 0L
+            : number(node, "documentedHalt");
     return new CoverageAssessment(
         number(node, "expected"),
         number(node, "observed"),
         number(node, "verifiedNoTrade"),
         number(node, "scheduledClosure"),
         number(node, "unknown"),
-        0L);
+        documentedHalt);
   }
 
   private static JsonNode required(JsonNode parent, String field) {

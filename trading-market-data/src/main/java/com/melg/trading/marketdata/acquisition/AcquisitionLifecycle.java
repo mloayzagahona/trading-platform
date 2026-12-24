@@ -6,5 +6,7 @@ public enum AcquisitionLifecycle {
   QUALITY_BLOCKED,
   AUTH_BLOCKED,
   FAILED,
-  PENDING_REVIEW
+  PENDING_REVIEW,
+  /** An atomic published snapshot generation exists and is pointed at by its profile. */
+  PUBLISHED
 }

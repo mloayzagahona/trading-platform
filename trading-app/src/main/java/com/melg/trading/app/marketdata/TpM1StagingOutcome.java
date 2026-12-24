@@ -33,6 +33,7 @@ final class TpM1StagingOutcome {
           outcome.datasetId(),
           outcome.canonicalDigest(),
           StagingResult.staged(staging.staged()),
+          null,
           null);
     }
 
@@ -49,6 +50,6 @@ final class TpM1StagingOutcome {
     var safe =
         new StagingResult(
             staging.status(), null, staging.category() == null ? null : category, reason);
-    return new CollectionOutcome(outcome.state(), category, reason, null, null, safe, null);
+    return new CollectionOutcome(outcome.state(), category, reason, null, null, safe, null, null);
   }
 }
