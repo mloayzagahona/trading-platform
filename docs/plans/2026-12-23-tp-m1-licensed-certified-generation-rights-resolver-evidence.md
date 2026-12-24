@@ -38,7 +38,7 @@
 | REQ-M1LCG-005 synthetic path preserved | Implemented | `syntheticGenerationPublishesToPinnedPublishedState` and the 2.7 pins remain green; `TpM1SyntheticFixtures.syntheticRightsResolver` uses a 100-year window |
 | REQ-M1LCG-006 single enforcement point | Implemented | `PublicationRequestValidator` unchanged; resolver performs no window arithmetic; loader rejects only structurally invalid windows |
 | REQ-M1LCG-007 manifest provenance pinning | Proposed, not binding | `loadPinned` implemented/tested; composition intentionally uses unpinned `load` (documented in plan/spec/runbook) |
-| REQ-M1LCG-010 / 011 licensed run and G2 evidence | Gated, not executed | Part 2 prerequisites recorded in the spec/plan; G2 remains PENDING; OD-M1LCG-01 ratified 2026-12-23 route (a), G2 gated on gap-fill OD-1/OD-4 |
+| REQ-M1LCG-010 / 011 licensed run and G2 evidence | Gated, not executed | Part 2 prerequisites recorded in the spec/plan; G2 remains PENDING; OD-M1LCG-01 ratified 2026-12-23 route (a), G2 gated on gap-fill OD-4 (OD-1 ratified 2026-12-24) |
 
 ## Review and remediation
 
@@ -74,7 +74,7 @@
 
 - **OD-M1LCG-01 (coverage route) RATIFIED** — route (a): the certified generation is a
   gap-fill-merged mixed-source dataset. Per `BR-M1LCG-04`/`REQ-M1GAP-017`, this makes **no**
-  G2-eligibility claim until gap-fill OD-1/OD-4 are ratified; **G2 stays PENDING**.
+  G2-eligibility claim until gap-fill OD-4 is ratified (gap-fill OD-1 ratified 2026-12-24); **G2 stays PENDING**.
 - **Per-run authorization constraint** — the licensed run requires its own per-run operator
   authorization under the 2.2 pattern (env-file API key, one attempt, sanitized evidence); **no
   standing authorization is granted**. Each licensed run is authorized separately.

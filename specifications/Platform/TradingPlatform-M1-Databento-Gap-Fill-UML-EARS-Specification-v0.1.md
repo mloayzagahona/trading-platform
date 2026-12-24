@@ -2,7 +2,7 @@
 
 ## 0. Document metadata
 
-`SPEC-M1-GAP-001` v0.1 **NEEDS_CLARIFICATION**. This specification formalizes the POC gap-fill capability that fills the 180 unresolved MNQZ6 one-minute bars left by the task 2.2 licensed acquisition from a verified Databento snapshot, stages the merged dataset under a fresh dataset identity, and records per-bar plus dataset-level provenance **without** claiming Massive licensing, certification, or G2 eligibility. Status is NEEDS_CLARIFICATION, not DRAFT or READY_FOR_REVIEW: two material questions (OD-1 baseline alignment with `TP-M1-R28`, OD-3 approval of the `POC_UNLICENSED` governance skip) are unresolved policy decisions that no code run can settle. The implementing code is no longer uncommitted WIP: it landed on `main` as `c076620` (2026-12-23), and OD-5 was ratified 2026-12-24.
+`SPEC-M1-GAP-001` v0.1 **NEEDS_CLARIFICATION**. This specification formalizes the POC gap-fill capability that fills the 180 unresolved MNQZ6 one-minute bars left by the task 2.2 licensed acquisition from a verified Databento snapshot, stages the merged dataset under a fresh dataset identity, and records per-bar plus dataset-level provenance **without** claiming Massive licensing, certification, or G2 eligibility. The two material questions that defined this status — OD-1 baseline alignment with `TP-M1-R28` and OD-3 approval of the `POC_UNLICENSED` governance skip — were ratified 2026-12-24, as was OD-5 (landing authorization); the implementing code landed on `main` as `c076620` (2026-12-23). Status remains NEEDS_CLARIFICATION pending OD-2 (Databento rights documentation) and the spec's own verification pass (per-AC test mapping); per the implementation plan, READY_FOR_REVIEW requires OD-1/OD-2/OD-3/OD-5 all recorded.
 
 | Attribute | Value |
 |---|---|
@@ -15,7 +15,7 @@
 | Parent specification | [M1 Historical Backtesting Specification v0.1](TradingPlatform-M1-HistoricalBacktesting-Specification-v0.1.md) |
 | Related specifications | [SPEC-M1-LBL-001 label reconciliation](TradingPlatform-M1-Label-Reconciliation-UML-EARS-Specification-v0.1.md); [Production Acquisition Composition v0.1](TradingPlatform-M1-Production-Acquisition-Composition-UML-EARS-Specification-v0.1.md); [TimescaleDB POC Change Spec v0.2 addendum](../MarketDataPlatform-All-Files-v0.2/MarketDataPlatform-TimescaleDB-POC-Change-Specification-v0.2.md) |
 | Implementation plan (unapproved, uncommitted) | `.local/share/opencode/worktree/a7f306/tp-m1.2-task-2.3-warmup-readiness/docs/plans/2026-12-22-tp-m1.2-databento-gap-fill-plan.md` (worktree of branch `tp-m1.2-task-2.3-warmup-readiness`, based on merged task 2.3 commit `0873bbb` ≡ main `23ddfbc`) |
-| Code status | **Uncommitted WIP** in the worktree above: `DatabentoSnapshot`, `DatabentoBarsCsv`, `DatabentoGapFill`, `DatabentoGapFillTest` (new); `MarketDataMetadata`, `CanonicalM1`, `AcquisitionRunner`, `TpM1Acquisition`, `TpM1AcquisitionHost`, `TpM1AcquisitionComposition`, `TimescaleM1Stager` (modified); `TpM1AcquisitionPolicy` (new enum). Per the plan (line 44): "Do not commit, merge, push, or open a PR without separate authorization." |
+| Code status | **Landed on `main` as `c076620` (2026-12-23)**; OD-5 ratified 2026-12-24 (landing authorization). Files: `DatabentoSnapshot`, `DatabentoBarsCsv`, `DatabentoGapFill`, `DatabentoGapFillTest` (new); `MarketDataMetadata`, `CanonicalM1`, `AcquisitionRunner`, `TpM1Acquisition`, `TpM1AcquisitionHost`, `TpM1AcquisitionComposition`, `TimescaleM1Stager` (modified); `TpM1AcquisitionPolicy` (new enum). The plan's line-44 landing constraint ("Do not commit, merge, push, or open a PR without separate authorization") was satisfied by the maintainer landing the capability themselves and ratifying OD-5. |
 
 | Source | Authority and evidence |
 |---|---|
@@ -186,7 +186,7 @@ True initial state (validated by the platform at runtime, not assumed):
 
 1. A verified Databento snapshot exists in the documented layout with matching identities and self-consistent SHA-256 declarations (else EX-M1GAP-01/02).
 2. The pinned calendar loads and verifies against its expected digest (inherited `CalendarLoader.loadPinned`).
-3. Massive entitlement is active for the `ACQUIRE` scope over the requested historical range (G1; enforced in STRICT mode; under POC mode this precondition is *skipped by design* — flagged risk, OD-3).
+3. Massive entitlement is active for the `ACQUIRE` scope over the requested historical range (G1; enforced in STRICT mode; under POC mode this precondition is *skipped by design* — OD-3 ratified 2026-12-24 approving this skip bounded to the harness + tests).
 4. Local TimescaleDB is migrated (V007) and writer-ready for staging.
 5. The task 2.2 evidence root exists and will not be written (REQ-M1GAP-014).
 6. The policy was selected explicitly; `STRICT` remains the default everywhere except the throwaway harness and tests (REQ-M1GAP-001).
@@ -228,11 +228,11 @@ Runtime-validated conditions (checked during execution, failing closed): snapsho
 - INV-M1GAP-02: `STRICT` is reachable only through defaults or explicit selection; no configuration path silently downgrades a composition to `POC_UNLICENSED`. (Derived from S6 composition constructors 53/75 + S1 line 40–41.)
 - INV-M1GAP-03: Merge output bar count = pre-fill bars + accepted rows; accepted rows ⊆ declared-window minutes − evidence minutes − existing minutes. (Paraphrase of S6 merge; test-verifiable.)
 
-### 7.3 Relationship to the approved baseline (material — feeds OD-1)
+### 7.3 Relationship to the approved baseline (material — OD-1 ratified 2026-12-24)
 
-The baseline says: `TP-M1-R28` comparison SHALL report differences "without merging data" (S2:415); the addendum says "Do not merge vendor records silently… comparisons occur in separate snapshots" (S3:11); task 1.7 exposes no Databento surface (S4:230). This capability proposes an **interpretation**, not yet an approval: gap-fill is a distinct POC workflow producing a **separate, newly identified dataset** with explicit dual provenance, stopping at staged, claiming no certification — therefore it neither rewrites the R28 comparison obligation nor merges into any certified generation, and it is not "silent" (BR-M1GAP-02/03/09). Whether the maintainer accepts this interpretation or requires a baseline amendment (and how OD-4 eligibility interacts with TP-M1.5) is an open decision. Until resolved, nothing in this specification may be read as relaxing R28, D01, or REQ-M1ACQ-006.
+The baseline says: `TP-M1-R28` comparison SHALL report differences "without merging data" (S2:415); the addendum says "Do not merge vendor records silently… comparisons occur in separate snapshots" (S3:11); task 1.7 exposes no Databento surface (S4:230). The maintainer **accepted this interpretation on 2026-12-24 (OD-1 ratified)**: gap-fill is a distinct POC workflow producing a **separate, newly identified dataset** with explicit dual provenance, stopping at staged, claiming no certification — therefore it neither rewrites the R28 comparison obligation nor merges into any certified generation, and it is not "silent" (BR-M1GAP-02/03/09). No baseline amendment or recind is required. OD-4 (whether the filled mixed-source dataset may feed TP-M1.5) remains a separate open decision. Nothing in this specification relaxes R28, D01, or REQ-M1ACQ-006.
 
-**REQ-M1GAP-017 (Proposed — pending OD-1):** WHERE a filled dataset is referenced in milestone evidence, reports, or planning documents, the Trading Platform SHALL present it strictly as a separate POC artifact carrying full dual provenance, and SHALL NOT cite it as satisfying the `TP-M1-R28` comparison obligation, as certified data, as an attestation source, or as G2-eligible, unless and until the maintainer records an interpretation or amendment resolving OD-1.
+**REQ-M1GAP-017 (Confirmed — OD-1 resolved 2026-12-24):** WHERE a filled dataset is referenced in milestone evidence, reports, or planning documents, the Trading Platform SHALL present it strictly as a separate POC artifact carrying full dual provenance, and SHALL NOT cite it as satisfying the `TP-M1-R28` comparison obligation, as certified data, as an attestation source, or as G2-eligible. The 2026-12-24 OD-1 resolution accepts the §7.3 interpretation, which preserves this separate-artifact, no-certification presentation; G2 eligibility remains gated separately on OD-4 and the licensed run.
 
 ## 8. Domain and interface contracts
 
@@ -292,7 +292,7 @@ UTC instants throughout; nanosecond-precision source timestamps; minute-truncate
 | AC-M1GAP-010 | 016, S7 | Given any run or harness log, when scanned, then no `DATABENTO_API_KEY` value, no Basic-auth header, and no licensed price/payload appear. | Inspection / grep of persisted evidence |
 | AC-M1GAP-011 | 010 (absence), BR-03 | Given a run **without** gap-fill (legacy path), when artifacts are produced, then metadata digest/manifest shapes are byte-identical to pre-change behavior (compatibility constructors + absent-lineage branch). | Regression test |
 | AC-M1GAP-012 | 005, BR-09 | Given snapshot metadata whose role says `independent_comparison_snapshot_not_fill_or_repair`, when lineage is built, then `originalRole` equals that string verbatim and usage/rights labels carry the fill disclosure. | Unit test |
-| AC-M1GAP-013 | 017 | Given milestone evidence or planning documents referencing a filled dataset, when reviewed before OD-1 is resolved, then the dataset appears only as a separate POC artifact with full dual provenance and is never cited as satisfying R28 comparison, certification, attestation, or G2 eligibility. | Inspection (document review) |
+| AC-M1GAP-013 | 017 | Given milestone evidence or planning documents referencing a filled dataset, when reviewed, then the dataset appears only as a separate POC artifact with full dual provenance and is never cited as satisfying R28 comparison, certification, attestation, or G2 eligibility (OD-1 ratified 2026-12-24 accepting §7.3; the presentation obligation stands). | Inspection (document review) |
 
 ## 10. Traceability & verification matrix
 
@@ -310,13 +310,13 @@ UTC instants throughout; nanosecond-precision source timestamps; minute-truncate
 | REQ-M1GAP-010 | S6 CanonicalM1 (24 refs); S1 step 1 — Confirmed-as-implemented | BF-11 | N/A | 002, 011 | Integration + regression test (add 011 — §11) |
 | REQ-M1GAP-011 | S6 Stager (2 refs); S1 step 1 — Confirmed-as-implemented | BF-11 | SEQ-001 | 002 | Integration test (exists) |
 | REQ-M1GAP-012 | Master §4.3 (S2:173); S6 Runner gate; S5 precedent — Confirmed | BF-12, AF-02, EX-09 | SEQ-001 | 002, 006 | Integration test (add 006 — §11) |
-| REQ-M1GAP-013 | S1 lines 34–37; S6 Host:73–74,181 — **Proposed** (governance skip; needs OD-3 approval) | BF-3 | SEQ-002 | 007 | Unit test (add — §11) + maintainer approval record |
+| REQ-M1GAP-013 | S1 lines 34–37; S6 Host:73–74,181 — **Confirmed** (governance skip; OD-3 ratified 2026-12-24) | BF-3 | SEQ-002 | 007 | Unit test (add — §11) + maintainer approval record |
 | REQ-M1GAP-014 | S1 lines 12–15; S9 roots — Confirmed (observed) | BF-4 | N/A | 008 | Demonstration/inspection |
 | REQ-M1GAP-015 | S1 line 19 ("Stop at staged") — Confirmed-as-designed | BF-13 | SEQ-001 | 009 | Inspection (DB read-only; re-verify — §11) |
 | REQ-M1GAP-016 | S7 credential handling; S1 line 37; repo sanitization rules — Confirmed | BF-14 | N/A | 010 | Inspection/grep |
-| REQ-M1GAP-017 | S2 R28/T29/E09; S3:11 — **Proposed interpretation**, pending OD-1 | §7.3 | N/A — documentation/evidence obligation; no runtime interaction | 013 | Maintainer interpretation record (OD-1); document inspection |
+| REQ-M1GAP-017 | S2 R28/T29/E09; S3:11 — **Confirmed interpretation** (OD-1 ratified 2026-12-24) | §7.3 | N/A — documentation/evidence obligation; no runtime interaction | 013 | Maintainer interpretation record (OD-1); document inspection |
 
-Baseline cross-reference (dispositions, all pending OD-1 unless noted): `TP-M1-R28`/T29/E09 — comparison reporting stays non-merging and **unchanged**; gap-fill is a separate workflow per §7.3. `TP-M1-D01` — unchanged; Databento rights documentation remains open (OD-2). Line 580 SKIPPED rule — unchanged; it governs the comparison report, not gap-fill. Addendum "no silent merge" — satisfied by BR-M1GAP-02/03/09 (explicit, hashed, verbatim-role lineage). `REQ-M1ACQ-006`/S4 — unchanged: no production composition surface is added; the seam is host-supplied and harness-only until OD-1 resolves (OD-5 was ratified 2026-12-24).
+Baseline cross-reference (OD-1 ratified 2026-12-24, accepting §7.3): `TP-M1-R28`/T29/E09 — comparison reporting stays non-merging and **unchanged**; gap-fill is a separate workflow per §7.3. `TP-M1-D01` — unchanged; Databento rights documentation remains open (OD-2). Line 580 SKIPPED rule — unchanged; it governs the comparison report, not gap-fill. Addendum "no silent merge" — satisfied by BR-M1GAP-02/03/09 (explicit, hashed, verbatim-role lineage). `REQ-M1ACQ-006`/S4 — unchanged: no production composition surface is added; the seam is host-supplied and harness-only (OD-3 ratified 2026-12-24 approving the bounded skip; OD-5 ratified 2026-12-24).
 
 ## 11. Quality gate
 
@@ -326,7 +326,7 @@ Checks performed while drafting (2026-12-23), reported honestly:
 |---|---|
 | Structure: six-section use case core + supplemental sections present | PASS |
 | Unique IDs; no reuse of retired identifiers; no orphan requirement refs in §10 | PASS (self-audit; re-verified in the post-draft verification pass required by the operator) |
-| Every normative REQ has provenance, EARS pattern, and a verification method | PASS — except REQ-M1GAP-013/017 which are explicitly labeled Proposed and gated on OD-3/OD-1 (not stated as binding) |
+| Every normative REQ has provenance, EARS pattern, and a verification method | PASS — at draft time REQ-M1GAP-013/017 were labeled Proposed and gated on OD-3/OD-1; both ODs were ratified 2026-12-24, so both requirements are now binding |
 | Actor actions kept in flows, not disguised as system obligations | PASS |
 | Exception flows specify category, stable reason, and minimum guarantees | PASS (§2.3) |
 | Diagrams agree with textual flows | PASS (structural agreement reviewed); Mermaid **rendering** NOT VERIFIED (no renderer run) |
@@ -338,9 +338,9 @@ Checks performed while drafting (2026-12-23), reported honestly:
 
 Open decisions (all blocking approval, none blocking reading):
 
-- **OD-1 (material):** Accept §7.3's interpretation that gap-fill does not violate `TP-M1-R28`/addendum/"no silent merge" (separate dataset, explicit lineage, stop-at-staged, no claims) — or require a baseline amendment and/or recind the capability. Owner: maintainer.
+- **OD-1 (material):** Accept §7.3's interpretation that gap-fill does not violate `TP-M1-R28`/addendum/"no silent merge" (separate dataset, explicit lineage, stop-at-staged, no claims) — or require a baseline amendment and/or recind the capability. Owner: maintainer. **RATIFIED 2026-12-24** — the maintainer accepted §7.3's interpretation; no baseline amendment or recind is required. REQ-M1GAP-017 is confirmed.
 - **OD-2:** Databento rights: no written Databento-specific authorization/storage/retention record exists (G1 covers Massive only; S10). Approve documenting Databento terms for this POC snapshot, or restrict usage accordingly. Interim control in force: `POC_UNLICENSED` labels + gitignored storage.
-- **OD-3:** Approve the `POC_UNLICENSED` seam's governed-by-design skipping of origin/scope/entitlement/purge/revocation checks, bounded to the throwaway harness and tests, with `STRICT` immutable as default (INV-M1GAP-02) — or replace it with an explicit, audited waiver mechanism.
+- **OD-3:** Approve the `POC_UNLICENSED` seam's governed-by-design skipping of origin/scope/entitlement/purge/revocation checks, bounded to the throwaway harness and tests, with `STRICT` immutable as default (INV-M1GAP-02) — or replace it with an explicit, audited waiver mechanism. **RATIFIED 2026-12-24** — the maintainer approved the bounded `POC_UNLICENSED` seam (throwaway harness + tests only; `STRICT` stays the immutable default per INV-M1GAP-02); no audited waiver mechanism is required. REQ-M1GAP-013 is confirmed.
 - **OD-4:** Eligibility: may the filled mixed-source dataset feed the TP-M1.5 November baseline run (and TP-M1.2 task 2.6/2.7 reasoning), given it makes no G2 claim? Relates to the 2.4–2.6 plan's Nov 11–12 disposition options. Owner: maintainer, before 5.x.
 - **OD-5:** Commit/merge authorization for the WIP (plan line 44 forbids it without separate authorization), contingent on a green full verify and the missing dedicated tests landing first. **RATIFIED 2026-12-24** — the maintainer landed the capability themselves (`c076620`, `main`, 2026-12-23) and confirmed the landing authorization; dedicated gap-fill tests landed with the commit (per-AC mapping pending the spec's own verification pass). The WIP landing is complete.
 - **OD-6:** Phase E timing (future governance removal) — deferred by design; needs its own request.
