@@ -38,7 +38,7 @@
 | REQ-M1LCG-005 synthetic path preserved | Implemented | `syntheticGenerationPublishesToPinnedPublishedState` and the 2.7 pins remain green; `TpM1SyntheticFixtures.syntheticRightsResolver` uses a 100-year window |
 | REQ-M1LCG-006 single enforcement point | Implemented | `PublicationRequestValidator` unchanged; resolver performs no window arithmetic; loader rejects only structurally invalid windows |
 | REQ-M1LCG-007 manifest provenance pinning | Proposed, not binding | `loadPinned` implemented/tested; composition intentionally uses unpinned `load` (documented in plan/spec/runbook) |
-| REQ-M1LCG-010 / 011 licensed run and G2 evidence | Gated, not executed | Part 2 prerequisites recorded in the spec/plan; G2 remains PENDING; OD-M1LCG-01 ratified 2026-12-23 route (a), G2 gated on gap-fill OD-4 (OD-1 ratified 2026-12-24) |
+| REQ-M1LCG-010 / 011 licensed run and G2 evidence | Gated, not executed | Part 2 prerequisites recorded in the spec/plan; G2 remains PENDING; OD-M1LCG-01 ratified 2026-12-23 route (a); gap-fill OD-1/OD-4 ratified 2026-12-24 — G2 awaits the executed operator-gated licensed run |
 
 ## Review and remediation
 

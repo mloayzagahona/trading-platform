@@ -5,8 +5,7 @@ gap-fill snapshot are approved and recorded here. This is the Databento counterp
 Massive rights record (`MASSIVE-TOS-2026-11-24`/`2026-11-03`, account-scoped written vendor
 authorization per `progress.md` and the
 [G1 readiness evidence](plans/2026-12-21-tp-m1-g1-readiness-evidence.md)). **It does not extend
-G1** (which covers Massive only) **and it does not confer G2 eligibility** (gated on OD-4, still
-open). Authority for this POC scope: [SPEC-M1-GAP-001](../specifications/Platform/TradingPlatform-M1-Databento-Gap-Fill-UML-EARS-Specification-v0.1.md).
+G1** (which covers Massive only) **and it does not confer G2 eligibility by itself** (OD-4 was ratified 2026-12-24 — the filled dataset may feed the TP-M1.5 baseline run; the G2 flip still requires the executed gated licensed run). Authority for this POC scope: [SPEC-M1-GAP-001](../specifications/Platform/TradingPlatform-M1-Databento-Gap-Fill-UML-EARS-Specification-v0.1.md).
 
 ## Rights basis
 
@@ -39,9 +38,10 @@ The filled dataset is a **separate POC artifact**, subject to SPEC-M1-GAP-001's 
 - **Dual provenance.** Each filled bar carries source `databento`; dataset-level lineage records
   hashes, counts, covered ranges, and the verbatim snapshot role.
 - **Stop at staged.** No publication, no pointer change, no G2 claim.
-- **G2 eligibility remains gated on OD-4 (open).** This record approves Databento terms for the
-  POC snapshot only; it does not make the filled mixed-source dataset eligible for G2 or for the
-  TP-M1.5 November baseline run.
+- **OD-4 RATIFIED 2026-12-24.** The maintainer ruled the filled mixed-source dataset may feed the
+  TP-M1.5 November baseline run. This record still approves Databento terms for the POC snapshot
+  only: G2 eligibility additionally requires the executed operator-gated licensed run with every
+  G2 criterion holding — the rights record alone confers nothing.
 
 ## Storage and retention
 
