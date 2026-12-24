@@ -10,6 +10,8 @@
 
 **Spec:** `specifications/Platform/TradingPlatform-M1-Licensed-Certified-Generation-UML-EARS-Specification-v0.1.md` (SPEC-M1-LCG-001 v0.1, codebase-audited). The plan argues from the spec; requirement IDs below are the spec's.
 
+**Evidence:** [2026-12-23 rights resolver evidence](2026-12-23-tp-m1-licensed-certified-generation-rights-resolver-evidence.md) (verification, review, landing, and gated residual scope).
+
 ## Global Constraints
 
 - **Exactly one commit for the change.** Before committing, the Maven tests must pass and the code must be formatted first (`./mvnw spotless:apply`). Tasks below are TDD cycles with NO per-task commits; the single landing commit is Task 6. (Operator directive, verbatim: "only 1 commit, but mvn tests have passed, code formatted first".)
