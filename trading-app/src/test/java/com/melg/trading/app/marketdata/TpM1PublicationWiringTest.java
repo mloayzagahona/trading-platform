@@ -411,7 +411,8 @@ class TpM1PublicationWiringTest {
                       new DatabaseReadiness(writerSource(), WRITER),
                       revocations,
                       root,
-                      clock))
+                      clock,
+                      TpM1SyntheticFixtures.syntheticRightsResolver(request)))
               : new TpM1AcquisitionHost(composition, generation);
       return host.collect(request, purge);
     }

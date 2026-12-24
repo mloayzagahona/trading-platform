@@ -1,12 +1,18 @@
 package com.melg.trading.app;
 
+import com.melg.trading.app.marketdata.ManifestRightsResolver;
+import com.melg.trading.app.marketdata.RightsManifestLoader;
 import com.melg.trading.app.marketdata.SnapshotAccess;
 import com.melg.trading.app.marketdata.TimescaleAggregatePreparation;
 import com.melg.trading.app.marketdata.TpM1AcquisitionComposition;
 import com.melg.trading.app.marketdata.TpM1AcquisitionHost;
 import com.melg.trading.app.marketdata.TpM1AggregateGeneration;
 import com.melg.trading.app.marketdata.TpM1PublicationEvidence;
+import com.melg.trading.core.marketdata.PublicationEvidence;
 import com.melg.trading.core.marketdata.RevocationGate;
+import java.nio.file.Path;
+import java.util.Optional;
+import java.util.function.Function;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
@@ -16,6 +22,8 @@ import org.springframework.core.env.Environment;
 /** Exposes the host seam in every profile; only a TimescaleDB writer context enables it. */
 @Configuration(proxyBeanMethods = false)
 public class TpM1AcquisitionConfiguration {
+  static final String RIGHTS_MANIFEST_PROPERTY = "trading.tp-m1.rights-manifest";
+
   @Bean
   TpM1AcquisitionHost tpM1AcquisitionHost(
       Environment environment,
@@ -47,8 +55,32 @@ public class TpM1AcquisitionConfiguration {
                   ? RevocationGate.NONE
                   : hostComposition.revocationGate(),
               hostComposition.acquisitionRoot(),
-              hostComposition.clock());
+              hostComposition.clock(),
+              rightsResolver(environment));
     }
     return new TpM1AcquisitionHost(hostComposition, generation, publication);
+  }
+
+  /**
+   * The authoritative rights resolver for the writer composition. The manifest path is an
+   * operator-supplied property ({@value #RIGHTS_MANIFEST_PROPERTY}); an unreadable or malformed
+   * manifest fails the context loudly rather than publishing without rights evidence. With no
+   * manifest configured the resolver fails closed — every reference resolves empty and the
+   * validator rejects publication — so a generation can never self-attest its rights. Digest
+   * pinning ({@link RightsManifestLoader#loadPinned}) is available for provenance but is not yet
+   * wired here (REQ-M1LCG-007, Proposed).
+   */
+  private static Function<String, Optional<PublicationEvidence.Rights>> rightsResolver(
+      Environment environment) {
+    String manifestPath = environment.getProperty(RIGHTS_MANIFEST_PROPERTY);
+    if (manifestPath == null || manifestPath.isBlank()) {
+      return reference -> Optional.empty();
+    }
+    try {
+      return new ManifestRightsResolver(RightsManifestLoader.load(Path.of(manifestPath)))::resolve;
+    } catch (RuntimeException exception) {
+      throw new IllegalStateException(
+          "Rights manifest at " + manifestPath + " could not be loaded", exception);
+    }
   }
 }

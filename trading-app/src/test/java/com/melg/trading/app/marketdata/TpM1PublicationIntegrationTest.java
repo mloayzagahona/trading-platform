@@ -497,6 +497,118 @@ class TpM1PublicationIntegrationTest {
   }
 
   /**
+   * REQ-M1LCG-002 / Review Focus #1 pin: an unresolvable rights reference fails closed through the
+   * injected resolver — the validator rejects with {@code "rights evidence missing"} and the seam
+   * returns {@code PUBLICATION_INVALID} while the committed staging and parity evidence survive, so
+   * a generation can never self-attest rights it cannot resolve.
+   */
+  @Test
+  void unknownRightsReferenceFailsClosedWithoutPublication() throws Exception {
+    var shape =
+        TpM1SyntheticFixtures.withRootId(
+            TpM1SyntheticFixtures.sessionRange(LocalDate.parse("2026-10-26"), 10),
+            TpM1SyntheticFixtures.ROOT);
+    var dataset = new DatasetId("bbbb0000-0000-0000-0000-000000000b04");
+    var outcome =
+        collect(
+            shape,
+            dataset,
+            "rights-ref-integration-unresolved",
+            generationFor(dataset),
+            ALLOW_REVOCATIONS,
+            true,
+            reference -> Optional.empty());
+
+    assertEquals(
+        AcquisitionLifecycle.FAILED,
+        outcome.state(),
+        () -> outcome.category() + " " + outcome.reason());
+    assertEquals(TpM1PublicationEvidence.PUBLICATION_INVALID, outcome.category());
+    assertEquals(TpM1PublicationEvidence.SANITIZED_REASON, outcome.reason());
+    assertNull(outcome.publishedDatasetId(), "a fail-closed rights leg must not publish");
+    assertNotNull(outcome.staging(), "the committed staging must survive the rights failure");
+    assertEquals(
+        StagingResult.Status.STAGED,
+        outcome.staging().status(),
+        () -> outcome.staging().category() + " " + outcome.staging().reason());
+    assertNotNull(outcome.aggregateParityDigest(), "the parity seam ran before the rights check");
+
+    try (Connection connection = adminConnection()) {
+      assertEquals(
+          "STAGED",
+          TpM1SyntheticFixtures.generationState(connection, dataset),
+          "the committed staging survives a rights fail-closed");
+      assertEquals(
+          0L,
+          TpM1SyntheticFixtures.currentPointers(connection, dataset),
+          "a fail-closed rights leg must not move the pointer");
+      assertEquals(
+          0,
+          count(
+              "SELECT count(*) FROM market_data.dataset_snapshot_evidence WHERE dataset_id = '"
+                  + dataset.value()
+                  + "'::uuid"),
+          "a fail-closed rights leg must not write evidence");
+    }
+  }
+
+  /**
+   * REQ-M1LCG-004 / Review Focus #3 pin: a resolver that throws fails closed through the
+   * validator's {@code "rights evidence unavailable"} branch — the seam returns {@code
+   * PUBLICATION_INVALID} with the sanitized fixed reason and writes no publication, never leaking
+   * the resolver's failure or self-attesting rights.
+   */
+  @Test
+  void resolverFailureFailsClosedWithoutPublication() throws Exception {
+    var shape =
+        TpM1SyntheticFixtures.withRootId(
+            TpM1SyntheticFixtures.sessionRange(LocalDate.parse("2026-10-26"), 10),
+            TpM1SyntheticFixtures.ROOT);
+    var dataset = new DatasetId("bbbb0000-0000-0000-0000-000000000b05");
+    var outcome =
+        collect(
+            shape,
+            dataset,
+            "rights-ref-integration-throwing",
+            generationFor(dataset),
+            ALLOW_REVOCATIONS,
+            true,
+            reference -> {
+              throw new IllegalStateException("resolver-failure-sentinel");
+            });
+
+    assertEquals(
+        AcquisitionLifecycle.FAILED,
+        outcome.state(),
+        () -> outcome.category() + " " + outcome.reason());
+    assertEquals(TpM1PublicationEvidence.PUBLICATION_INVALID, outcome.category());
+    assertEquals(TpM1PublicationEvidence.SANITIZED_REASON, outcome.reason());
+    assertFalse(
+        outcome.reason().contains("resolver-failure-sentinel"),
+        "the resolver failure must not leak into the sanitized reason");
+    assertNull(outcome.publishedDatasetId(), "a throwing resolver must not publish");
+    assertNotNull(outcome.staging(), "the committed staging must survive the resolver failure");
+
+    try (Connection connection = adminConnection()) {
+      assertEquals(
+          "STAGED",
+          TpM1SyntheticFixtures.generationState(connection, dataset),
+          "the committed staging survives a resolver fail-closed");
+      assertEquals(
+          0L,
+          TpM1SyntheticFixtures.currentPointers(connection, dataset),
+          "a throwing resolver must not move the pointer");
+      assertEquals(
+          0,
+          count(
+              "SELECT count(*) FROM market_data.dataset_snapshot_evidence WHERE dataset_id = '"
+                  + dataset.value()
+                  + "'::uuid"),
+          "a throwing resolver must not write evidence");
+    }
+  }
+
+  /**
    * REQ-M1PUB-006 / AC-M1PUB-005 upstream pin (2.6 interaction): unresolved eligible coverage
    * blocks the run under {@code MD_COVERAGE_UNRESOLVED} before canonicalization — no artifact, no
    * stage, no publication attempt. Host-level pin mirroring {@code
@@ -1005,6 +1117,22 @@ class TpM1PublicationIntegrationTest {
       RevocationGate revocations,
       boolean withPublication)
       throws Exception {
+    return collect(shape, dataset, rightsReference, generation, revocations, withPublication, null);
+  }
+
+  /**
+   * The seven-arg form lets a fail-closed leg inject a custom rights resolver; a null resolver
+   * selects the synthetic self-consistent one built from the request.
+   */
+  private CollectionOutcome collect(
+      TpM1SyntheticFixtures.Shape shape,
+      DatasetId dataset,
+      String rightsReference,
+      TpM1AggregateGeneration generation,
+      RevocationGate revocations,
+      boolean withPublication,
+      Function<String, Optional<PublicationEvidence.Rights>> rightsResolver)
+      throws Exception {
     Path base = dir.resolve(dataset.value());
     Path root = base.resolve("acquisition");
     Path pacing = base.resolve("pacing");
@@ -1079,6 +1207,10 @@ class TpM1PublicationIntegrationTest {
               Arrays.stream(PurgeInventory.Kind.values())
                   .map(kind -> new LocationResult(kind.name(), kind, Outcome.REMOVED, null))
                   .toList());
+      Function<String, Optional<PublicationEvidence.Rights>> effectiveRightsResolver =
+          rightsResolver != null
+              ? rightsResolver
+              : TpM1SyntheticFixtures.syntheticRightsResolver(request);
       TpM1AcquisitionHost host =
           withPublication
               ? new TpM1AcquisitionHost(
@@ -1089,7 +1221,8 @@ class TpM1PublicationIntegrationTest {
                       new DatabaseReadiness(writerSource(), WRITER),
                       revocations,
                       root,
-                      clock))
+                      clock,
+                      effectiveRightsResolver))
               : new TpM1AcquisitionHost(composition, generation);
       return host.collect(request, purge);
     }

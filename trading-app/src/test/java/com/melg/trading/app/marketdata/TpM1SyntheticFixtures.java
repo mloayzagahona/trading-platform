@@ -9,6 +9,7 @@ import com.melg.trading.core.marketdata.CoverageAssessment;
 import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.MarketDataMetadata;
 import com.melg.trading.core.marketdata.MinuteBar;
+import com.melg.trading.core.marketdata.PublicationEvidence;
 import com.melg.trading.core.marketdata.Quality;
 import com.melg.trading.marketdata.acquisition.CollectionOutcome;
 import com.melg.trading.marketdata.dataset.CanonicalM1;
@@ -33,6 +34,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -95,6 +97,25 @@ final class TpM1SyntheticFixtures {
   record Interval(LocalTime open, LocalTime close, String offset) {}
 
   record FixtureDay(LocalDate tradingDay, List<Interval> intervals) {}
+
+  /**
+   * A synthetic rights resolver preserving the pre-resolver self-consistent publication behavior:
+   * any reference resolves to a real-window attestation under the synthetic source and the
+   * request's account, so the staging-parity and wiring publications stay green while the seam
+   * consumes an injected resolver instead of attesting its own rights (SPEC-M1-LCG-001). The window
+   * runs from the request's metadata reference through one year, covering the pinned publish clock.
+   */
+  static Function<String, Optional<PublicationEvidence.Rights>> syntheticRightsResolver(
+      TpM1Acquisition.Request request) {
+    return reference ->
+        Optional.of(
+            new PublicationEvidence.Rights(
+                reference,
+                SOURCE,
+                request.account(),
+                request.metadataAsOf(),
+                request.metadataAsOf().plusSeconds(31_536_000)));
+  }
 
   /**
    * One synthetic minute bar as served by the stub provider. {@code dollarVolume} is a plain

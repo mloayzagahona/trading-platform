@@ -36,34 +36,27 @@ import javax.sql.DataSource;
  * retaining the committed staging and parity evidence, so an un-published STAGED outcome can never
  * escape silently.
  *
- * <p>The publisher is constructed per publish call because the validator's trusted plan, STORE
- * scope, and rights resolution are run-scoped for TP-M1: the plan is frozen per collection, and the
- * account and rights reference come from the request. The roll policy is derived from the plan's
- * single contract candidate ({@link com.melg.trading.marketdata.acquisition.SingleContractPlanner}
- * plans are always single candidate), so the degenerate attestation always matches the frozen
- * contract.
+ * <p>The publisher is constructed per publish call because the validator's trusted plan and STORE
+ * scope are run-scoped for TP-M1: the plan is frozen per collection, and the account and rights
+ * reference come from the request. The rights resolver is injected at composition — the production
+ * path supplies the authoritative manifest-backed resolver with real validity windows
+ * (SPEC-M1-LCG-001), and an unresolvable reference fails closed through the validator rather than
+ * being self-attested. The roll policy is derived from the plan's single contract candidate ({@link
+ * com.melg.trading.marketdata.acquisition.SingleContractPlanner} plans are always single
+ * candidate), so the degenerate attestation always matches the frozen contract.
  */
 public final class TpM1PublicationEvidence {
   static final String PUBLICATION_INVALID = "PUBLICATION_INVALID";
   static final String SANITIZED_REASON = "Publication failed";
   static final String PROFILE_ID = "tp-m1";
-  private static final String SOURCE = "massive";
   private static final String POLICY_VERSION = "tp-m1-roll/v1";
-
-  /**
-   * The POC rights attestation (the operator-supplied reference) is valid from the metadata
-   * reference until revoked; revocation is enforced by the gate, not by the window. The SQL
-   * publication checks the window against the database clock, so the sentinel stays inside the
-   * timestamptz range. A licensed path requires an authoritative rights resolver with real windows
-   * (recorded in the evidence-doc gated follow-up).
-   */
-  private static final Instant RIGHTS_VALID_UNTIL = Instant.parse("9999-12-31T23:59:59Z");
 
   private final DataSource source;
   private final DatabaseReadiness readiness;
   private final RevocationGate revocations;
   private final Clock clock;
   private final D4LineageVerifier lineageVerifier;
+  private final Function<String, Optional<PublicationEvidence.Rights>> rightsResolver;
   private final ControlledAggregateSql aggregateSql = new ControlledAggregateSql();
   private final ControlledRollSql rollSql = new ControlledRollSql();
 
@@ -72,12 +65,14 @@ public final class TpM1PublicationEvidence {
       DatabaseReadiness readiness,
       RevocationGate revocations,
       Path acquisitionRoot,
-      Clock clock) {
+      Clock clock,
+      Function<String, Optional<PublicationEvidence.Rights>> rightsResolver) {
     this.source = Objects.requireNonNull(source, "source");
     this.readiness = Objects.requireNonNull(readiness, "readiness");
     this.revocations = Objects.requireNonNull(revocations, "revocations");
     this.clock = Objects.requireNonNull(clock, "clock");
     this.lineageVerifier = new D4LineageVerifier(acquisitionRoot, revocations);
+    this.rightsResolver = Objects.requireNonNull(rightsResolver, "rightsResolver");
   }
 
   CollectionOutcome applyStaged(
@@ -89,18 +84,9 @@ public final class TpM1PublicationEvidence {
       RollPolicy policy = policyFor(plan);
       new TimescaleRollPreparation(source, readiness, access).prepare(dataset, policy);
       PublicationEvidence evidence = assemble(request, dataset, plan, policy);
-      Function<String, Optional<PublicationEvidence.Rights>> rightsLookup =
-          reference ->
-              Optional.of(
-                  new PublicationEvidence.Rights(
-                      reference,
-                      SOURCE,
-                      request.account(),
-                      request.metadataAsOf(),
-                      RIGHTS_VALID_UNTIL));
       DatasetId published =
           new TimescaleSnapshotPublisher(
-                  source, readiness, access, id -> plan, lineageVerifier, rightsLookup, clock)
+                  source, readiness, access, id -> plan, lineageVerifier, rightsResolver, clock)
               .publish(PROFILE_ID, dataset, evidence);
       return staged.withPublishedDatasetId(published);
     } catch (RuntimeException exception) {

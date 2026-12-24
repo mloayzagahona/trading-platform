@@ -1,0 +1,272 @@
+# Trading Platform M1 Licensed Certified Generation — UML + EARS Specification
+
+`SPEC-M1-LCG-001` v0.1 **DRAFT**. This specification formalizes the gated follow-up `EP-M1PUB-01` (SPEC-M1-PUB-001 §6): the work that produces the **licensed certified generation** and evaluates the **G2 flip**. It has two parts: (1) the **authoritative rights resolver with real validity windows** — the only code gap EP-M1PUB-01 names, and the executable part of this pipeline; and (2) the **licensed run** (full-window acquisition → publication → G2 evidence), an operator-gated procedure that this specification does **not** execute. Approval of this draft does not certify a licensed snapshot, flip G2, or authorize a licensed run.
+
+## 0. Document metadata
+
+| Field | Value |
+| --- | --- |
+| Specification ID | `SPEC-M1-LCG-001` |
+| Version | v0.1 |
+| Status | DRAFT (codebase-audited 2026-12-23 — spec-audit-plan pipeline, System Architect role; every anchor and claim checked against disk, not sampled) |
+| Supersedes | nothing; complements `SPEC-M1-PUB-001` v0.1 (task 2.7 publication) |
+| Gate target | G2 — Certified snapshot (master plan `docs/plans/2026-12-21-tp-m1-historical-backtesting-plan.md` :48; master M1 spec `specifications/Platform/TradingPlatform-M1-HistoricalBacktesting-Specification-v0.1.md` :574) |
+
+### 0.1 Sources
+
+| ID | Source | Used for |
+| --- | --- | --- |
+| S1 | `SPEC-M1-PUB-001` v0.1 — `EP-M1PUB-01` (licensed certified generation, gated follow-up), `B2` (gated follow-up prerequisites), `§0 S7` (POC rights-lookup self-consistency caveat: "an authoritative rights resolver with real windows is required before any licensed publication") | The resolver obligation and the three run prerequisites |
+| S2 | Master M1 spec :574 (G2 criteria) and master plan :48 (G2 row) | The G2 flip evaluation target |
+| S3 | `docs/plans/2026-12-23-tp-m1.2-task-2.7-publication-evidence.md` Step 8 (G2 checklist synthetically proven; synthetic pinned PUBLISHED generation dataset `bbbb…b01`/`tp-m1`; gated licensed follow-up recorded, not executed; G2 stays PENDING) | Current state; the synthetic path the resolver must preserve |
+| S4 | Operator licensing ruling 2026-12-23, reading (a) confirmed: licensing provisionally approved for now; the real-data batch test is the immediate follow-up run under the 2.2 pattern; "the licensing/acquisition concept will be removed" (`B3`/`EP-M1PUB-03`) recorded as direction, not requirement | The per-run authorization posture and the B3 boundary sentence |
+| S5 | `SPEC-M1-GAP-001` v0.1 — `BR-M1GAP-07` (filled dataset claims no G2 eligibility), `REQ-M1GAP-017` (Proposed, pending OD-1), `OD-1` (R28 baseline alignment), `OD-4` (mixed-source eligibility, owner maintainer, "before 5.x"), `OD-5` (gap-fill landing authorization) | The coverage-route open decision and the G2-eligibility boundary |
+| S6 | Codebase anchors verified on disk 2026-12-23 (see §0.2) | The resolver enforcement surface and the reuse/preservation rules |
+| S7 | Task 2.3 warmup readiness (extends to `2026-09-28`); task 2.2 licensed-run pattern (env-file API key, one attempt, sanitized evidence) | The run prerequisites |
+| S8 | Nov 11–12 licensed-window disposition CLOSED as resolved-by-gap-fill (120+60 rows verified; maintainer ruling 2026-12-23); it never authorized a licensed run by itself | The coverage-route open decision context |
+| S9 | Operator non-negotiables (2026-12-23): exactly one commit; Maven tests passing and code formatted before the commit; think before coding, simplicity first, surgical changes, TDD first (goal-oriented execution) | Plan/execution constraints (carried into the plan, recorded here for provenance) |
+
+### 0.2 Verified codebase anchors (S6 detail)
+
+| Anchor | On-disk fact (verified 2026-12-23) |
+| --- | --- |
+| `trading-app/.../marketdata/TpM1PublicationEvidence.java` | `PROFILE_ID = "tp-m1"`, `SOURCE = "massive"`; `RIGHTS_VALID_UNTIL = Instant.parse("9999-12-31T23:59:59Z")` sentinel; `applyStaged` builds a self-consistent lookup `reference -> Optional.of(new PublicationEvidence.Rights(reference, SOURCE, request.account(), request.metadataAsOf(), RIGHTS_VALID_UNTIL))`; its javadoc already states "A licensed path requires an authoritative rights resolver with real windows (recorded in the evidence-doc gated follow-up)." |
+| `trading-app/.../marketdata/PublicationRequestValidator.java` | `validate(...)` applies `rightsLookup.apply(evidence.rightsReference())`; empty → `MD_SNAPSHOT_INVALID` "rights evidence missing"; lookup `RuntimeException` → "rights evidence unavailable"; then rejects when `reference`/`source`/`account` mismatch, `source`/`account` blank, `now.isBefore(rights.validFrom())`, `!now.isBefore(rights.validUntil())`, or scope source/account mismatch → "rights evidence invalid". Window is `[validFrom, validUntil)` against `clock.instant()`. **The validator already enforces real windows — it is reused, not changed.** |
+| `trading-core/.../marketdata/PublicationEvidence.java:50` | `public record Rights(String reference, String source, String account, Instant validFrom, Instant validUntil)` — five components, all `requireNonNull`. (Distinct from `MarketDataMetadata.Rights` at :118, a three-component manifest identity — not the publication rights type.) |
+| `trading-app/.../marketdata/TimescaleSnapshotPublisher.java` | Holds `Function<String, Optional<PublicationEvidence.Rights>> rightsLookup`; the TP-M1 publisher is constructed **per publish call** (R1b ruling: run-scoped validator inputs cannot be a startup bean). |
+| `trading-app/.../marketdata/SnapshotComposition.java:23` and `trading-app/.../SnapshotProfileConfiguration.java:85` | The D4/TimescaleDB-profile publisher path takes `rightsLookup` from the host-supplied `SnapshotComposition` (with `failClosed()`). That path's lookup is **already host-supplied** — out of scope; this specification scopes the resolver to the TP-M1 path. |
+| `trading-app/src/test/.../TpM1PublicationIntegrationTest.java:148, :714, :952` | `syntheticGenerationPublishesToPinnedPublishedState` (:148) is the synthetic pinned PUBLISHED generation test (S3); `expiredRightsLookup()` (:714) is an out-of-window matrix leg (a lookup whose `tp-m1-expired-rights` entry carries a window that closed before now); `rightsLookup()` (:952) is the synthetic harness lookup. |
+| `trading-app/.../marketdata/TpM1Acquisition.java:55–100` | `Request` record carries `account`, `metadataAsOf`, `rightsReference` (plus datasetId/calendar/attempt fields); the compact constructor rejects a blank `rightsReference` at :99–100 (`IllegalArgumentException` naming `rightsReference`) — **request-invariant rejection, before any host or publication work** (SPEC-M1-PUB-001 REQ-M1PUB-005 / EX-M1PUB-03; BR-M1PUB-06 single enforcement at the request). |
+
+### 0.3 Assumptions
+
+- A1: The TP-M1 publication path (staging → parity → coverage → publication) is implemented and verified synthetically (task 2.7, commit `9710014`); this specification adds no new publication machinery.
+- A2: "Authoritative" means the resolver consults a source of truth independent of the acquisition request — it does not echo the request's own reference with a far-future window. The POC lambda is self-consistent by construction and **cannot fail the window check**; the authoritative resolver must be able to fail.
+- A3: The D4/TimescaleDB-profile publisher path (`SnapshotComposition.rightsLookup`) is host-supplied and out of scope; only the TP-M1 path's hard-coded lambda is in scope.
+
+### 0.4 Open decisions
+
+| ID | Decision | Owner | Status |
+| --- | --- | --- | --- |
+| OD-M1LCG-01 | **Coverage route for the certified generation.** The Nov 11–12 shortfall is missing from the licensed Massive acquisition (180 scheduled-open minutes: Nov 11 = 120, Nov 12 = 60), so a fresh Massive-only full-window acquisition still ends `MD_COVERAGE_UNRESOLVED` (the coverage gate blocks canonicalization/staging on unresolved relevant gaps) and cannot yield a zero-unresolved-gap certified generation. The only data-complete route runs through the Databento gap-fill, which per `BR-M1GAP-07`/`REQ-M1GAP-017` (Proposed, pending gap-fill OD-1) makes **no** G2-eligibility/certification claim until the maintainer rules. Candidate routes: (a) certified generation = gap-fill-merged mixed-source dataset, requiring gap-fill OD-1/OD-4 ratification **before** G2 (this would correct the 2.7 evidence doc's "before TP-M1.5" positioning of OD-4); (b) certified generation = Massive-only with the 180 minutes documented as a `DOCUMENTED_HALT` (task 2.6 mechanism) — requires confirming halt documentation is acceptable for minutes missing from the licensed source; (c) G2 remains unreachable until the gap is resolved. | Maintainer | **OPEN — gates any G2 claim; this specification assumes no route** |
+| OD-M1LCG-02 | Authoritative rights source mechanism (pinned operator-maintained rights manifest mirroring the calendar U2 provenance pattern vs. a vendor entitlement query). | Plan (design) | **PROPOSED direction only — not binding; see EP-M1LCG-01** |
+
+## 1. Use Case Definition
+
+### 1.1 Name and Brief Description
+
+**UC-M1LCG-001 — Produce the licensed certified generation and evaluate the G2 flip (gated).** The operator authorizes a licensed run under the 2.2 pattern; the platform resolves the operator-supplied rights reference through an **authoritative rights resolver with real validity windows**, acquires the full window (warmup readiness extending to 2026-09-28), resolves November-window coverage per the ratified route, and publishes the certified generation through the existing TP-M1 path; the G2 flip is then evaluated against master :574 and recorded. Part 1 (the resolver) is a normative code obligation, executable independently of the run. Part 2 (the run) is an operator-gated procedure this specification does not execute.
+
+### 1.2 Primary Actor
+
+**Operator** — supplies the per-run authorization and the rights reference; executes the licensed run under the 2.2 pattern (env-file API key, one attempt, sanitized evidence).
+
+### 1.3 Supporting Actors
+
+- **Maintainer** — ratifies OD-M1LCG-01 (coverage route); records the G2 flip decision.
+- **Massive vendor API** — licensed historical acquisition (full window).
+- **Authoritative rights source** — the independent source of truth for rights validity windows (mechanism per OD-M1LCG-02 / EP-M1LCG-01).
+
+### 1.4 System Boundary
+
+Inside: the TP-M1 rights resolution at publication (`TpM1PublicationEvidence` seam → `TimescaleSnapshotPublisher` → `PublicationRequestValidator`), the authoritative rights resolver, and (gated) the licensed run's acquisition → staging → parity → coverage → publication flow. Outside: the D4/TimescaleDB-profile publisher path (host-supplied `SnapshotComposition.rightsLookup`), the Databento gap-fill mechanism, TP-M1.5 baseline run, broker/paper/live trading, and any actual licensed network run.
+
+### 1.5 Trigger
+
+Part 1: the TP-M1 publication seam assembles generation evidence in the production composition (existing trigger; the resolver replaces the self-consistent lambda). Part 2: a per-run operator authorization recorded under the 2.2 pattern.
+
+### 1.6 In Scope / Out of Scope
+
+**In scope:** the authoritative rights resolver (real windows, fail-closed, synthetic-preserving, validator enforcement reused); the G2-flip evaluation and evidence-recording obligation; recording of the coverage-route open decision.
+
+**Out of scope:** executing a licensed run (operator-gated; requires separate explicit authorization); the gap-fill landing (gap-fill OD-5); mixed-source eligibility ruling (gap-fill OD-4, owner maintainer); TP-M1.5; any new publication/staging/parity/coverage machinery (all implemented in 2.1–2.7); resolver mechanism design (plan-level, EP-M1LCG-01).
+
+### 1.7 Dependencies
+
+- Task 2.7 publication path (commit `9710014`) — the publication machinery the resolver feeds.
+- Task 2.3 warmup readiness (`2026-09-28`) and task 2.2 licensed-run pattern — run prerequisites (S7).
+- `SPEC-M1-GAP-001` OD-1/OD-4 — the coverage-route decision (S5, S8).
+- ADR-0001 module boundaries (core JDK-only; Spring composition in `trading-app`) and ADR-0003 module topology (`trading-app` composes; contracts shared through `trading-core`).
+
+## 2. Flow of Events
+
+### 2.1 Basic Flow — normative requirements
+
+Each numbered step is a normative obligation; the tagged REQ id is stated in full below the flow.
+
+1. [REQ-M1LCG-001] WHEN the TP-M1 publication seam assembles generation evidence in the production composition, the Trading Platform shall resolve the operator-supplied rights reference through an authoritative rights resolver returning real validity windows from a source independent of the acquisition request — never echoing the request reference with a far-future sentinel. See SEQ-M1LCG-001.
+2. [REQ-M1LCG-002] IF the authoritative resolver returns no rights for the rights reference, THEN the Trading Platform shall reject publication with `MD_SNAPSHOT_INVALID` "rights evidence missing" and produce no publication artifact.
+3. [REQ-M1LCG-003] IF the resolved rights window does not cover the publication clock instant, or the reference/source/account do not match the evidence and scope, THEN the Trading Platform shall reject publication with `MD_SNAPSHOT_INVALID` "rights evidence invalid".
+4. [REQ-M1LCG-004] IF the authoritative resolver fails, THEN the Trading Platform shall reject publication with `MD_SNAPSHOT_INVALID` "rights evidence unavailable" and produce no publication artifact.
+5. [REQ-M1LCG-005] WHILE the TP-M1 path is composed for synthetic verification, the Trading Platform shall preserve the synthetic pinned PUBLISHED generation behavior — the resolver shall be injectable/seamed so the 2.7 pins stay green and the authoritative resolver is supplied by the production composition.
+6. [REQ-M1LCG-006] The Trading Platform shall enforce rights window, scope, and reference consistency at the single existing publication request validator and shall not duplicate that enforcement in the resolver.
+7. [REQ-M1LCG-010] WHEN per-run operator authorization is recorded under the 2.2 pattern, the licensed run shall resolve November-window coverage per the ratified route (OD-M1LCG-01); IF OD-M1LCG-01 is unratified, THEN the platform shall make no G2-eligibility claim. *(Operator-gated; not executed by this specification.)*
+8. [REQ-M1LCG-011] The Trading Platform evidence shall record the G2-flip evaluation against master plan :48 / master M1 spec :574; G2 shall remain PENDING until all G2 criteria hold on the licensed certified generation and OD-M1LCG-01 is ratified.
+
+#### Stated requirement text (atomic EARS obligations)
+
+- **REQ-M1LCG-001** (event-driven): WHEN the TP-M1 publication seam assembles generation evidence in the production composition, the Trading Platform shall resolve the operator-supplied rights reference through an authoritative rights resolver that returns real validity windows from a source of truth independent of the acquisition request, and shall not resolve it by echoing the request reference with a far-future sentinel. *(Provenance: S1 EP-M1PUB-01/B2/§0 S7; S6 sentinel lambda + javadoc; A2.)*
+- **REQ-M1LCG-002** (unwanted behavior): IF the authoritative resolver returns no rights for the rights reference, THEN the Trading Platform shall reject publication with `MD_SNAPSHOT_INVALID` "rights evidence missing" and produce no publication artifact. *(Provenance: S6 validator empty-lookup branch; S1 B2.)*
+- **REQ-M1LCG-003** (unwanted behavior): IF the resolved rights window does not cover the publication clock instant (`now` before `validFrom`, or `now` not before `validUntil`), or the reference/source/account do not match the evidence and the scope's source/account, THEN the Trading Platform shall reject publication with `MD_SNAPSHOT_INVALID` "rights evidence invalid". *(Provenance: S6 validator window + scope checks; INV-M1LCG-01.)*
+- **REQ-M1LCG-004** (unwanted behavior): IF the authoritative resolver fails, THEN the Trading Platform shall reject publication with `MD_SNAPSHOT_INVALID` "rights evidence unavailable" and produce no publication artifact. *(Provenance: S6 validator RuntimeException branch; S1 B2.)*
+- **REQ-M1LCG-005** (state-driven): WHILE the TP-M1 path is composed for synthetic verification, the Trading Platform shall preserve the synthetic pinned PUBLISHED generation behavior — the rights resolver shall be injectable/seamed so `syntheticGenerationPublishesToPinnedPublishedState` and the other 2.7 pins remain green, and the authoritative resolver shall be supplied by the production composition. *(Provenance: S3; S6 R1b + test anchors.)*
+- **REQ-M1LCG-006** (ubiquitous): The Trading Platform shall enforce rights window, scope, and reference consistency at the single existing `PublicationRequestValidator` and shall not duplicate that enforcement in the resolver. *(Provenance: S6 validator; S1 BR-M1PUB-06 single-enforcement analog.)*
+- **REQ-M1LCG-007** (optional feature, **Proposed — not binding**): WHERE the authoritative rights source is a pinned operator-maintained manifest, the Trading Platform shall record its provenance (pinning/digest) mirroring the calendar U2 pattern. *(Provenance: OD-M1LCG-02 design direction; mechanism owned by the plan, EP-M1LCG-01.)*
+- **REQ-M1LCG-010** (event-driven, **operator-gated**): WHEN per-run operator authorization is recorded under the 2.2 pattern, the licensed run shall resolve November-window coverage per the ratified route (OD-M1LCG-01); IF OD-M1LCG-01 is unratified, THEN the platform shall make no G2-eligibility claim and shall record G2 PENDING. *(Provenance: S1 EP-M1PUB-01; S5 BR-M1GAP-07; S8.)*
+- **REQ-M1LCG-011** (ubiquitous): The Trading Platform evidence shall record the G2-flip evaluation against master plan :48 / master M1 spec :574; G2 shall remain PENDING until all G2 criteria hold on the licensed certified generation and OD-M1LCG-01 is ratified. *(Provenance: S2; S3.)*
+
+#### SEQ-M1LCG-001 — Rights resolution at publication (TP-M1 path)
+
+```mermaid
+sequenceDiagram
+    participant Host as TpM1AcquisitionHost (run-scoped)
+    participant PE as TpM1PublicationEvidence.applyStaged
+    participant R as AuthoritativeRightsResolver
+    participant P as TimescaleSnapshotPublisher
+    participant V as PublicationRequestValidator
+    participant DB as TimescaleDB (dataset_current)
+
+    Host->>PE: applyStaged(request, staged, plan)
+    PE->>P: publish(PROFILE_ID, dataset, evidence)
+    Note over PE: rights lookup built from the<br/>authoritative resolver (production composition)
+    P->>V: validate(profileId, staged, evidence, access, ..., rightsLookup, clock)
+    V->>R: rightsLookup.apply(evidence.rightsReference())
+    alt resolved present and window covers clock
+        R-->>V: Rights(reference, source, account, validFrom, validUntil)
+        V->>V: reference/source/account match, scope match,<br/>now in [validFrom, validUntil)
+        V-->>P: Validated(scope, rights)
+        P->>DB: atomic publication + pointer update
+        P-->>PE: DatasetId (PUBLISHED)
+    else reference unresolvable
+        R-->>V: empty Optional
+        V-->>P: MD_SNAPSHOT_INVALID "rights evidence missing"
+        P-->>PE: publication failure (fail closed)
+    else window/scope/reference mismatch
+        R-->>V: Rights with stale or mismatched window
+        V-->>P: MD_SNAPSHOT_INVALID "rights evidence invalid"
+        P-->>PE: publication failure (fail closed)
+    else resolver failure
+        R-->>V: throws
+        V-->>P: MD_SNAPSHOT_INVALID "rights evidence unavailable"
+        P-->>PE: publication failure (fail closed)
+    end
+```
+
+### 2.2 Alternative Flows
+
+- AF-M1LCG-01 (synthetic path preserved): WHEN the TP-M1 path is composed for synthetic verification, the resolver is injectable/seamed and the synthetic harness supplies its own lookup; `syntheticGenerationPublishesToPinnedPublishedState` and the 2.7 pins stay green (REQ-M1LCG-005). Branch point: composition (synthetic harness vs. production authoritative resolver).
+- AF-M1LCG-02 (expired-window leg): the existing `expiredRightsLookup()` test leg (a window that closed before now) exercises the out-of-window rejection through the seamed lookup (REQ-M1LCG-003, AC-M1LCG-003).
+
+### 2.3 Unwanted Behavior / Exception Flows
+
+All fail closed under `MD_SNAPSHOT_INVALID` with sanitized reasons; the publication produces **no** artifact, no pointer change, and the committed staging + parity evidence are retained (existing `publicationFailed` behavior).
+
+- EX-M1LCG-01: IF the resolver returns no rights for the reference, THEN the platform rejects with "rights evidence missing" (REQ-M1LCG-002).
+- EX-M1LCG-02: IF the resolved window does not cover the publication clock (`now` before `validFrom`, or `now` not before `validUntil`), or reference/source/account mismatch, or scope mismatch, THEN the platform rejects with "rights evidence invalid" (REQ-M1LCG-003).
+- EX-M1LCG-03: IF the resolver throws, THEN the platform rejects with "rights evidence unavailable" (REQ-M1LCG-004).
+
+Minimum guarantee for every exception: no publication artifact, no pointer change, staging/parity retained, sanitized evidence only (no credential, URL, path, or row-value leakage — the 2.2 pattern).
+
+### 2.4 Supplementary interaction diagrams
+
+N/A — SEQ-M1LCG-001 covers the material interaction; the run flow (REQ-M1LCG-010/011) is operator-gated and modeled as actor steps + evidence obligations, not a new system diagram.
+
+## 3. Special Requirements
+
+- SR-1 (security/compliance): rights resolution fails closed at every ambiguous state (missing, expired, not-yet-valid, mismatched, resolver failure); no fallback to a permissive window.
+- SR-2 (compliance): evidence is sanitized — no credential, API key, URL, filesystem path, or row value appears in any failure or evidence record (2.2 pattern; existing sanitizer discipline).
+- SR-3 (module boundaries, confirmed via ADR-0001 and ADR-0003 module topology): trading-core stays JDK-only; the resolver's production composition lives in `trading-app` (the Spring composition module); per ADR-0003 module topology, `trading-app` composes and contracts are shared through `trading-core` (engines do not import each other's implementations). The rights lookup is a functional seam (`Function<String, Optional<Rights>>`), **not** an ADR-0003 SPI; if it is promoted to a JDK-only interface, that interface belongs in `trading-core` per ADR-0001. (ADR-0003's SPI section governs BarSource/analysis/strategy seams and does not apply here.)
+- SR-4 (operator constraint, S9): the implementation is surgical and simple (TDD first, goal-oriented execution); exactly one commit, with Maven tests passing and code formatted before the commit.
+- SR-5 (determinism): rights resolution at publication is run-scoped (per-publish-call publisher construction per R1b); no startup bean holds run-scoped validator inputs.
+
+## 4. Preconditions
+
+**True preconditions (Part 1, code):** none beyond a compiling tree — the resolver is implementable and testable synthetically; the synthetic path is preserved by the seam.
+
+**True preconditions (Part 2, run — all required before a licensed run):**
+- Per-run operator authorization recorded under the 2.2 pattern (no standing authorization).
+- The authoritative rights source populated with real validity windows for the run's rights reference (mechanism per OD-M1LCG-02).
+- The operator-supplied rights reference present on the acquisition request. A blank reference is rejected at the **request invariant, before any host or publication work** — `TpM1Acquisition.Request` compact constructor (:99–100, `IllegalArgumentException` naming `rightsReference`; SPEC-M1-PUB-001 REQ-M1PUB-005 / EX-M1PUB-03); BR-M1PUB-06 makes the request the single enforcement point and the publication seam does not duplicate it. Nothing is published, and there is no staging/parity to retain because the request never constructs.
+- Warmup readiness extending to `2026-09-28` (task 2.3); local TimescaleDB migrated and ready.
+- OD-M1LCG-01 (coverage route) ratified **before** any G2 claim (not before staging/parity — those are route-independent).
+
+**Runtime-validated (NOT preconditions):** the rights window and scope consistency are validated at publication by `PublicationRequestValidator` against the database clock — they must not be assumed as preconditions (S6).
+
+## 5. Postconditions
+
+**Success (Part 2 run, gated):** a PUBLISHED licensed certified generation under the `dataset_current` pointer; the G2-flip evaluation recorded against master :574; G2 flipped **only if** all G2 criteria hold and OD-M1LCG-01 is ratified — otherwise G2 recorded PENDING with the reason.
+
+**Failure (any part):** fail closed under `MD_SNAPSHOT_INVALID` with a sanitized reason; no publication artifact; no pointer change; committed staging + parity evidence retained.
+
+**Minimum guarantees:** the production resolver never emits a request echo or a far-future sentinel window (the POC lambda's construction is replaced for the production path); the synthetic path is unaffected (2.7 pins green); the validator remains the single enforcement point.
+
+**Persistent effects:** rights resolution is run-scoped (no startup bean); any adopted rights manifest is operator-maintained under the gitignored `data/licensed/` root with provenance discipline mirroring the pinned calendar (U2 pattern) — mechanism per OD-M1LCG-02, not binding.
+
+## 6. Extension Points
+
+- EP-M1LCG-01 — **Authoritative rights source mechanism** (Proposed, OD-M1LCG-02): a pinned operator-maintained rights manifest mirroring the calendar U2 provenance pattern is the proposed direction; the plan owns the mechanism. Not binding.
+- EP-M1LCG-02 — **Coverage-route resolution** (OD-M1LCG-01, OPEN): the certified generation's November-window coverage route; gates any G2 claim. This specification assumes no route.
+- EP-M1LCG-03 — **Rights-concept removal** (direction per `SPEC-M1-PUB-001` B3/EP-03): when a future removal task lands, the rights-bearing obligations herein (REQ-M1LCG-001..004, 006) are replaced by that task's design; nothing in this specification survives as a binding rights obligation beyond that point. **Recorded as one direction sentence — not a requirement** (S4).
+
+## 7. Business Rules and Invariants
+
+| ID | Rule | Provenance |
+| --- | --- | --- |
+| BR-M1LCG-01 | Licensed rights resolution is **authoritative**: it consults a source of truth independent of the acquisition request; it never echoes the request reference with a far-future sentinel. The POC lambda is self-consistent by construction and cannot fail the window check; the authoritative resolver must be able to fail. | Confirmed (S1 §0 S7; S6 sentinel lambda + javadoc; A2) |
+| BR-M1LCG-02 | Fail closed at every ambiguous rights state; the existing `PublicationRequestValidator` is the single enforcement point and is reused, not duplicated. | Confirmed (S1 B2; S6 validator; S1 BR-M1PUB-06 analog) |
+| BR-M1LCG-03 | The synthetic verification path is preserved: the resolver is injectable/seamed so the 2.7 pins (`syntheticGenerationPublishesToPinnedPublishedState`, `expiredRightsLookup`) stay green. | Confirmed (S3; S6 R1b + test anchors) |
+| BR-M1LCG-04 | No G2 claim from a gap-filled mixed-source dataset until gap-fill OD-1/OD-4 are ratified (`BR-M1GAP-07`); the certified generation's coverage route is OD-M1LCG-01 and is assumed by no requirement. | Confirmed (S5; S8) |
+| BR-M1LCG-05 | The licensing/acquisition concept removal (B3/EP-03) is direction, not requirement; rights-bearing obligations are provisional until a removal task defines the replacement. | Confirmed (S4 reading (a); S1 B3) |
+| BR-M1LCG-06 | Per-run authorization: no standing authorization for a licensed run; each run is authorized separately under the 2.2 pattern. | Confirmed (S1 EP-M1PUB-01; S4) |
+| INV-M1LCG-01 | The rights window is valid over `[validFrom, validUntil)` evaluated against `clock.instant()` at validation; `validFrom` inclusive, `validUntil` exclusive. | Confirmed (S6 validator: `now.isBefore(validFrom) || !now.isBefore(validUntil)` → invalid) |
+| INV-M1LCG-02 | `PublicationEvidence.Rights` is the five-component publication rights type (`reference, source, account, validFrom, validUntil`, all non-null); it is distinct from the three-component `MarketDataMetadata.Rights` manifest identity. | Confirmed (S6 `PublicationEvidence.java:50`, `MarketDataMetadata.java:118`) |
+
+## 8. Domain and Interface Contracts
+
+- **Rights reference:** operator-supplied per run on the acquisition request (sibling of account/datasetId); format is an operator convention (G1 recorded `MASSIVE-TOS-2026-11-24/2026-11-03`); the validator checks non-blank equality against the resolved `Rights.reference`, not a format. Blank is rejected earlier, at the request invariant (`TpM1Acquisition.Request:99–100`; see §4).
+- **Resolver contract (logical, implementation-independent):** `rightsReference → Optional<Rights>`; empty = unresolvable (fail closed, EX-M1LCG-01); throws = resolver failure (fail closed, EX-M1LCG-03); present = candidate rights the validator window/scope-checks (EX-M1LCG-02).
+- **Window semantics:** `[validFrom, validUntil)` against the database clock (INV-M1LCG-01); the SQL publication checks the window against the database clock (existing S6 javadoc note).
+- **Boundary type note:** do not conflate `PublicationEvidence.Rights` (publication, five-component) with `MarketDataMetadata.Rights` (dataset manifest identity, three-component) (INV-M1LCG-02).
+
+## 9. Acceptance Scenarios
+
+| AC ID | Req refs | Given / When / Then | Verification |
+| --- | --- | --- | --- |
+| AC-M1LCG-001 | 001, 005 | Given the TP-M1 production composition and an authoritative rights source holding a valid reference with a real window covering now, when the publication seam assembles evidence, then the resolver returns that `Rights` and publication proceeds to PUBLISHED. | Unit/integration test via the seam |
+| AC-M1LCG-002 | 002 | Given a rights reference the authoritative source does not resolve, when publication validates, then the platform rejects with `MD_SNAPSHOT_INVALID` "rights evidence missing" and produces no publication artifact. | Unit/integration test (negative) |
+| AC-M1LCG-003 | 003 | Given a resolved window that does not cover the publication clock (expired, or not yet valid) — the existing `expiredRightsLookup` leg is the precedent — when publication validates, then the platform rejects with "rights evidence invalid". | Unit/integration test (boundary; reuse existing leg) |
+| AC-M1LCG-004 | 004 | Given a resolver that throws, when publication validates, then the platform rejects with "rights evidence unavailable" and fails closed. | Unit/integration test (exception) |
+| AC-M1LCG-005 | 005 | Given the synthetic harness composition, when `syntheticGenerationPublishesToPinnedPublishedState` runs, then the synthetic pinned PUBLISHED generation stays green (resolver seamed; the production sentinel lambda is not on the synthetic path). | Existing 2.7 regression test (preservation) |
+| AC-M1LCG-006 | 006 | Given the resolver and validator, when rights enforcement is inspected, then the window/scope/reference check exists only in `PublicationRequestValidator` (no duplicated enforcement in the resolver). | Inspection + existing validator pins |
+| AC-M1LCG-007 | 010, 011 | Given per-run authorization and a ratified coverage route, when the licensed run publishes, then the G2-flip evaluation is recorded against master :574; G2 flips only if all criteria hold and OD-M1LCG-01 is ratified, else G2 is recorded PENDING with the reason. **Gated — operator run, not executed by this pipeline.** | Inspection (operational evidence; gated) |
+| AC-M1LCG-008 | BR-05 | Given this specification, when reviewed, then the B3/EP-03 removal appears as one direction sentence and rights-bearing obligations are labeled provisional — never as a binding requirement. | Inspection (document review) |
+
+## 10. Traceability & Verification Matrix
+
+| Req ID | Source / provenance | Use case / flow | Diagram | Acceptance IDs | Verification method |
+| --- | --- | --- | --- | --- | --- |
+| REQ-M1LCG-001 | S1 (EP-M1PUB-01/B2/§0 S7), S6 | UC-001 / step 1 | SEQ-M1LCG-001 | AC-001 | Integration test via seam + inspection |
+| REQ-M1LCG-002 | S6 (validator), S1 B2 | UC-001 / step 2, EX-01 | SEQ-M1LCG-001 | AC-002 | Unit/integration test (negative) |
+| REQ-M1LCG-003 | S6 (validator window), S1 B2 | UC-001 / step 3, EX-02 | SEQ-M1LCG-001 | AC-003 | Unit/integration test (boundary) |
+| REQ-M1LCG-004 | S6 (validator), S1 B2 | UC-001 / step 4, EX-03 | SEQ-M1LCG-001 | AC-004 | Unit/integration test (exception) |
+| REQ-M1LCG-005 | S3, S6 (R1b + test anchors) | UC-001 / step 5, AF-01 | SEQ-M1LCG-001 | AC-005 | Existing 2.7 regression test |
+| REQ-M1LCG-006 | S6 (validator), S1 BR-M1PUB-06 analog | UC-001 / step 6 | SEQ-M1LCG-001 | AC-006 | Inspection + existing validator pins |
+| REQ-M1LCG-007 | Proposed (OD-M1LCG-02) | UC-001 / EP-01 | N/A (mechanism, plan-owned) | N/A — Proposed, not binding | Inspection when mechanism chosen |
+| REQ-M1LCG-010 | S1 EP-M1PUB-01, S5, S8, S7 | UC-001 / step 7 | N/A (gated run, actor steps) | AC-007 | Inspection (operational; gated) |
+| REQ-M1LCG-011 | S2 (master :574/:48), S3 | UC-001 / step 8 | N/A (evidence recording) | AC-007 | Inspection (evidence record) |
+
+## 11. Quality Gate
+
+| Check | Result |
+| --- | --- |
+| No duplicate IDs, orphan references, or contradictory obligations | PASS (REQ/BR/AC/EP/OD/SEQ namespaces `M1LCG`/`LCG` are distinct from sibling specs; OD numbers prefixed to avoid the cross-spec OD collision) |
+| All normative requirements have a named system, EARS pattern, provenance, and verification | PASS — REQ-M1LCG-001..006, 010, 011 stated as atomic EARS obligations with named system ("the Trading Platform"), pattern, provenance, and verification; REQ-M1LCG-007 labeled Proposed (not binding) |
+| Actor actions not specified as system obligations | PASS — run authorization/acquisition are actor steps; platform obligations are resolution/enforcement/recording |
+| Exception paths specify minimum guarantees | PASS — §2.3: no artifact, no pointer change, staging/parity retained, sanitized evidence |
+| Every normative requirement has acceptance/verification coverage | PASS — §10 matrix; REQ-M1LCG-007 N/A (Proposed) with justification |
+| Diagrams agree with textual flows | PASS — SEQ-M1LCG-001 alt branches map to EX-01..03 / step 1; rendering validation NOT performed (Mermaid source only) |
+| Invariants/states/permissions/timestamps clear | PASS — INV-01 window semantics, INV-02 type boundary, §4 preconditions vs runtime-validated |
+| Proposed distinct from approved; material gaps visible | PASS — OD-M1LCG-01 (coverage route) OPEN and assumed by no requirement; OD-M1LCG-02 / REQ-M1LCG-007 / EP-M1LCG-01 Proposed; B3 recorded as direction sentence only |
+| No unrequested technologies or implementation code | PASS — resolver mechanism left to the plan (EP-M1LCG-01); no framework/storage prescribed |
+
+**Unresolved material questions carried forward:** OD-M1LCG-01 (coverage route — gates any G2 claim; owner maintainer) and OD-M1LCG-02 (rights source mechanism — plan-owned). This draft certifies no licensed snapshot, flips no gate, and authorizes no run.

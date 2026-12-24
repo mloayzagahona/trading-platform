@@ -307,7 +307,12 @@ class TpM1AcquisitionHostAggregateWiringTest {
                   .toList());
       var publication =
           new TpM1PublicationEvidence(
-              writerSource(), new DatabaseReadiness(writerSource(), WRITER), id -> {}, root, clock);
+              writerSource(),
+              new DatabaseReadiness(writerSource(), WRITER),
+              id -> {},
+              root,
+              clock,
+              TpM1SyntheticFixtures.syntheticRightsResolver(request));
       return new TpM1AcquisitionHost(composition, generation, publication).collect(request, purge);
     }
   }
