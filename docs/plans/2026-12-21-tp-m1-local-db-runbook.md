@@ -227,6 +227,39 @@ writer, substitute `MARKET_DATA_DB_WRITER_PASSWORD` and
 
 Expected: `Tests run: 14, Failures: 0, Errors: 0, Skipped: 0`.
 
+### TP-M1 writer rights manifest
+
+The TP-M1 writer resolves publication rights from an operator-maintained YAML
+manifest. Pass its path with the writer property:
+
+```sh
+--trading.tp-m1.rights-manifest=<absolute path to manifest.yaml>
+```
+
+Store the manifest under the gitignored `data/licensed/` directory. Use an
+absolute path and owner-only permissions (for example `chmod 600`). Example
+schema with synthetic placeholders:
+
+```yaml
+rights:
+  - reference: "<rights-reference>"
+    source: "<rights-source>"
+    account: "<rights-account>"
+    validFrom: "<valid-from-ISO-8601-UTC>"
+    validUntil: "<valid-until-ISO-8601-UTC>"
+```
+
+Behavior:
+
+- Unset or blank property fails closed at publication with `PUBLICATION_INVALID`;
+  the writer still starts.
+- Unreadable or malformed manifest fails loudly at startup.
+- The manifest is loaded once when the writer host bean is constructed and is
+  not hot-reloaded; restart the process after edits. Changes are not applied
+  while the process runs.
+- Digest pinning via `RightsManifestLoader.loadPinned` exists in the loader but
+  is not wired into composition (REQ-M1LCG-007, Proposed).
+
 ## 6. Credential rotation
 
 Rotate the database role first, then update the owner-only env file so both

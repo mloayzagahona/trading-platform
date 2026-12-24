@@ -22,6 +22,7 @@ import java.security.MessageDigest;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -103,7 +104,8 @@ final class TpM1SyntheticFixtures {
    * any reference resolves to a real-window attestation under the synthetic source and the
    * request's account, so the staging-parity and wiring publications stay green while the seam
    * consumes an injected resolver instead of attesting its own rights (SPEC-M1-LCG-001). The window
-   * runs from the request's metadata reference through one year, covering the pinned publish clock.
+   * runs from the request's metadata reference through 100 years, covering the database {@code
+   * now()} used by V006 so CI is not date-dependent.
    */
   static Function<String, Optional<PublicationEvidence.Rights>> syntheticRightsResolver(
       TpM1Acquisition.Request request) {
@@ -114,7 +116,7 @@ final class TpM1SyntheticFixtures {
                 SOURCE,
                 request.account(),
                 request.metadataAsOf(),
-                request.metadataAsOf().plusSeconds(31_536_000)));
+                request.metadataAsOf().plus(Duration.ofDays(36_500))));
   }
 
   /**

@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import tools.jackson.dataformat.yaml.YAMLMapper;
@@ -46,12 +47,19 @@ public final class RightsManifestLoader {
   }
 
   /** Loads exactly the manifest bytes pinned by the expected SHA-256 digest. */
-  public static Map<String, PublicationEvidence.Rights> loadPinned(Path file, String expectedDigest)
-      throws IOException {
-    byte[] bytes = Files.readAllBytes(file);
+  public static Map<String, PublicationEvidence.Rights> loadPinned(
+      Path file, String expectedDigest) {
+    Objects.requireNonNull(file, "file");
+    String normalized = validateDigest(file, expectedDigest);
+    byte[] bytes;
+    try {
+      bytes = Files.readAllBytes(file);
+    } catch (IOException e) {
+      throw new MarketDataInputException(file.toString(), null, "file is missing or unreadable");
+    }
     try {
       String actual = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-      if (!actual.equals(expectedDigest)) {
+      if (!actual.equals(normalized)) {
         throw new MarketDataInputException(
             file.toString(), null, "rights manifest digest mismatch");
       }
@@ -61,12 +69,25 @@ public final class RightsManifestLoader {
     return parse(file, bytes);
   }
 
+  private static String validateDigest(Path file, String expectedDigest) {
+    if (expectedDigest == null) {
+      throw new MarketDataInputException(
+          file.toString(), null, "rights manifest digest is invalid");
+    }
+    String normalized = expectedDigest.trim().toLowerCase(Locale.ROOT);
+    if (!normalized.matches("[0-9a-f]{64}")) {
+      throw new MarketDataInputException(
+          file.toString(), null, "rights manifest digest is invalid");
+    }
+    return normalized;
+  }
+
   private static Map<String, PublicationEvidence.Rights> parse(Path file, byte[] bytes) {
     RightsDocument document;
     try {
       document = MAPPER.readValue(bytes, RightsDocument.class);
     } catch (RuntimeException e) {
-      throw new MarketDataInputException(file.toString(), null, describe(e));
+      throw new MarketDataInputException(file.toString(), null, "rights manifest is malformed");
     }
     if (document == null || document.rights() == null || document.rights().isEmpty()) {
       throw new MarketDataInputException(
@@ -76,8 +97,7 @@ public final class RightsManifestLoader {
     for (RightsEntryDocument entry : document.rights()) {
       PublicationEvidence.Rights rights = parseEntry(entry, file);
       if (result.put(rights.reference(), rights) != null) {
-        throw new MarketDataInputException(
-            file.toString(), null, "duplicate rights reference: " + rights.reference());
+        throw new MarketDataInputException(file.toString(), null, "duplicate rights reference");
       }
     }
     return Map.copyOf(result);
@@ -92,6 +112,9 @@ public final class RightsManifestLoader {
     requireNonBlank(entry.account(), "rights entry requires account", file);
     Instant validFrom = parseInstant(entry.validFrom(), "validFrom", file);
     Instant validUntil = parseInstant(entry.validUntil(), "validUntil", file);
+    if (!validUntil.isAfter(validFrom)) {
+      throw new MarketDataInputException(file.toString(), null, "rights entry window is invalid");
+    }
     return new PublicationEvidence.Rights(
         entry.reference(), entry.source(), entry.account(), validFrom, validUntil);
   }
@@ -101,7 +124,7 @@ public final class RightsManifestLoader {
     try {
       return Instant.parse(value);
     } catch (RuntimeException e) {
-      throw new MarketDataInputException(file.toString(), null, "invalid " + field + ": " + value);
+      throw new MarketDataInputException(file.toString(), null, "invalid " + field);
     }
   }
 
@@ -109,11 +132,6 @@ public final class RightsManifestLoader {
     if (value == null || value.isBlank()) {
       throw new MarketDataInputException(file.toString(), null, reason);
     }
-  }
-
-  private static String describe(RuntimeException e) {
-    String message = e.getMessage();
-    return message == null || message.isBlank() ? e.getClass().getSimpleName() : message;
   }
 
   /** One rights entry of the manifest document. */

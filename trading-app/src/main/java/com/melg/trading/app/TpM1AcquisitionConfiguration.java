@@ -11,6 +11,7 @@ import com.melg.trading.app.marketdata.TpM1PublicationEvidence;
 import com.melg.trading.core.marketdata.PublicationEvidence;
 import com.melg.trading.core.marketdata.RevocationGate;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 import javax.sql.DataSource;
@@ -22,7 +23,9 @@ import org.springframework.core.env.Environment;
 /** Exposes the host seam in every profile; only a TimescaleDB writer context enables it. */
 @Configuration(proxyBeanMethods = false)
 public class TpM1AcquisitionConfiguration {
-  static final String RIGHTS_MANIFEST_PROPERTY = "trading.tp-m1.rights-manifest";
+  static final String TP_M1_PREFIX = "trading.tp-m1";
+  public static final String RIGHTS_MANIFEST_PROPERTY = "trading.tp-m1.rights-manifest";
+  static final List<String> TP_M1_KNOWN_KEYS = List.of("rights-manifest");
 
   @Bean
   TpM1AcquisitionHost tpM1AcquisitionHost(
@@ -68,9 +71,10 @@ public class TpM1AcquisitionConfiguration {
    * manifest configured the resolver fails closed — every reference resolves empty and the
    * validator rejects publication — so a generation can never self-attest its rights. Digest
    * pinning ({@link RightsManifestLoader#loadPinned}) is available for provenance but is not yet
-   * wired here (REQ-M1LCG-007, Proposed).
+   * wired here (REQ-M1LCG-007, Proposed). The manifest is loaded once when the writer host bean is
+   * constructed, so edits require a process restart.
    */
-  private static Function<String, Optional<PublicationEvidence.Rights>> rightsResolver(
+  static Function<String, Optional<PublicationEvidence.Rights>> rightsResolver(
       Environment environment) {
     String manifestPath = environment.getProperty(RIGHTS_MANIFEST_PROPERTY);
     if (manifestPath == null || manifestPath.isBlank()) {
@@ -79,8 +83,7 @@ public class TpM1AcquisitionConfiguration {
     try {
       return new ManifestRightsResolver(RightsManifestLoader.load(Path.of(manifestPath)))::resolve;
     } catch (RuntimeException exception) {
-      throw new IllegalStateException(
-          "Rights manifest at " + manifestPath + " could not be loaded", exception);
+      throw new IllegalStateException("Rights manifest could not be loaded", exception);
     }
   }
 }

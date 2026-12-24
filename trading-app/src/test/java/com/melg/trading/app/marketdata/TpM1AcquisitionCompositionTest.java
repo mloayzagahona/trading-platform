@@ -808,6 +808,48 @@ class TpM1AcquisitionCompositionTest {
   }
 
   @Test
+  void springWriterContextLoadsValidRightsManifestAndStarts() throws Exception {
+    Path manifest = dir.resolve("rights-valid.yaml");
+    Files.writeString(
+        manifest,
+        """
+        rights:
+          - reference: "rights-ref-1"
+            source: "massive"
+            account: "acct-1"
+            validFrom: "2020-01-01T00:00:00Z"
+            validUntil: "2126-12-31T00:00:00Z"
+        """);
+    var f = new Fixture();
+    var properties = new HashMap<>(WRITER_PROPERTIES);
+    properties.put(TpM1AcquisitionConfiguration.RIGHTS_MANIFEST_PROPERTY, manifest.toString());
+
+    try (var context = writerContextWithSnapshotAccess(properties, f.composition())) {
+      assertTrue(context.isActive());
+      assertNotNull(context.getBean(TpM1AcquisitionHost.class));
+    }
+  }
+
+  @Test
+  void springWriterContextFailsLoudlyOnMalformedRightsManifest() throws Exception {
+    String sentinel = "manifest-account-sentinel";
+    Path manifest = dir.resolve("rights-malformed.yaml");
+    Files.writeString(manifest, "rights:\n  - account: \"" + sentinel + "\"\n");
+    var f = new Fixture();
+    var properties = new HashMap<>(WRITER_PROPERTIES);
+    properties.put(TpM1AcquisitionConfiguration.RIGHTS_MANIFEST_PROPERTY, manifest.toString());
+
+    RuntimeException failure =
+        assertThrows(
+            RuntimeException.class,
+            () -> writerContextWithSnapshotAccess(properties, f.composition()));
+    String messages = failureMessages(failure);
+    assertTrue(messages.contains("Rights manifest could not be loaded"), messages);
+    assertTrue(messages.contains("rights entry requires reference"), messages);
+    assertFalse(messages.contains(sentinel), messages);
+  }
+
+  @Test
   void springContextWithoutCompositionFailsClosed() {
     var f = new Fixture();
     try (var context = springContext(WRITER_PROPERTIES, null)) {
@@ -1101,6 +1143,40 @@ class TpM1AcquisitionCompositionTest {
     context.registerBean(DataSource.class, () -> database);
     context.registerBean(
         DatabaseReadiness.class, () -> new DatabaseReadiness(database, "market_data_writer"));
+  }
+
+  private static AnnotationConfigApplicationContext writerContextWithSnapshotAccess(
+      Map<String, Object> properties, TpM1AcquisitionComposition composition) {
+    var context = new AnnotationConfigApplicationContext();
+    context
+        .getEnvironment()
+        .getPropertySources()
+        .addFirst(new MapPropertySource("test", properties));
+    context.register(TpM1AcquisitionConfiguration.class);
+    registerWriterCollaborators(context);
+    context.registerBean(
+        SnapshotAccess.class,
+        () ->
+            new SnapshotAccess(
+                id ->
+                    new AccessScope(Operation.STORE, id.value(), SOURCE, ACCOUNT, id.value(), null),
+                (scope, decision) -> {},
+                Clock.systemUTC()));
+    context.getBeanFactory().registerSingleton("acquisitionComposition", composition);
+    context.refresh();
+    return context;
+  }
+
+  private static String failureMessages(Throwable failure) {
+    StringBuilder messages = new StringBuilder();
+    for (Throwable current = failure; current != null; current = current.getCause()) {
+      messages
+          .append(current.getClass().getSimpleName())
+          .append(": ")
+          .append(current.getMessage())
+          .append('\n');
+    }
+    return messages.toString();
   }
 
   private static void assertFailClosedHost(AnnotationConfigApplicationContext context, Fixture f) {

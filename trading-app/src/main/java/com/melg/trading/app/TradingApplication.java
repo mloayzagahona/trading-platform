@@ -56,6 +56,10 @@ public class TradingApplication {
     application.addInitializers(context -> {
       Binder binder = Binder.get(context.getEnvironment());
       rejectUnknownKeys(binder, TradingProperties.PREFIX, TradingProperties.KNOWN_KEYS);
+      rejectUnknownKeys(
+          binder,
+          TpM1AcquisitionConfiguration.TP_M1_PREFIX,
+          TpM1AcquisitionConfiguration.TP_M1_KNOWN_KEYS);
       TradingProperties trading =
           binder.bindOrCreate(TradingProperties.PREFIX, TradingProperties.class);
       if (TradingProperties.TIMESCALEDB.equals(trading.profile())) {

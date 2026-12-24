@@ -23,6 +23,14 @@
       <groupId>${project.groupId}</groupId>
       <artifactId>trading-market-data</artifactId>
     </dependency>
+    <dependency>
+      <groupId>tools.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>tools.jackson.dataformat</groupId>
+      <artifactId>jackson-dataformat-yaml</artifactId>
+    </dependency>
     <!-- Analysis execution is composed by the application. -->
     <dependency>
       <groupId>${project.groupId}</groupId>

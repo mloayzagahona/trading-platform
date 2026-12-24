@@ -32,8 +32,38 @@ class P6StrictConfigurationTest {
   }
 
   @Test
+  void acceptsTpM1RightsManifestProperty() throws Exception {
+    OPENED.set(0);
+    java.nio.file.Path manifest = results.resolve("rights.yaml");
+    java.nio.file.Files.writeString(
+        manifest,
+        """
+        rights:
+          - reference: "REF-A"
+            source: "massive"
+            account: "account-a"
+            validFrom: "2026-11-03T00:00:00Z"
+            validUntil: "2027-11-24T00:00:00Z"
+        """);
+    try (var context =
+        TradingApplication.application()
+            .run(
+                "--trading.mode=BACKTEST",
+                "--trading.tp-m1.rights-manifest=" + manifest,
+                "--spring.main.sources=" + ProbeConfiguration.class.getName())) {
+      assertTrue(context.isActive());
+    }
+    assertEquals(1, OPENED.get());
+  }
+
+  @Test
   void unknownRootFieldRejectsBeforeCountingSourceOpens() throws Exception {
     assertUnknownFieldRejected("--trading.unknown-root-field=1", "unknown-root-field");
+  }
+
+  @Test
+  void unknownTpM1FieldRejectsBeforeCountingSourceOpens() throws Exception {
+    assertUnknownFieldRejected("--trading.tp-m1.rights-manfest=1", "rights-manfest");
   }
 
   @Test
