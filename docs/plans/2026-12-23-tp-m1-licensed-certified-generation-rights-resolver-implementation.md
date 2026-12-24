@@ -300,7 +300,7 @@ The body records: the spec (SPEC-M1-LCG-001) + plan paths; the OD-M1LCG-02 mecha
 
 Mirroring the 2.7 evidence doc's "gated licensed follow-up — recorded, NOT executed": the licensed certified generation requires, in addition to this resolver:
 
-1. **OD-M1LCG-01 ratified** (coverage route — owner: maintainer). The Nov 11–12 minutes are missing from the licensed Massive acquisition; a Massive-only full-window run still ends `MD_COVERAGE_UNRESOLVED`. The data-complete route runs through the Databento gap-fill, which per `BR-M1GAP-07`/`REQ-M1GAP-017` makes no G2-eligibility claim until gap-fill OD-1/OD-4 are ratified. **This plan assumes no route.**
+1. **OD-M1LCG-01 ratified** (coverage route — owner: maintainer). The Nov 11–12 minutes are missing from the licensed Massive acquisition; a Massive-only full-window run still ends `MD_COVERAGE_UNRESOLVED`. The data-complete route runs through the Databento gap-fill, which per `BR-M1GAP-07`/`REQ-M1GAP-017` makes no G2-eligibility claim until gap-fill OD-1/OD-4 are ratified. **This plan assumed no route; the maintainer ratified 2026-12-23 — route (a): certified generation = gap-fill-merged mixed-source dataset, with G2 remaining gated on gap-fill OD-1/OD-4 (`BR-M1LCG-04`).**
 2. **Full-window licensed acquisition** with warmup readiness extending to `2026-09-28` (task 2.3), under the authorized production host boundary.
 3. **Per-run authorization** under the 2.2 pattern (env-file API key, one attempt, sanitized evidence) — no standing authorization.
 4. The operator-maintained rights manifest (`data/licensed/`, gitignored) populated with the run's real rights reference + window.
@@ -309,7 +309,7 @@ Until then **G2 stays PENDING**. This resolver is the code prerequisite; it does
 
 ## Self-review
 
-- **Spec coverage:** REQ-M1LCG-001..007 + BR/INV mapped to Tasks 1–5; REQ-010/011 explicitly deferred to gated Part 2 (not implementable now — operator-gated + OD-M1LCG-01 open). No orphan requirements.
+- **Spec coverage:** REQ-M1LCG-001..007 + BR/INV mapped to Tasks 1–5; REQ-010/011 explicitly deferred to gated Part 2 (not implementable now — operator-gated; OD-M1LCG-01 since ratified 2026-12-23 route (a), but the Part 2 run is still not executed). No orphan requirements.
 - **Step scan:** each step is one action (write test / run / implement / verify); signatures + test names pinned; no step carries a transcript body.
 - **Type consistency:** `RightsManifestLoader.load`/`loadPinned` → `Map<String, PublicationEvidence.Rights>`; `ManifestRightsResolver.resolve` → `Optional<PublicationEvidence.Rights>`; `TpM1PublicationEvidence` sixth param `Function<String, Optional<PublicationEvidence.Rights>>`; consistent across Tasks 1–4.
 - **Review Focus:** all five failure modes pinned to a task + test (Review Focus list ↔ Tasks 1/3/4/5).

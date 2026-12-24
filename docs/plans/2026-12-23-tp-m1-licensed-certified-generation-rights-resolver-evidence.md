@@ -38,7 +38,7 @@
 | REQ-M1LCG-005 synthetic path preserved | Implemented | `syntheticGenerationPublishesToPinnedPublishedState` and the 2.7 pins remain green; `TpM1SyntheticFixtures.syntheticRightsResolver` uses a 100-year window |
 | REQ-M1LCG-006 single enforcement point | Implemented | `PublicationRequestValidator` unchanged; resolver performs no window arithmetic; loader rejects only structurally invalid windows |
 | REQ-M1LCG-007 manifest provenance pinning | Proposed, not binding | `loadPinned` implemented/tested; composition intentionally uses unpinned `load` (documented in plan/spec/runbook) |
-| REQ-M1LCG-010 / 011 licensed run and G2 evidence | Gated, not executed | Part 2 prerequisites recorded in the spec/plan; G2 remains PENDING; OD-M1LCG-01 OPEN |
+| REQ-M1LCG-010 / 011 licensed run and G2 evidence | Gated, not executed | Part 2 prerequisites recorded in the spec/plan; G2 remains PENDING; OD-M1LCG-01 ratified 2026-12-23 route (a), G2 gated on gap-fill OD-1/OD-4 |
 
 ## Review and remediation
 
@@ -70,9 +70,23 @@
 
 ## Residual gated work
 
-- Part 2 licensed certified generation remains unexecuted: OD-M1LCG-01 coverage route is OPEN,
-  full-window licensed acquisition with warmup readiness to `2026-09-28` is not run, per-run
-  operator authorization is required, and the operator manifest must be populated with real
-  rights. **G2 stays PENDING** until those complete.
-- Gap-fill landing (OD-5) and mixed-source Massive+Databento eligibility (OD-4) remain separate
-  open authorizations before TP-M1.5.
+**Recorded 2026-12-23 (maintainer decisions):**
+
+- **OD-M1LCG-01 (coverage route) RATIFIED** — route (a): the certified generation is a
+  gap-fill-merged mixed-source dataset. Per `BR-M1LCG-04`/`REQ-M1GAP-017`, this makes **no**
+  G2-eligibility claim until gap-fill OD-1/OD-4 are ratified; **G2 stays PENDING**.
+- **Per-run authorization constraint** — the licensed run requires its own per-run operator
+  authorization under the 2.2 pattern (env-file API key, one attempt, sanitized evidence); **no
+  standing authorization is granted**. Each licensed run is authorized separately.
+- **Rights manifest** — `data/licensed/rights-manifest.yaml` (gitignored) is created with the
+  pinned schema and a placeholder `account`; the real operator rights account and validity window
+  must be populated before the licensed run.
+
+**Still gated / not executed:**
+
+- Full-window licensed acquisition with warmup readiness to `2026-09-28` is not run.
+- Gap-fill landing (OD-5) was ratified 2026-12-24 (the maintainer landed the capability
+  themselves, `c076620`); mixed-source Massive+Databento eligibility (OD-4) remains a separate
+  open authorization before TP-M1.5.
+- **G2 stays PENDING** until all Part 2 prerequisites complete and the licensed certified
+  generation exists.
