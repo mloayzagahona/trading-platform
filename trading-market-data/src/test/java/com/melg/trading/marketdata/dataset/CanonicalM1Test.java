@@ -177,6 +177,38 @@ class CanonicalM1Test {
   }
 
   @Test
+  void absentLineageKeepsCanonicalArtifactsUnchanged() throws Exception {
+    Instant start = Instant.parse("2026-12-18T14:30:00Z");
+    Instant end = start.plusSeconds(60);
+    // The compatibility constructor (no lineage) yields metadata with null gap-fill.
+    MarketDataMetadata meta = metadataWithSchedule(start, end, SCHEDULE_HASH);
+    assertNull(meta.gapFill());
+    MinuteBar bar =
+        bar(
+            start,
+            new BigDecimal("1.00"),
+            new BigDecimal("1.50"),
+            new BigDecimal("0.75"),
+            new BigDecimal("1.25"),
+            100,
+            null,
+            null,
+            "massive");
+    String digest = CanonicalM1.write(artifact(), java.util.stream.Stream.of(bar), meta);
+    assertNotNull(digest);
+    Path manifestPath = artifact().resolve(CanonicalM1.MANIFEST_NAME);
+    Map<String, Object> manifest =
+        CanonicalM1.JSON.readValue(Files.readAllBytes(manifestPath), Map.class);
+    // Absent-lineage branch: the manifest carries no gap_fill section.
+    assertFalse(manifest.containsKey("gap_fill"));
+    // A repeated write reuses the same logical digest (deterministic legacy path).
+    assertEquals(digest, CanonicalM1.write(artifact(), java.util.stream.Stream.of(bar), meta));
+    // Round-trip preserves the absent-lineage state and the bar source.
+    List<MinuteBar> reopened = CanonicalM1.open(artifact(), meta).toList();
+    assertEquals("massive", reopened.getFirst().source());
+  }
+
+  @Test
   void manifestRecordsCalendarIdentity() throws Exception {
     Instant start = Instant.parse("2026-12-18T14:30:00Z");
     Instant end = start.plusSeconds(60);

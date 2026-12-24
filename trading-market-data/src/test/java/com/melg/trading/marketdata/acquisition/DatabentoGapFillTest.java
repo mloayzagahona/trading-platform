@@ -156,6 +156,53 @@ class DatabentoGapFillTest {
     assertEquals(AcquisitionException.Category.MD_RESPONSE_INVALID, hashError.category());
   }
 
+  @Test
+  void copyToIsWriteOnceAndRejectsDifferingEvidence() throws IOException {
+    var snapshot = DatabentoGapFill.read(writeSnapshot(List.of(row(1, 100, 100))));
+    Path root = base.resolve("write-once-root");
+    snapshot.copyTo(root);
+    // A repeat run holding byte-identical evidence succeeds and leaves the copy intact.
+    snapshot.copyTo(root);
+    assertTrue(Files.isRegularFile(root.resolve("gap-fill/snapshot/bars.csv")));
+    assertTrue(Files.isRegularFile(root.resolve("gap-fill/snapshot/metadata.json")));
+    assertTrue(Files.isRegularFile(root.resolve("gap-fill/snapshot/raw/window-1.dbn")));
+    // Differing bytes at the same target are rejected as archive divergence.
+    var differing = DatabentoGapFill.read(writeSnapshot(List.of(row(1, 100, 5))));
+    var error = assertThrows(AcquisitionException.class, () -> differing.copyTo(root));
+    assertEquals(AcquisitionException.Category.MD_ARCHIVE_INVALID, error.category());
+  }
+
+  @Test
+  void partialSnapshotCoverageBlocksCanonicalizationAndStaging() throws IOException {
+    Path root = base.resolve("partial-coverage-root");
+    var fixture = new AcquisitionRunnerTest.Fixture(root);
+    // Provider supplies only START; START+60 and START+120 stay open and unfetched.
+    fixture.reply =
+        q -> AcquisitionRunnerTest.page(q, List.of(AcquisitionRunnerTest.row(START, "100")), null);
+    // The snapshot fills only START+60, leaving START+120 unresolved.
+    Path snapshot = writeSnapshot(List.of(row(1, 100, 100)));
+    var outcome =
+        fixture
+            .runner(AcquisitionRunnerTest.DEADLINE, snapshot)
+            .collect(plan(), new DatasetId("dataset-1"));
+    assertEquals(
+        AcquisitionLifecycle.QUALITY_BLOCKED,
+        outcome.state(),
+        () -> outcome.category() + " " + outcome.reason());
+    assertEquals("MD_COVERAGE_UNRESOLVED", outcome.category());
+    assertEquals(0, fixture.stages);
+    // Canonicalization was blocked: no canonical manifest was produced.
+    Path artifacts = root.resolve("artifacts");
+    if (Files.exists(artifacts)) {
+      try (var walk = Files.walk(artifacts)) {
+        assertTrue(
+            walk.filter(Files::isRegularFile)
+                .noneMatch(path -> path.getFileName().toString().equals("manifest.json")),
+            "canonical manifest written despite unresolved coverage");
+      }
+    }
+  }
+
   private static MinuteBar existingBar(Instant start, String source) {
     return new MinuteBar(
         CONTRACT,
