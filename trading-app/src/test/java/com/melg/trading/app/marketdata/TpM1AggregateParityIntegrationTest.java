@@ -731,7 +731,11 @@ class TpM1AggregateParityIntegrationTest {
                 }));
     String again =
         guarded.generate(
-            outcome.staging().staged(), calendar, bounds.startInclusive(), bounds.endExclusive());
+            outcome.staging().staged(),
+            calendar,
+            TpM1SyntheticFixtures.ROOT,
+            bounds.startInclusive(),
+            bounds.endExclusive());
     assertEquals(stored, again, "a second preparation must return the stored attestation digest");
     assertEquals(
         stored,
@@ -792,6 +796,7 @@ class TpM1AggregateParityIntegrationTest {
                 guarded.generate(
                     outcome.staging().staged(),
                     calendar,
+                    TpM1SyntheticFixtures.ROOT,
                     bounds.startInclusive(),
                     bounds.endExclusive()));
     SnapshotException expected = AggregatePreparationErrors.parityMismatch();
@@ -1095,7 +1100,7 @@ class TpM1AggregateParityIntegrationTest {
     TradingDateBounds.Result bounds = TradingDateBounds.resolve(calendar, shape.tradingDates());
     List<CalendarDefinition> calendars =
         TpM1AggregateGeneration.hullDefinitions(
-            calendar, bounds.startInclusive(), bounds.endExclusive());
+            calendar, TpM1SyntheticFixtures.ROOT, bounds.startInclusive(), bounds.endExclusive());
     MarketDataMetadata metadata;
     List<MinuteBar> m1Rows;
     List<ControlledAggregateSql.Row> sqlRows;

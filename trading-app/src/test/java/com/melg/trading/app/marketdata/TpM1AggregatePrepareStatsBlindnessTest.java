@@ -91,7 +91,8 @@ class TpM1AggregatePrepareStatsBlindnessTest {
     TradingDateBounds.Result bounds = TradingDateBounds.resolve(calendar, shape.tradingDates());
     var closedThrough = bounds.endExclusive();
     List<CalendarDefinition> calendars =
-        TpM1AggregateGeneration.hullDefinitions(calendar, bounds.startInclusive(), closedThrough);
+        TpM1AggregateGeneration.hullDefinitions(
+            calendar, TpM1SyntheticFixtures.ROOT, bounds.startInclusive(), closedThrough);
     // The cap stays under D4DatabaseFixture's 60s JDBC socketTimeout so the timeout signature
     // stays authoritative; honest prepares run seconds at fixture scale (replay trail E1).
     assertTimeoutPreemptively(

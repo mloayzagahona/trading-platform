@@ -190,7 +190,7 @@ public final class TpM1AcquisitionHost {
     if ("DATA_ACCESS_DENIED".equals(result.category())) return denied();
     CollectionOutcome sanitized = TpM1StagingOutcome.sanitized(result);
     if (sanitized.state() != AcquisitionLifecycle.STAGED) return sanitized;
-    CollectionOutcome parity = aggregateParity.applyStaged(request, sanitized);
+    CollectionOutcome parity = aggregateParity.applyStaged(request, sanitized, collected.plan());
     if (parity.state() != AcquisitionLifecycle.STAGED) return parity;
     return publication == null
         ? TpM1PublicationEvidence.publicationFailed(parity)

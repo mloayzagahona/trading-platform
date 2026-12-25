@@ -319,7 +319,7 @@ class TpM1FrameVisibilityTest {
     TradingDateBounds.Result bounds = TradingDateBounds.resolve(calendar, shape.tradingDates());
     List<CalendarDefinition> calendars =
         TpM1AggregateGeneration.hullDefinitions(
-            calendar, bounds.startInclusive(), bounds.endExclusive());
+            calendar, TpM1SyntheticFixtures.ROOT, bounds.startInclusive(), bounds.endExclusive());
     MarketDataMetadata metadata;
     List<MinuteBar> m1Rows;
     List<ControlledAggregateSql.Row> sqlRows;

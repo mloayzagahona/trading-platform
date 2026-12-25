@@ -210,7 +210,8 @@ class TpM1AcquisitionHostAggregateWiringTest {
             8,
             "rights-ref-wiring-null-generation");
     CollectionOutcome result =
-        new TpM1AggregateParitySeam(null).applyStaged(request, stagedOutcome);
+        // generation is absent; the plan is never consulted when the seam fails closed first
+        new TpM1AggregateParitySeam(null).applyStaged(request, stagedOutcome, null);
     assertEquals(AcquisitionLifecycle.FAILED, result.state(), "null generation must fail closed");
     assertEquals("AGGREGATE_PARITY_INVALID", result.category());
     assertEquals("Aggregate preparation failed", result.reason());

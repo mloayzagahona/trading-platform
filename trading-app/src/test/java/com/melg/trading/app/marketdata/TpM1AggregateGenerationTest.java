@@ -36,11 +36,13 @@ class TpM1AggregateGenerationTest {
   /**
    * Synthetic November 2026 shape: an EDT session before the 2026-11-01 fallback, a session
    * straddling the switch (open 01:00 EDT, close 03:00 EST), EST sessions after it, and a
-   * Thanksgiving-shaped closure. Invented data only; no licensed payloads.
+   * Thanksgiving-shaped closure. Invented data only; no licensed payloads. The document id is
+   * exchange-level (CME), mirroring licensed calendar documents — the product root is supplied
+   * explicitly by the caller and must never be derived from the document id.
    */
   private static final String SYNTHETIC_CALENDAR =
       """
-      id: MNQ
+      id: CME
       version: synthetic-november-2026-v1
       exchangeTimeZone: America/New_York
       closedDates: ["2026-11-26"]
@@ -59,11 +61,12 @@ class TpM1AggregateGenerationTest {
     YamlExchangeCalendar calendar =
         CalendarLoader.loadPinned(file, TpM1SyntheticFixtures.sha256Hex(file));
 
-    List<CalendarDefinition> definitions = TpM1AggregateGeneration.definitions(calendar);
+    List<CalendarDefinition> definitions =
+        TpM1AggregateGeneration.definitions(calendar, TpM1SyntheticFixtures.ROOT);
 
     assertEquals(1, definitions.size());
     CalendarDefinition definition = definitions.getFirst();
-    assertEquals(calendar.id(), definition.root());
+    assertEquals(TpM1SyntheticFixtures.ROOT, definition.root());
     assertEquals(calendar.version(), definition.version());
     assertEquals(calendar.exchangeTimeZone(), definition.zone());
 
@@ -95,7 +98,10 @@ class TpM1AggregateGenerationTest {
     assertEquals(expectedDays, definition.days());
     assertEquals(
         CalendarDefinition.computeDigest(
-            calendar.id(), calendar.version(), calendar.exchangeTimeZone(), expectedDays),
+            TpM1SyntheticFixtures.ROOT,
+            calendar.version(),
+            calendar.exchangeTimeZone(),
+            expectedDays),
         definition.digest());
     assertEquals(definition.digest(), definition.computedDigest());
   }
@@ -122,11 +128,12 @@ class TpM1AggregateGenerationTest {
     Instant hullEnd = OffsetDateTime.parse("2026-11-27T00:00:00-05:00").toInstant();
 
     List<CalendarDefinition> definitions =
-        TpM1AggregateGeneration.hullDefinitions(calendar, hullStart, hullEnd);
+        TpM1AggregateGeneration.hullDefinitions(
+            calendar, TpM1SyntheticFixtures.ROOT, hullStart, hullEnd);
 
     assertEquals(1, definitions.size());
     CalendarDefinition definition = definitions.getFirst();
-    assertEquals(calendar.id(), definition.root());
+    assertEquals(TpM1SyntheticFixtures.ROOT, definition.root());
     assertEquals(calendar.version(), definition.version());
     assertEquals(zone, definition.zone());
 
@@ -239,7 +246,8 @@ class TpM1AggregateGenerationTest {
 
     // Digest parity: recomputed independently from the rebuilt day list, never hardcoded.
     assertEquals(
-        CalendarDefinition.computeDigest(calendar.id(), calendar.version(), zone, expectedDays),
+        CalendarDefinition.computeDigest(
+            TpM1SyntheticFixtures.ROOT, calendar.version(), zone, expectedDays),
         definition.digest());
     assertEquals(definition.digest(), definition.computedDigest());
   }
