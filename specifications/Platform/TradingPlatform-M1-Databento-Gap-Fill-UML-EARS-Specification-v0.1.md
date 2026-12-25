@@ -50,7 +50,7 @@ Operator (maintainer) — explicitly selects the `POC_UNLICENSED` policy, suppli
 
 ### 1.4 System boundary
 
-The TP-M1 acquisition pipeline inside the Trading Platform: `TpM1AcquisitionHost` → `TpM1Acquisition` → `AcquisitionRunner` (fetch → label reconciliation → quality report → **gap fill** → coverage assessment → canonicalization) → `TimescaleM1Stager` → database. Governance gates (`EntitlementGate`, purge/revocation, origin checks) are inside the boundary and are the object of the policy seam (REQ-M1GAP-001/013).
+The TP-M1 acquisition pipeline inside the Trading Platform: `TpM1AcquisitionHost` → `TpM1Acquisition` → `AcquisitionRunner` (fetch → label reconciliation → quality report → **gap fill** → coverage assessment → canonicalization) → `TimescaleM1Stager` → database. Governance gates (post-ruling: origin-authenticity + revocation checks, purge; the former `EntitlementGate` was retired by the 2026-12-24 ruling — see the S10 note) are inside the boundary and are the object of the policy seam (REQ-M1GAP-001/013).
 
 ### 1.5 Trigger
 
@@ -74,7 +74,7 @@ Associated requirement IDs in brackets; diagram SEQ-M1GAP-001 in §2.4.
 
 1. [REQ-M1GAP-001] The host composition resolves the acquisition policy; the default remains `STRICT` (compatibility constructors, S6 `TpM1AcquisitionComposition`:53,75). The gap-fill path requires explicit `POC_UNLICENSED`.
 2. [REQ-M1GAP-002] IF the policy is `STRICT` and the request carries a gap-fill snapshot directory, THEN the platform rejects the request before any fetch (S6 `TpM1AcquisitionHost`:85; `TpM1Acquisition`:163).
-3. [REQ-M1GAP-013] Under `POC_UNLICENSED`, the platform skips origin/scope/entitlement/purge/revocation gates and tolerates null governance collaborators (harness passes `purge=null`, S9), while still enforcing credentials, pinned-calendar loading and bounds, deadlines, composition completeness, coverage enforcement, and no-secret logging.
+3. [REQ-M1GAP-013] Under `POC_UNLICENSED`, the platform skips origin/scope/purge/revocation gates (the entitlement gate no longer exists — retired by the 2026-12-24 ruling, see the S10 note) and tolerates null governance collaborators (harness passes `purge=null`, S9), while still enforcing credentials, pinned-calendar loading and bounds, deadlines, composition completeness, coverage enforcement, and no-secret logging.
 4. [REQ-M1GAP-014] The platform creates a new acquisition root (`…-databento-fill`) and generates a fresh dataset UUID at run time; the task 2.2 root is not written.
 5. The platform fetches the same Massive window (paced, resumable, archive-before-checkpoint — inherited D3 invariants, unchanged by this specification).
 6. Label reconciliation runs and `data-quality.json` is written **before** the fill; it therefore records Massive-only observed counts (observed at S9: Nov 11 still 1,260) — the quality report is never rewritten by the fill (Derived from ordering, S6 `AcquisitionRunner`:112–114).
@@ -156,7 +156,7 @@ SEQ-M1GAP-002 — policy seam equivalence (what changes and what never changes u
 ```mermaid
 sequenceDiagram
     participant H as TpM1AcquisitionHost
-    participant G as Governance gates (origin/scope/entitlement/purge/revocation)
+    participant G as Governance gates (origin/scope/purge/revocation; entitlement gate retired 2026-12-24)
     participant C as Core checks (credentials/calendar/bounds/deadline/composition/coverage/no-secret-logging)
 
     H->>H: policy = composition.policy()
@@ -186,7 +186,7 @@ True initial state (validated by the platform at runtime, not assumed):
 
 1. A verified Databento snapshot exists in the documented layout with matching identities and self-consistent SHA-256 declarations (else EX-M1GAP-01/02).
 2. The pinned calendar loads and verifies against its expected digest (inherited `CalendarLoader.loadPinned`).
-3. Massive entitlement is active for the `ACQUIRE` scope over the requested historical range (G1; enforced in STRICT mode; under POC mode this precondition is *skipped by design* — OD-3 ratified 2026-12-24 approving this skip bounded to the harness + tests).
+3. Dataset access is authorized by possession of a valid vendor API key for the `ACQUIRE` scope over the requested historical range (per the 2026-12-24 rights-ceremony removal ruling; G1 records the account-scoped authorization; STRICT mode enforces the policy seam plus origin/revocation gates; under POC mode these checks are *skipped by design* — OD-3 ratified 2026-12-24 approving this skip bounded to the harness + tests).
 4. Local TimescaleDB is migrated (V007) and writer-ready for staging.
 5. The task 2.2 evidence root exists and will not be written (REQ-M1GAP-014).
 6. The policy was selected explicitly; `STRICT` remains the default everywhere except the throwaway harness and tests (REQ-M1GAP-001).
