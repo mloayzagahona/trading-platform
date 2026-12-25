@@ -702,7 +702,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--massive-env-file", type=Path, required=True, help="owner-only env file providing MASSIVE_API_KEY")
     parser.add_argument("--db-env-file", type=Path, help="owner-only env file with the four MARKET_DATA_DB_* passwords (execute)")
     parser.add_argument("--rights-reference", help="operator-supplied rights reference label for this run (required with --execute; recorded verbatim as a declared label)")
-    parser.add_argument("--dataset-id", help="operator-supplied dataset UUID for this run (required with --execute)")
+    parser.add_argument("--dataset-id", help="operator-supplied dataset UUID for this run (optional; recorded if provided)")
     parser.add_argument("--authorization", help="per-run authorization text: who/when/basis (required with --execute; BR-M1LCG-06)")
     parser.add_argument("--window-start", type=date.fromisoformat, help="inclusive trading-day window start (execute)")
     parser.add_argument("--window-end", type=date.fromisoformat, help="inclusive trading-day window end (execute)")
@@ -756,15 +756,9 @@ def main(argv: list[str] | None = None) -> int:
         gates_passed.append(f"snapshot: header ok; rows={rows} (expected {EXPECTED_SNAPSHOT_ROWS})")
 
         if args.execute:
-            for flag in ("rights_reference", "dataset_id", "authorization", "window_start", "window_end", "warmup_report", "acquisition_root", "harness", "harness_main", "db_env_file"):
+            for flag in ("rights_reference", "authorization", "window_start", "window_end", "warmup_report", "acquisition_root", "harness", "harness_main", "db_env_file"):
                 if getattr(args, flag) is None:
                     raise OperatorError(f"--execute requires --{flag.replace('_', '-')}")
-            uuid_pattern = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
-            if not re.fullmatch(uuid_pattern, args.dataset_id):
-                raise OperatorError(
-                    "--dataset-id must be the exact dataset UUID; a typo here would consume "
-                    "the single authorized attempt"
-                )
             gates_passed.append(
                 f"rights reference: '{args.rights_reference}' recorded as declared label "
                 "(manifest ceremony retired per 2026-12-24 maintainer ruling; runtime "
