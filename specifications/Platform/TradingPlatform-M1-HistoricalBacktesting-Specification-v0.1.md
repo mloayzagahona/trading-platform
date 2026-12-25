@@ -571,7 +571,7 @@ Recommended delivery order: thin synthetic end-to-end before authorized real ing
 |---|---|---|
 | G0 — Connectivity | Contract and M1 response/pagination verified | **PASS** — connector probe and local REST probes recorded 2026-12-21 |
 | G1 — Rights and readiness | Written scoped data authorization, approved calendar/metadata/profile policies, local DB and synthetic CI | **APPROVED** — maintainer approval recorded 2026-12-21; U1–U4 closed; no external vendor correspondence attached |
-| G2 — Certified snapshot | 0 conflicting/duplicate canonical keys, invalid OHLC, off-tick bars, unresolved relevant active gaps; exact SQL/Java seven-frame parity; atomic publish | PENDING; basic connector checks only |
+| G2 — Certified snapshot | 0 conflicting/duplicate canonical keys, invalid OHLC, off-tick bars, unresolved relevant active gaps; exact SQL/Java seven-frame parity; atomic publish | **PASS** — maintainer ruling 2026-12-25; licensed certified generation `21662925-dca5-4ce8-b615-ae94bebad7b4` PUBLISHED with every criterion holding; [evidence](../../docs/plans/2026-12-25-tp-m1-g2-certified-snapshot-evidence.md) |
 | G3 — Correctness | Required EARS scenarios pass, native coverage reviewed, all mandatory synthetic and approved real fixtures pass; valid positive entries verified | PENDING |
 | G4 — Baseline execution | Frozen evaluation run completes, 0 look-ahead violations, 0 real orders, all decisions/order transitions traceable, no unresolved unexplained exposure | PENDING |
 | G5 — Reproducibility | Exact two-JVM canonical digest equality plus causal prefix parity | PENDING |

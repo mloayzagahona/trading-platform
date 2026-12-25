@@ -45,7 +45,7 @@
 |---|---|---|---|
 | G0 Connectivity | Contract + M1 response/pagination verified | **PASS** — connector probe (58,635 bars, 0 invalid OHLC) + local REST probes 2026-12-21 (point-in-time contracts, 1-min aggregates, adjacent-slice continuity; live `next_url` not followed — continuation is stub-tested; see [preflight evidence](2026-12-21-tp-m1-preflight-evidence.md)) | TP-M1.0 ✓ |
 | G1 Rights & readiness | Written scoped authorization; approved calendar/metadata/profile policies; local DB; synthetic CI | **APPROVED** 2026-12-21 (rights approved per D-R5). No external vendor correspondence is attached. See the [G1 evidence](2026-12-21-tp-m1-g1-readiness-evidence.md), [calendar provenance](2026-12-21-tp-m1-calendar-provenance-evidence.md), and [task 1.7 implementation evidence](#task-17-implementation-evidence). | TP-M1.0 preflight |
-| G2 Certified snapshot | 0 canonical-key conflicts/invalid OHLC/off-tick/unresolved relevant gaps; 7-frame SQL/Java parity; atomic publish | PENDING | TP-M1.2 |
+| G2 Certified snapshot | 0 canonical-key conflicts/invalid OHLC/off-tick/unresolved relevant gaps; 7-frame SQL/Java parity; atomic publish | **PASS** — maintainer ruling 2026-12-25; licensed certified generation `21662925-dca5-4ce8-b615-ae94bebad7b4` PUBLISHED, every criterion holds; see [G2 evidence](2026-12-25-tp-m1-g2-certified-snapshot-evidence.md) | TP-M1.2 |
 | G3 Correctness | Mandatory synthetic + approved real fixtures pass; valid positive entries verified | PENDING — real fixtures blocked on D-R3 sourcing | TP-M1.4 |
 | G4 Baseline execution | Frozen November run completes; 0 look-ahead; 0 real orders; full traceability | PENDING | TP-M1.5 |
 | G5 Reproducibility | Two-JVM canonical digest equality + causal prefix parity | PENDING | TP-M1.6 |
