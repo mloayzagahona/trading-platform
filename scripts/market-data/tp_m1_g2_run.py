@@ -91,7 +91,7 @@ EXPECTED_CALENDAR_SHA256 = (
     "d4dba0e79604ab87464a2561aaf8e5dd6c912d24676d92effb9b044f1264d860"
 )
 WARMUP_EXTENSION_DATE = date(2026, 9, 28)  # SPEC-M1-LCG-001 section 4 precondition.
-GAPFILL_MINUTES = frozenset({"2026-11-11", "2026-11-12"})  # route (a) relevance.
+GAPFILL_MINUTES = frozenset({date(2026, 11, 11), date(2026, 11, 12)})  # route (a) relevance.
 EXPECTED_SNAPSHOT_ROWS = 180  # 120 (Nov 11) + 60 (Nov 12); EP-M1GAP-02 fixes scope.
 SNAPSHOT_HEADER = [
     "window",
