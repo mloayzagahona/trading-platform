@@ -10,7 +10,6 @@ import com.melg.trading.core.marketdata.SnapshotException;
 import com.melg.trading.core.marketdata.StagedDataset;
 import com.melg.trading.marketdata.MarketDataInputException;
 import com.melg.trading.marketdata.acquisition.D4LineageVerifier;
-import java.time.Clock;
 import java.util.Objects;
 import java.util.function.Function;
 
@@ -27,8 +26,7 @@ final class PublicationRequestValidator {
       SnapshotAccess access,
       DatabaseReadiness readiness,
       Function<DatasetId, AcquisitionPlan> trustedPlans,
-      D4LineageVerifier lineageVerifier,
-      Clock clock) {
+      D4LineageVerifier lineageVerifier) {
     if (profileId == null || profileId.isBlank()) {
       throw new SnapshotException("MD_PROFILE_INVALID", "profile is required");
     }
@@ -39,7 +37,7 @@ final class PublicationRequestValidator {
     try {
       scope = access.requireDataset(AccessScope.Operation.STORE, staged.id());
     } catch (DataAccessDeniedException exception) {
-      throw new SnapshotException("DATA_ACCESS_DENIED", "STORE entitlement denied");
+      throw new SnapshotException("DATA_ACCESS_DENIED", "STORE access denied");
     }
     try {
       readiness.verify();

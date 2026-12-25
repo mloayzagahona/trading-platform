@@ -147,6 +147,10 @@ class OperatorError(RuntimeError):
     """Raised when a gate fails closed or an operator input is invalid."""
 
 
+class HarnessFailure(RuntimeError):
+    """The harness itself failed (compile error, timeout) — exit code 2 per the documented contract."""
+
+
 # --- Sanitization helpers (pattern: local_db_readiness.py) ---
 
 
@@ -498,7 +502,7 @@ def run_harness(
         timeout=300,
     )
     if compile_result.returncode != 0:
-        raise OperatorError(
+        raise HarnessFailure(
             "harness compilation failed:\n"
             + excerpt(redact(compile_result.stdout + compile_result.stderr, []), max_lines=25)
         )
@@ -524,7 +528,7 @@ def run_harness(
         except subprocess.TimeoutExpired:
             proc.kill()
             proc.wait(timeout=30)
-            raise OperatorError(f"harness exceeded {timeout}s; killed; inspect {log_path}") from None
+            raise HarnessFailure(f"harness exceeded {timeout}s; killed; inspect {log_path}") from None
     return code, log_path
 
 
@@ -660,9 +664,9 @@ def write_report(run_dir: Path, record: dict, checks: list, warnings: list, log_
             "## Manual follow-ups (G2 evidence curation)",
             "",
             "1. Inspect the database: dataset_current pointer, PUBLISHED generation state,",
-            "   rights_account agreement with the declared --rights-reference label, and the",
-            "   six-component m1_coverage object (schema authority: Flyway V001-V009; this",
-            "   script does not guess SQL).",
+            "   rights_reference matching the declared --rights-reference label, rights_source/",
+            "   rights_account sanity-checked alongside, and the six-component m1_coverage",
+            "   object (schema authority: Flyway V001-V009; this script does not guess SQL).",
             "2. Evaluate the G2 flip against master M1 spec :574 and record the verdict;",
             "   G2 flips only if every criterion holds on the licensed run.",
             "3. Curate docs/plans/<date>-...-evidence.md from this record (sanitized).",
@@ -681,8 +685,17 @@ def write_report(run_dir: Path, record: dict, checks: list, warnings: list, log_
 # --- Main flow ---
 
 
+class _ContractParser(argparse.ArgumentParser):
+    """Usage errors exit 1 (operator/preflight error) so exit code 2 stays reserved for harness failures."""
+
+    def error(self, message: str) -> None:
+        self.print_usage(sys.stderr)
+        print(f"{self.prog}: error: {message}", file=sys.stderr)
+        raise SystemExit(1)
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = _ContractParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("--execute", action="store_true", help="after preflight, drive the harness (ONE attempt)")
@@ -904,6 +917,9 @@ def main(argv: list[str] | None = None) -> int:
             f"Record: {report}\nNext: the manual G2-evaluation and evidence-curation steps listed in the report."
         )
         return 0
+    except HarnessFailure as error:
+        print(f"tp_m1_g2_run harness failure: {error}", file=sys.stderr)
+        return 2
     except OperatorError as error:
         print(f"tp_m1_g2_run failed: {error}", file=sys.stderr)
         return 1
@@ -912,11 +928,29 @@ def main(argv: list[str] | None = None) -> int:
         try:
             append_ledger(
                 repo_root,
-                {"timestamp": datetime.now(timezone.utc).isoformat(), "mode": "execute", "outcome": "interrupted"},
+                {
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "mode": "execute" if args.execute else "preflight",
+                    "outcome": "interrupted",
+                },
             )
         except OSError:
             pass
         return 130
+    except Exception as error:  # fail-closed: every crash must still consume the one-attempt ledger budget
+        print(f"tp_m1_g2_run crashed: {error}", file=sys.stderr)
+        try:
+            append_ledger(
+                repo_root,
+                {
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "mode": "execute" if args.execute else "preflight",
+                    "outcome": "crashed",
+                },
+            )
+        except OSError:
+            pass
+        return 1
 
 
 if __name__ == "__main__":

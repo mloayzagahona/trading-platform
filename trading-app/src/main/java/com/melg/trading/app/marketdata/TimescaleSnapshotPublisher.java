@@ -74,7 +74,7 @@ public final class TimescaleSnapshotPublisher implements SnapshotPublisher {
   public DatasetId publish(String profileId, StagedDataset staged, PublicationEvidence evidence) {
     PublicationRequestValidator.Validated validated =
         PublicationRequestValidator.validate(
-            profileId, staged, evidence, access, readiness, trustedPlans, lineageVerifier, clock);
+            profileId, staged, evidence, access, readiness, trustedPlans, lineageVerifier);
     PublicationEvidence.Rights rights =
         new PublicationEvidence.Rights(
             evidence.rightsReference(), validated.scope().source(), validated.scope().account());

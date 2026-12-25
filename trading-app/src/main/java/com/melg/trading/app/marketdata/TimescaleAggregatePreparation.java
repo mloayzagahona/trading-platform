@@ -64,7 +64,7 @@ public final class TimescaleAggregatePreparation {
     try {
       scope = access.requireDataset(AccessScope.Operation.STORE, staged.id());
     } catch (DataAccessDeniedException exception) {
-      throw new SnapshotException("DATA_ACCESS_DENIED", "STORE entitlement denied");
+      throw new SnapshotException("DATA_ACCESS_DENIED", "STORE access denied");
     }
     try {
       readiness.verify();

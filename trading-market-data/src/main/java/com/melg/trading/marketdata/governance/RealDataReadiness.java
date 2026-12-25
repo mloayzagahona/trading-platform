@@ -6,7 +6,7 @@ import com.melg.trading.core.marketdata.DataAccessDeniedException.Reason;
 import java.time.Instant;
 import java.util.Objects;
 
-/** Requires rights for the requested operation and proof of purge before real-data use. */
+/** Requires authorized dataset access and proof of purge before real-data use. */
 public final class RealDataReadiness {
   private final LicensedAccessGate gate;
 

@@ -256,7 +256,7 @@ public final class TpM1AcquisitionHost {
     return new CollectionOutcome(
         AcquisitionLifecycle.AUTH_BLOCKED,
         "DATA_ACCESS_DENIED",
-        "Acquisition entitlement denied",
+        "Acquisition access denied",
         null,
         null,
         null,

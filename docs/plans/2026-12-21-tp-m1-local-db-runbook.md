@@ -230,11 +230,11 @@ Expected: `Tests run: 14, Failures: 0, Errors: 0, Skipped: 0`.
 ### TP-M1 writer rights manifest
 
 > **RETIRED 2026-12-24** — the 2026-12-24 maintainer ruling
-> ([ruling record](2026-12-24-tp-m1-rights-ceremony-removal-ruling.md)) retires the
-> rights-ceremony removal target: the `--trading.tp-m1.rights-manifest` property, the
-> `RightsManifestLoader`/`ManifestRightsResolver` wiring, and the window fields are
-> removed in the removal wave. This section is retained as the historical operator
-> record; after the wave lands, writers start and publish without any rights-manifest
+> ([ruling record](2026-12-24-tp-m1-rights-ceremony-removal-ruling.md)) removed the
+> platform's rights ceremony: the `--trading.tp-m1.rights-manifest` property, the
+> `RightsManifestLoader`/`ManifestRightsResolver` wiring, and the rights-window fields
+> were removed in the removal wave (commit `590eed5`). This section is retained as the
+> historical operator record; writers start and publish without any rights-manifest
 > configuration.
 
 The TP-M1 writer resolves publication rights from an operator-maintained YAML

@@ -185,7 +185,7 @@ public final class AcquisitionRunner {
         return operation.run();
       }
     } catch (DataAccessDeniedException e) {
-      return failure(AUTH_BLOCKED, "DATA_ACCESS_DENIED", "Acquisition entitlement denied");
+      return failure(AUTH_BLOCKED, "DATA_ACCESS_DENIED", "Acquisition access denied");
     } catch (AcquisitionException e) {
       return switch (e.category()) {
         case MD_DEADLINE -> failure(DEADLINE, e.category().name(), "Collection deadline reached");

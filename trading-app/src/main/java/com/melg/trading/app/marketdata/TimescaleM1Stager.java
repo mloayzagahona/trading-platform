@@ -34,11 +34,11 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Staging/reconcile runtime for canonical M1 artifacts. Re-verifies the artifact before any
- * database side effect, authorizes STORE entitlement, confirms V002 readiness, serializes attempts
- * per dataset ID, copies rows directly into the final {@code candle_1m} hypertable, and streams
- * stored rows back inside the same transaction before committing frozen metadata/evidence and a
- * matching attestation atomically. Never publishes, never writes {@code dataset_current}, never
- * exposes staged data to the reader.
+ * database side effect, authorizes STORE access, confirms V002 readiness, serializes attempts per
+ * dataset ID, copies rows directly into the final {@code candle_1m} hypertable, and streams stored
+ * rows back inside the same transaction before committing frozen metadata/evidence and a matching
+ * attestation atomically. Never publishes, never writes {@code dataset_current}, never exposes
+ * staged data to the reader.
  *
  * <p>Java-side access decisions use the injected {@link Clock}, while the database revocation gate
  * uses the database wall clock; production clocks must stay synchronized.
@@ -177,7 +177,7 @@ public final class TimescaleM1Stager implements DatasetStager {
     try {
       requireAccess(id);
     } catch (RuntimeException ex) {
-      return StagingResult.rejected("DATA_ACCESS_DENIED", "STORE entitlement denied");
+      return StagingResult.rejected("DATA_ACCESS_DENIED", "STORE access denied");
     }
     try {
       readiness.verify();

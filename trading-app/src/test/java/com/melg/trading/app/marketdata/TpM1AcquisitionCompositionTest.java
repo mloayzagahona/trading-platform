@@ -605,7 +605,7 @@ class TpM1AcquisitionCompositionTest {
   }
 
   @Test
-  void validCompositionRunsAcquisitionAndPreservesRightsManifest() throws Exception {
+  void validCompositionRunsAcquisitionAndPreservesRightsLabel() throws Exception {
     try (var stub = new StubMarketDataServer()) {
       var f = new Fixture();
       respondWithSuccess(stub);
