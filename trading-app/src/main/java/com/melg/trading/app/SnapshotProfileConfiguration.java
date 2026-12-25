@@ -82,7 +82,6 @@ class SnapshotProfileConfiguration {
         access,
         resolved.trustedPlans(),
         new D4LineageVerifier(resolved.acquisitionRoot(), revocations),
-        resolved.rightsLookup(),
         resolved.clock());
   }
 }

@@ -133,12 +133,7 @@ class CanonicalCsvSnapshotRepositoryTest {
   }
 
   private static Rights rights() {
-    return new Rights(
-        RIGHTS_REFERENCE,
-        SOURCE,
-        ACCOUNT,
-        Instant.parse("2026-12-01T00:00:00Z"),
-        Instant.parse("2027-12-31T00:00:00Z"));
+    return new Rights(RIGHTS_REFERENCE, SOURCE, ACCOUNT);
   }
 
   private static String manifestDigest(Path root, DatasetId id) throws Exception {

@@ -21,9 +21,7 @@ final class CsvTargetBindingVerifier {
     if (!Objects.equals(dbMetadata.sourceIdentity(), csvMetadata.sourceIdentity())
         || !Objects.equals(dbMetadata.rightsReference(), csvMetadata.rightsReference())
         || !Objects.equals(dbMetadata.rightsSource(), csvMetadata.rightsSource())
-        || !Objects.equals(dbMetadata.rightsAccount(), csvMetadata.rightsAccount())
-        || !Objects.equals(dbMetadata.rightsValidFrom(), csvMetadata.rightsValidFrom())
-        || !Objects.equals(dbMetadata.rightsValidUntil(), csvMetadata.rightsValidUntil())) {
+        || !Objects.equals(dbMetadata.rightsAccount(), csvMetadata.rightsAccount())) {
       throw conflict("CSV target rights binding differs from committed database");
     }
     if (!calendarMap(dbMetadata.calendars()).equals(calendarMap(csvMetadata.calendars()))) {

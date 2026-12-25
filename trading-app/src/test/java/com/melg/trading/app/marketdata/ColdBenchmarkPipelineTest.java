@@ -14,7 +14,7 @@ import com.melg.trading.core.marketdata.AcquisitionPlan;
 import com.melg.trading.core.marketdata.CalendarDefinition;
 import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.PublicationEvidence;
-import com.melg.trading.core.marketdata.PublicationEvidence.Rights;
+import com.melg.trading.core.marketdata.RevocationGate;
 import com.melg.trading.core.marketdata.RollPolicy;
 import com.melg.trading.core.marketdata.RollPolicy.Candidate;
 import com.melg.trading.core.marketdata.RollPolicy.CutoffKind;
@@ -28,8 +28,8 @@ import com.melg.trading.marketdata.acquisition.RawPageArchive;
 import com.melg.trading.marketdata.calendar.CalendarSession;
 import com.melg.trading.marketdata.calendar.TradingInterval;
 import com.melg.trading.marketdata.calendar.YamlExchangeCalendar;
-import com.melg.trading.marketdata.governance.EntitlementGate;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
+import com.melg.trading.marketdata.governance.OriginRevocationGate;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
@@ -41,7 +41,6 @@ import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.UUID;
@@ -79,7 +78,7 @@ class ColdBenchmarkPipelineTest {
     var time = new ColdSyntheticProvider.Time();
     var provider = new ColdSyntheticProvider(root.resolve("pacing"), time);
     var calls = new AtomicInteger();
-    var gate = new EntitlementGate(scope -> Origin.SYNTHETIC, (scope, at) -> Optional.empty());
+    var gate = new OriginRevocationGate(scope -> Origin.SYNTHETIC, RevocationGate.NONE);
     var scope =
         new AccessScope(
             AccessScope.Operation.ACQUIRE,
@@ -120,7 +119,7 @@ class ColdBenchmarkPipelineTest {
   }
 
   private ExecutionOutcome execute(ColdSyntheticProvider provider, Clock clock, Instant deadline) {
-    var gate = new EntitlementGate(scope -> Origin.SYNTHETIC, (scope, at) -> Optional.empty());
+    var gate = new OriginRevocationGate(scope -> Origin.SYNTHETIC, RevocationGate.NONE);
     var plan =
         new AcquisitionPlanner(
                 gate, clock, deadline, SOURCE, ACCOUNT, "rights-ref-1", plannerCalendar())
@@ -248,17 +247,8 @@ class ColdBenchmarkPipelineTest {
               policy.digest(),
               roll,
               projection.projectionDigest());
-      var rights =
-          new Rights(
-              APPROVAL, SOURCE, ACCOUNT, plan.windowStart(), Instant.parse("2027-12-31T00:00:00Z"));
       return new TimescaleSnapshotPublisher(
-              writer,
-              readiness,
-              access,
-              dataset -> plan,
-              lineage,
-              reference -> Optional.of(rights),
-              clock)
+              writer, readiness, access, dataset -> plan, lineage, clock)
           .publish(PROFILE, staged, evidence);
     }
   }

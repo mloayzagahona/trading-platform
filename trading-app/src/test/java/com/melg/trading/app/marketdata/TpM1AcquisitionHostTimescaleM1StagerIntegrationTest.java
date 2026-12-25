@@ -8,12 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.melg.trading.app.DatabaseReadiness;
 import com.melg.trading.core.marketdata.AccessScope;
 import com.melg.trading.core.marketdata.AccessScope.Operation;
-import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
 import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.StagingResult;
 import com.melg.trading.marketdata.acquisition.AcquisitionLifecycle;
-import com.melg.trading.marketdata.governance.EntitlementEvidence;
-import com.melg.trading.marketdata.governance.EntitlementLookup;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
 import com.melg.trading.marketdata.governance.PurgeEvidence;
 import com.melg.trading.marketdata.governance.PurgeEvidence.LocationResult;
@@ -34,8 +31,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Optional;
-import java.util.Set;
 import java.util.TimeZone;
 import java.util.concurrent.atomic.AtomicLong;
 import javax.sql.DataSource;
@@ -124,7 +119,6 @@ class TpM1AcquisitionHostTimescaleM1StagerIntegrationTest {
   void hostCollectStagesIntoRealTimescaleStagerWithRightsFlow() throws Exception {
     var clock = new VirtualClock();
     var monotonic = new AtomicLong();
-    var expiresAt = clock.instant().plusSeconds(3_000_000);
     Path base = dir.resolve("case");
     Path root = base.resolve("acquisition");
     Path pacing = base.resolve("pacing");
@@ -137,28 +131,10 @@ class TpM1AcquisitionHostTimescaleM1StagerIntegrationTest {
         CALENDAR_YAML.replaceFirst("^id: [^\n]*", "id: " + TpM1SyntheticFixtures.ROOT));
     String calendarDigest = digest(calendarFile);
 
-    // Record every scope the host and the real stager ask to authorize, and deny any scope
-    // whose source/account does not match the approved rights so a rights-flow regression fails
-    // staging instead of passing silently.
+    // Record every scope the host and the real stager ask to authorize, and answer an unverified
+    // origin for any scope whose source/account does not match the manifest rights so a
+    // rights-flow regression fails staging instead of passing silently.
     List<AccessScope> scopesSeen = new ArrayList<>();
-    EntitlementLookup lookup =
-        (scope, now) -> {
-          scopesSeen.add(scope);
-          if (!ACCOUNT.equals(scope.account()) || !SOURCE.equals(scope.source())) {
-            return Optional.empty();
-          }
-          return Optional.of(
-              new EntitlementEvidence(
-                  "synthetic-host-writer-test",
-                  ACCOUNT,
-                  SOURCE,
-                  Set.of(Operation.ACQUIRE, Operation.STORE),
-                  Set.of(DATASET_ID),
-                  new PlannedRange(START, END),
-                  START,
-                  expiresAt,
-                  true));
-        };
 
     try (var stub = new StubMarketDataServer()) {
       respondWithSuccess(stub);
@@ -166,8 +142,12 @@ class TpM1AcquisitionHostTimescaleM1StagerIntegrationTest {
           new TpM1AcquisitionComposition(
               root,
               pacing,
-              scope -> Origin.LICENSED,
-              lookup,
+              scope -> {
+                scopesSeen.add(scope);
+                return ACCOUNT.equals(scope.account()) && SOURCE.equals(scope.source())
+                    ? Origin.LICENSED
+                    : Origin.UNKNOWN;
+              },
               id -> {},
               (metadata, gate, stagerClock) ->
                   new TimescaleM1Stager(

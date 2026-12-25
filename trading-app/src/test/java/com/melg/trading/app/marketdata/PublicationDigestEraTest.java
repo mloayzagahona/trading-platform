@@ -7,12 +7,11 @@ import com.melg.trading.core.marketdata.CoverageAssessment;
 import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.PublicationEvidence;
 import com.melg.trading.core.marketdata.StagedDataset;
-import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
 /**
  * Digest-era pins for the F1 fold-in (SPEC-M1-PUB-001 REQ-M1PUB-012/013): the content digest hashes
- * all six coverage components under a self-describing v2 era prefix at both prefix sites.
+ * all six coverage components under a self-describing v3 era prefix at both prefix sites.
  */
 class PublicationDigestEraTest {
 
@@ -47,8 +46,8 @@ class PublicationDigestEraTest {
   }
 
   @Test
-  void eraPrefixIsV2AtBothSites() {
-    assertEquals("d4-snapshot-evidence/v2\n", PublicationContentDigest.EVIDENCE_PREFIX);
+  void eraPrefixIsV3AtBothSites() {
+    assertEquals("d4-snapshot-evidence/v3\n", PublicationContentDigest.EVIDENCE_PREFIX);
     assertEquals(PublicationContentDigest.EVIDENCE_PREFIX, PublicationPayloads.EVIDENCE_PREFIX);
   }
 
@@ -88,11 +87,6 @@ class PublicationDigestEraTest {
   }
 
   private static PublicationEvidence.Rights rights() {
-    return new PublicationEvidence.Rights(
-        "REF-ERA-PIN",
-        "massive",
-        "synthetic-account",
-        Instant.parse("2026-12-01T00:00:00Z"),
-        Instant.parse("9999-12-31T23:59:59Z"));
+    return new PublicationEvidence.Rights("REF-ERA-PIN", "massive", "synthetic-account");
   }
 }

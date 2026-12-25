@@ -4,7 +4,6 @@ import com.melg.trading.core.marketdata.DataAccessGate;
 import com.melg.trading.core.marketdata.DatasetStager;
 import com.melg.trading.core.marketdata.MarketDataMetadata;
 import com.melg.trading.core.marketdata.RevocationGate;
-import com.melg.trading.marketdata.governance.EntitlementLookup;
 import com.melg.trading.marketdata.governance.InputOriginVerifier;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -21,7 +20,6 @@ public record TpM1AcquisitionComposition(
     Path acquisitionRoot,
     Path pacingDirectory,
     InputOriginVerifier originVerifier,
-    EntitlementLookup entitlementLookup,
     RevocationGate revocationGate,
     StagerFactory stagerFactory,
     Clock clock,
@@ -29,12 +27,11 @@ public record TpM1AcquisitionComposition(
     Environment environment,
     TpM1AcquisitionPolicy policy) {
 
-  /** Strict composition for existing nine-argument callers. */
+  /** Strict composition for existing eight-argument callers. */
   public TpM1AcquisitionComposition(
       Path acquisitionRoot,
       Path pacingDirectory,
       InputOriginVerifier originVerifier,
-      EntitlementLookup entitlementLookup,
       RevocationGate revocationGate,
       StagerFactory stagerFactory,
       Clock clock,
@@ -44,7 +41,6 @@ public record TpM1AcquisitionComposition(
         acquisitionRoot,
         pacingDirectory,
         originVerifier,
-        entitlementLookup,
         revocationGate,
         stagerFactory,
         clock,
@@ -58,7 +54,6 @@ public record TpM1AcquisitionComposition(
       Path acquisitionRoot,
       Path pacingDirectory,
       InputOriginVerifier originVerifier,
-      EntitlementLookup entitlementLookup,
       RevocationGate revocationGate,
       StagerFactory stagerFactory,
       Clock clock) {
@@ -66,7 +61,6 @@ public record TpM1AcquisitionComposition(
         acquisitionRoot,
         pacingDirectory,
         originVerifier,
-        entitlementLookup,
         revocationGate,
         stagerFactory,
         clock,

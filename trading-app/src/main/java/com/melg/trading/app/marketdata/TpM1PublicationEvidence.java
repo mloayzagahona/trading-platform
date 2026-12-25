@@ -20,8 +20,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
-import java.util.function.Function;
 import javax.sql.DataSource;
 
 /**
@@ -38,12 +36,9 @@ import javax.sql.DataSource;
  *
  * <p>The publisher is constructed per publish call because the validator's trusted plan and STORE
  * scope are run-scoped for TP-M1: the plan is frozen per collection, and the account and rights
- * reference come from the request. The rights resolver is injected at composition — the production
- * path supplies the authoritative manifest-backed resolver with real validity windows
- * (SPEC-M1-LCG-001), and an unresolvable reference fails closed through the validator rather than
- * being self-attested. The roll policy is derived from the plan's single contract candidate ({@link
- * com.melg.trading.marketdata.acquisition.SingleContractPlanner} plans are always single
- * candidate), so the degenerate attestation always matches the frozen contract.
+ * reference come from the request. The roll policy is derived from the plan's single contract
+ * candidate ({@link com.melg.trading.marketdata.acquisition.SingleContractPlanner} plans are always
+ * single candidate), so the degenerate attestation always matches the frozen contract.
  */
 public final class TpM1PublicationEvidence {
   static final String PUBLICATION_INVALID = "PUBLICATION_INVALID";
@@ -56,7 +51,6 @@ public final class TpM1PublicationEvidence {
   private final RevocationGate revocations;
   private final Clock clock;
   private final D4LineageVerifier lineageVerifier;
-  private final Function<String, Optional<PublicationEvidence.Rights>> rightsResolver;
   private final ControlledAggregateSql aggregateSql = new ControlledAggregateSql();
   private final ControlledRollSql rollSql = new ControlledRollSql();
 
@@ -65,14 +59,12 @@ public final class TpM1PublicationEvidence {
       DatabaseReadiness readiness,
       RevocationGate revocations,
       Path acquisitionRoot,
-      Clock clock,
-      Function<String, Optional<PublicationEvidence.Rights>> rightsResolver) {
+      Clock clock) {
     this.source = Objects.requireNonNull(source, "source");
     this.readiness = Objects.requireNonNull(readiness, "readiness");
     this.revocations = Objects.requireNonNull(revocations, "revocations");
     this.clock = Objects.requireNonNull(clock, "clock");
     this.lineageVerifier = new D4LineageVerifier(acquisitionRoot, revocations);
-    this.rightsResolver = Objects.requireNonNull(rightsResolver, "rightsResolver");
   }
 
   CollectionOutcome applyStaged(
@@ -86,7 +78,7 @@ public final class TpM1PublicationEvidence {
       PublicationEvidence evidence = assemble(request, dataset, plan, policy);
       DatasetId published =
           new TimescaleSnapshotPublisher(
-                  source, readiness, access, id -> plan, lineageVerifier, rightsResolver, clock)
+                  source, readiness, access, id -> plan, lineageVerifier, clock)
               .publish(PROFILE_ID, dataset, evidence);
       return staged.withPublishedDatasetId(published);
     } catch (RuntimeException exception) {

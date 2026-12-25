@@ -14,10 +14,10 @@ import com.melg.trading.core.marketdata.DataAccessDeniedException;
 import com.melg.trading.core.marketdata.DataAccessDeniedException.Reason;
 import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.RevocationCoordinator;
+import com.melg.trading.core.marketdata.RevocationGate;
 import com.melg.trading.core.marketdata.RevocationScope;
-import com.melg.trading.marketdata.governance.EntitlementEvidence;
-import com.melg.trading.marketdata.governance.EntitlementGate;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
+import com.melg.trading.marketdata.governance.OriginRevocationGate;
 import com.melg.trading.marketdata.governance.PurgeEvidence;
 import com.melg.trading.marketdata.governance.PurgeEvidence.Outcome;
 import com.melg.trading.marketdata.governance.PurgeInventory;
@@ -30,7 +30,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
@@ -126,34 +125,32 @@ class DatasetPurgeCommandTest {
     assertEquals(Outcome.FAILED, failure.outcome());
     assertEquals("PURGE_ACTION_FAILED", failure.failureCategory());
     assertFalse(evidence.toString().contains("sentinel"));
-    assertThrows(
-        DataAccessDeniedException.class,
-        () ->
-            readiness(approval(SCOPE.datasetId().value(), NOW.plusSeconds(1), true))
-                .require(ACCESS, evidence, NOW));
+    assertThrows(DataAccessDeniedException.class, () -> readiness().require(ACCESS, evidence, NOW));
   }
 
   @Test
-  void readinessRequiresExactVerifiedApprovalAndCompleteEvidence() {
+  void readinessEnforcesOriginRevocationAndCompletePurgeEvidence() {
     var evidence = completeCommand(location -> {}).terminate(ACCESS, NOW);
     assertTrue(evidence.complete());
-    for (var approval :
-        List.of(
-            Optional.<EntitlementEvidence>empty(),
-            approval(SCOPE.datasetId().value(), NOW, true),
-            approval("different-dataset", NOW.plusSeconds(1), true),
-            approval(SCOPE.datasetId().value(), NOW.plusSeconds(1), false))) {
-      assertThrows(
-          DataAccessDeniedException.class,
-          () -> readiness(approval).require(ACCESS, evidence, NOW));
-    }
-    var authorized = readiness(approval(SCOPE.datasetId().value(), NOW.plusSeconds(1), true));
+    var authorized = readiness();
     authorized.require(ACCESS, evidence, NOW);
     assertThrows(DataAccessDeniedException.class, () -> authorized.require(ACCESS, null, NOW));
     assertThrows(
         DataAccessDeniedException.class,
         () ->
             authorized.require(ACCESS, new PurgeEvidence(SCOPE.datasetId(), NOW, List.of()), NOW));
+    var revoked =
+        new RealDataReadiness(
+            new OriginRevocationGate(
+                scope -> Origin.LICENSED,
+                datasetId -> {
+                  throw new DataAccessDeniedException(Reason.REVOKED);
+                }));
+    assertThrows(DataAccessDeniedException.class, () -> revoked.require(ACCESS, evidence, NOW));
+    var unverified =
+        new RealDataReadiness(
+            new OriginRevocationGate(scope -> Origin.UNKNOWN, RevocationGate.NONE));
+    assertThrows(DataAccessDeniedException.class, () -> unverified.require(ACCESS, evidence, NOW));
     var denial = new DataAccessDeniedException(Reason.INVALID_REQUEST);
     var rejecting =
         new RealDataReadiness((scope, at) -> {
@@ -171,7 +168,7 @@ class DatasetPurgeCommandTest {
     var evidence = command(new PurgeInventory(missingKind), location -> {}).terminate(ACCESS, NOW);
     assertFalse(evidence.complete());
     assertTrue(evidence.recoverableCopyRemains());
-    var authorized = readiness(approval(SCOPE.datasetId().value(), NOW.plusSeconds(1), true));
+    var authorized = readiness();
     assertThrows(DataAccessDeniedException.class, () -> authorized.require(ACCESS, evidence, NOW));
   }
 
@@ -183,7 +180,7 @@ class DatasetPurgeCommandTest {
             Operation.STORE, "request", "source", "account", different.datasetId().value(), null);
     var evidence = completeCommand(location -> {}).terminate(differentAccess, NOW);
     assertTrue(evidence.complete());
-    var authorized = readiness(approval(SCOPE.datasetId().value(), NOW.plusSeconds(1), true));
+    var authorized = readiness();
     assertThrows(DataAccessDeniedException.class, () -> authorized.require(ACCESS, evidence, NOW));
     assertFalse(evidence.toString().contains("protected-dataset-sentinel"));
   }
@@ -278,12 +275,7 @@ class DatasetPurgeCommandTest {
   void readinessRejectsSyntheticOriginEvenWithCompletePurgeEvidence() {
     var evidence = completeCommand(location -> {}).terminate(ACCESS, NOW);
     assertTrue(evidence.complete());
-    var synthetic =
-        new EntitlementGate(
-            scope -> Origin.SYNTHETIC,
-            (scope, now) -> {
-              throw new AssertionError("synthetic path accessed licensed evidence");
-            });
+    var synthetic = new OriginRevocationGate(scope -> Origin.SYNTHETIC, RevocationGate.NONE);
     var denied =
         assertThrows(
             DataAccessDeniedException.class,
@@ -314,23 +306,8 @@ class DatasetPurgeCommandTest {
     assertThrows(DataAccessDeniedException.class, () -> revocations.requireActive(datasetId));
   }
 
-  private static RealDataReadiness readiness(Optional<EntitlementEvidence> approval) {
+  private static RealDataReadiness readiness() {
     return new RealDataReadiness(
-        new EntitlementGate(scope -> Origin.LICENSED, (scope, at) -> approval));
-  }
-
-  private static Optional<EntitlementEvidence> approval(
-      String dataset, Instant expiry, boolean retention) {
-    return Optional.of(
-        new EntitlementEvidence(
-            "reviewed",
-            "account",
-            "source",
-            Set.of(Operation.STORE),
-            Set.of(dataset),
-            null,
-            NOW.minusSeconds(1),
-            expiry,
-            retention));
+        new OriginRevocationGate(scope -> Origin.LICENSED, RevocationGate.NONE));
   }
 }

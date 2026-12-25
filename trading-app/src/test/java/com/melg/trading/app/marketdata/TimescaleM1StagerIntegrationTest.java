@@ -3,7 +3,6 @@ package com.melg.trading.app.marketdata;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.melg.trading.app.DatabaseReadiness;
-import com.melg.trading.core.marketdata.AccessScope.Operation;
 import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
 import com.melg.trading.core.marketdata.AcquisitionPlan;
 import com.melg.trading.core.marketdata.AcquisitionPlan.ContractCandidate;
@@ -12,15 +11,15 @@ import com.melg.trading.core.marketdata.DataAccessGate;
 import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.HistoricalMarketDataProvider;
 import com.melg.trading.core.marketdata.RawPage;
+import com.melg.trading.core.marketdata.RevocationGate;
 import com.melg.trading.core.marketdata.StagingResult;
 import com.melg.trading.marketdata.acquisition.AcquisitionCheckpoint;
 import com.melg.trading.marketdata.acquisition.AcquisitionLifecycle;
 import com.melg.trading.marketdata.acquisition.AcquisitionRunner;
 import com.melg.trading.marketdata.acquisition.CollectionOutcome;
 import com.melg.trading.marketdata.acquisition.RawPageArchive;
-import com.melg.trading.marketdata.governance.EntitlementEvidence;
-import com.melg.trading.marketdata.governance.EntitlementGate;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
+import com.melg.trading.marketdata.governance.OriginRevocationGate;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -33,8 +32,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Optional;
-import java.util.Set;
 import java.util.TimeZone;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -111,21 +108,10 @@ class TimescaleM1StagerIntegrationTest {
     DatasetId second = new DatasetId("aaaa0000-0000-0000-0000-000000000022");
     var clock = Clock.fixed(START, ZoneOffset.UTC);
     var gate =
-        new EntitlementGate(
+        new OriginRevocationGate(
             scope ->
                 scope.datasetId().equals(scope.inputReference()) ? Origin.LICENSED : Origin.UNKNOWN,
-            (scope, now) ->
-                Optional.of(
-                    new EntitlementEvidence(
-                        "synthetic-writer-test",
-                        "acct",
-                        "massive",
-                        Set.of(Operation.STORE),
-                        Set.of(first.value(), second.value()),
-                        null,
-                        START,
-                        START.plusSeconds(1),
-                        true)));
+            RevocationGate.NONE);
     var writer = writerSource();
     var runner =
         new AcquisitionRunner(

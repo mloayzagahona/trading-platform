@@ -14,6 +14,7 @@ import com.melg.trading.core.marketdata.HistoricalMarketDataProvider.MinuteQuery
 import com.melg.trading.core.marketdata.MarketDataPageProvider;
 import com.melg.trading.core.marketdata.PublicationEvidence;
 import com.melg.trading.core.marketdata.RawPage;
+import com.melg.trading.core.marketdata.RevocationGate;
 import com.melg.trading.core.marketdata.RollPolicy;
 import com.melg.trading.core.marketdata.RollPolicy.Candidate;
 import com.melg.trading.core.marketdata.RollPolicy.CutoffKind;
@@ -31,8 +32,8 @@ import com.melg.trading.marketdata.calendar.TradingInterval;
 import com.melg.trading.marketdata.calendar.YamlExchangeCalendar;
 import com.melg.trading.marketdata.csv.CsvBarReader;
 import com.melg.trading.marketdata.csv.CsvBarRow;
-import com.melg.trading.marketdata.governance.EntitlementGate;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
+import com.melg.trading.marketdata.governance.OriginRevocationGate;
 import com.melg.trading.marketdata.instruments.InstrumentMetadata;
 import com.melg.trading.marketdata.instruments.InstrumentMetadataLoader;
 import java.math.BigDecimal;
@@ -49,7 +50,6 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 
 /** Publishes a local synthetic CSV fixture through the real D4 pipeline for parity tests. */
@@ -226,13 +226,6 @@ public final class CsvFixtureSnapshot implements AutoCloseable {
             + calendar.digest()
             + "|"
             + calendar.zone().getId();
-    PublicationEvidence.Rights rights =
-        new PublicationEvidence.Rights(
-            RIGHTS_REFERENCE,
-            SOURCE,
-            ACCOUNT,
-            start.minusSeconds(86400),
-            end.plusSeconds(31536000));
     PublicationEvidence evidence =
         new PublicationEvidence(
             RIGHTS_REFERENCE,
@@ -252,8 +245,6 @@ public final class CsvFixtureSnapshot implements AutoCloseable {
             access,
             Map.of(datasetId, plan)::get,
             new D4LineageVerifier(acquisitionRoot),
-            reference ->
-                reference.equals(RIGHTS_REFERENCE) ? Optional.of(rights) : Optional.empty(),
             Clock.fixed(now, ZoneOffset.UTC));
     if (!datasetId.equals(publisher.publish(profile, staged, evidence))) {
       throw new IllegalStateException("fixture publication failed");
@@ -291,8 +282,8 @@ public final class CsvFixtureSnapshot implements AutoCloseable {
     return new CalendarDefinition(root, yaml.version(), digest, yaml.exchangeTimeZone(), days);
   }
 
-  private static EntitlementGate syntheticGate() {
-    return new EntitlementGate(scope -> Origin.SYNTHETIC, (scope, now) -> Optional.empty());
+  private static OriginRevocationGate syntheticGate() {
+    return new OriginRevocationGate(scope -> Origin.SYNTHETIC, RevocationGate.NONE);
   }
 
   private String singleString(String sql) throws SQLException {

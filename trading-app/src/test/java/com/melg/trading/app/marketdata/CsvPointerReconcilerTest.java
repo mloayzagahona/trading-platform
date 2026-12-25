@@ -14,14 +14,15 @@ import com.melg.trading.core.marketdata.DataAccessDeniedException.Reason;
 import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.MinuteBar;
 import com.melg.trading.core.marketdata.PublicationEvidence.Rights;
+import com.melg.trading.core.marketdata.RevocationGate;
 import com.melg.trading.core.marketdata.RollPolicy;
 import com.melg.trading.core.marketdata.SnapshotException;
 import com.melg.trading.core.marketdata.SnapshotHandle;
 import com.melg.trading.core.marketdata.SnapshotRepository;
 import com.melg.trading.marketdata.dataset.CanonicalCsvSnapshotRepository;
 import com.melg.trading.marketdata.dataset.DerivativeCsvPointer;
-import com.melg.trading.marketdata.governance.EntitlementGate;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
+import com.melg.trading.marketdata.governance.OriginRevocationGate;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -30,7 +31,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.UUID;
@@ -452,13 +452,7 @@ class CsvPointerReconcilerTest {
 
       rewriteManifest(manifestPath, Map.of("rightsReference", "other-rights"));
       Rights rights = fixture.rights();
-      Rights changedRights =
-          new Rights(
-              "other-rights",
-              rights.source(),
-              rights.account(),
-              rights.validFrom(),
-              rights.validUntil());
+      Rights changedRights = new Rights("other-rights", rights.source(), rights.account());
       CanonicalCsvSnapshotRepository.Inputs rightsInputs =
           new CanonicalCsvSnapshotRepository.Inputs(
               fixture.profile(),
@@ -623,8 +617,8 @@ class CsvPointerReconcilerTest {
         });
   }
 
-  private static EntitlementGate syntheticGate() {
-    return new EntitlementGate(scope -> Origin.SYNTHETIC, (scope, now) -> Optional.empty());
+  private static OriginRevocationGate syntheticGate() {
+    return new OriginRevocationGate(scope -> Origin.SYNTHETIC, RevocationGate.NONE);
   }
 
   @SuppressWarnings("unchecked")

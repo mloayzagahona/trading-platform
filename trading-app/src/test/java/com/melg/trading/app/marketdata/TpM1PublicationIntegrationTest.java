@@ -33,10 +33,8 @@ import com.melg.trading.marketdata.acquisition.AcquisitionRunner;
 import com.melg.trading.marketdata.acquisition.CollectionOutcome;
 import com.melg.trading.marketdata.acquisition.D4LineageVerifier;
 import com.melg.trading.marketdata.acquisition.RawPageArchive;
-import com.melg.trading.marketdata.governance.EntitlementEvidence;
-import com.melg.trading.marketdata.governance.EntitlementGate;
-import com.melg.trading.marketdata.governance.EntitlementLookup;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
+import com.melg.trading.marketdata.governance.OriginRevocationGate;
 import com.melg.trading.marketdata.governance.PurgeEvidence;
 import com.melg.trading.marketdata.governance.PurgeEvidence.LocationResult;
 import com.melg.trading.marketdata.governance.PurgeEvidence.Outcome;
@@ -61,13 +59,9 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
 import java.util.TimeZone;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -498,261 +492,6 @@ class TpM1PublicationIntegrationTest {
   }
 
   /**
-   * REQ-M1LCG-002 / Review Focus #1 pin: an unresolvable rights reference fails closed through the
-   * injected resolver — the validator rejects with {@code "rights evidence missing"} and the seam
-   * returns {@code PUBLICATION_INVALID} while the committed staging and parity evidence survive, so
-   * a generation can never self-attest rights it cannot resolve.
-   */
-  @Test
-  void unknownRightsReferenceFailsClosedWithoutPublication() throws Exception {
-    var shape =
-        TpM1SyntheticFixtures.withRootId(
-            TpM1SyntheticFixtures.sessionRange(LocalDate.parse("2026-10-26"), 10),
-            TpM1SyntheticFixtures.ROOT);
-    var dataset = new DatasetId("bbbb0000-0000-0000-0000-000000000b04");
-    var resolverCalls = new AtomicInteger();
-    var outcome =
-        collect(
-            shape,
-            dataset,
-            "rights-ref-integration-unresolved",
-            generationFor(dataset),
-            ALLOW_REVOCATIONS,
-            true,
-            reference -> {
-              resolverCalls.incrementAndGet();
-              return Optional.empty();
-            });
-
-    assertEquals(1, resolverCalls.get(), "the injected resolver must be invoked exactly once");
-    assertEquals(
-        AcquisitionLifecycle.FAILED,
-        outcome.state(),
-        () -> outcome.category() + " " + outcome.reason());
-    assertEquals(TpM1PublicationEvidence.PUBLICATION_INVALID, outcome.category());
-    assertEquals(TpM1PublicationEvidence.SANITIZED_REASON, outcome.reason());
-    assertNull(outcome.publishedDatasetId(), "a fail-closed rights leg must not publish");
-    assertNotNull(outcome.staging(), "the committed staging must survive the rights failure");
-    assertEquals(
-        StagingResult.Status.STAGED,
-        outcome.staging().status(),
-        () -> outcome.staging().category() + " " + outcome.staging().reason());
-    assertNotNull(outcome.aggregateParityDigest(), "the parity seam ran before the rights check");
-
-    try (Connection connection = adminConnection()) {
-      assertEquals(
-          "STAGED",
-          TpM1SyntheticFixtures.generationState(connection, dataset),
-          "the committed staging survives a rights fail-closed");
-      assertEquals(
-          0L,
-          TpM1SyntheticFixtures.currentPointers(connection, dataset),
-          "a fail-closed rights leg must not move the pointer");
-      assertEquals(
-          0,
-          count(
-              "SELECT count(*) FROM market_data.dataset_snapshot_evidence WHERE dataset_id = '"
-                  + dataset.value()
-                  + "'::uuid"),
-          "a fail-closed rights leg must not write evidence");
-    }
-  }
-
-  /**
-   * REQ-M1LCG-004 / Review Focus #3 pin: a resolver that throws fails closed through the
-   * validator's {@code "rights evidence unavailable"} branch — the seam returns {@code
-   * PUBLICATION_INVALID} with the sanitized fixed reason and writes no publication, never leaking
-   * the resolver's failure or self-attesting rights.
-   */
-  @Test
-  void resolverFailureFailsClosedWithoutPublication() throws Exception {
-    var shape =
-        TpM1SyntheticFixtures.withRootId(
-            TpM1SyntheticFixtures.sessionRange(LocalDate.parse("2026-10-26"), 10),
-            TpM1SyntheticFixtures.ROOT);
-    var dataset = new DatasetId("bbbb0000-0000-0000-0000-000000000b05");
-    var resolverCalls = new AtomicInteger();
-    var outcome =
-        collect(
-            shape,
-            dataset,
-            "rights-ref-integration-throwing",
-            generationFor(dataset),
-            ALLOW_REVOCATIONS,
-            true,
-            reference -> {
-              resolverCalls.incrementAndGet();
-              throw new IllegalStateException("resolver-failure-sentinel");
-            });
-
-    assertEquals(1, resolverCalls.get(), "the injected resolver must be invoked exactly once");
-    assertEquals(
-        AcquisitionLifecycle.FAILED,
-        outcome.state(),
-        () -> outcome.category() + " " + outcome.reason());
-    assertEquals(TpM1PublicationEvidence.PUBLICATION_INVALID, outcome.category());
-    assertEquals(TpM1PublicationEvidence.SANITIZED_REASON, outcome.reason());
-    assertFalse(
-        outcome.reason().contains("resolver-failure-sentinel"),
-        "the resolver failure must not leak into the sanitized reason");
-    assertNull(outcome.publishedDatasetId(), "a throwing resolver must not publish");
-    assertNotNull(outcome.staging(), "the committed staging must survive the resolver failure");
-
-    try (Connection connection = adminConnection()) {
-      assertEquals(
-          "STAGED",
-          TpM1SyntheticFixtures.generationState(connection, dataset),
-          "the committed staging survives a resolver fail-closed");
-      assertEquals(
-          0L,
-          TpM1SyntheticFixtures.currentPointers(connection, dataset),
-          "a throwing resolver must not move the pointer");
-      assertEquals(
-          0,
-          count(
-              "SELECT count(*) FROM market_data.dataset_snapshot_evidence WHERE dataset_id = '"
-                  + dataset.value()
-                  + "'::uuid"),
-          "a throwing resolver must not write evidence");
-    }
-  }
-
-  /**
-   * A manifest-backed resolver whose entry is expired still fails closed: the publication validator
-   * rejects the out-of-window rights with {@code PUBLICATION_INVALID} and no publication state is
-   * written.
-   */
-  @Test
-  void manifestBackedExpiredRightsFailsClosedWithoutPublication() throws Exception {
-    Path manifest = dir.resolve("manifest-expired-rights.yaml");
-    Files.writeString(
-        manifest,
-        """
-        rights:
-          - reference: "manifest-expired-rights"
-            source: "%s"
-            account: "%s"
-            validFrom: "2020-01-01T00:00:00Z"
-            validUntil: "2021-01-01T00:00:00Z"
-        """
-            .formatted(TpM1SyntheticFixtures.SOURCE, TpM1SyntheticFixtures.ACCOUNT));
-    var loaded = RightsManifestLoader.load(manifest);
-    var shape =
-        TpM1SyntheticFixtures.withRootId(
-            TpM1SyntheticFixtures.sessionRange(LocalDate.parse("2026-10-26"), 10),
-            TpM1SyntheticFixtures.ROOT);
-    var dataset = new DatasetId("bbbb0000-0000-0000-0000-000000000b06");
-    var resolverCalls = new AtomicInteger();
-    var resolver = new ManifestRightsResolver(loaded);
-    var outcome =
-        collect(
-            shape,
-            dataset,
-            "manifest-expired-rights",
-            generationFor(dataset),
-            ALLOW_REVOCATIONS,
-            true,
-            reference -> {
-              resolverCalls.incrementAndGet();
-              return resolver.resolve(reference);
-            });
-
-    assertEquals(1, resolverCalls.get(), "the manifest resolver must be invoked exactly once");
-    assertEquals(
-        AcquisitionLifecycle.FAILED,
-        outcome.state(),
-        () -> outcome.category() + " " + outcome.reason());
-    assertEquals(TpM1PublicationEvidence.PUBLICATION_INVALID, outcome.category());
-    assertEquals(TpM1PublicationEvidence.SANITIZED_REASON, outcome.reason());
-    assertNull(outcome.publishedDatasetId(), "an expired manifest right must not publish");
-    assertNotNull(outcome.staging(), "the committed staging must survive the rights failure");
-    assertEquals(
-        StagingResult.Status.STAGED,
-        outcome.staging().status(),
-        () -> outcome.staging().category() + " " + outcome.staging().reason());
-    assertNotNull(outcome.aggregateParityDigest(), "the parity seam ran before the rights check");
-
-    try (Connection connection = adminConnection()) {
-      assertEquals(
-          "STAGED",
-          TpM1SyntheticFixtures.generationState(connection, dataset),
-          "the committed staging survives an expired rights fail-closed");
-      assertEquals(
-          0L,
-          TpM1SyntheticFixtures.currentPointers(connection, dataset),
-          "an expired rights fail-closed must not move the pointer");
-      assertEquals(
-          0,
-          count(
-              "SELECT count(*) FROM market_data.dataset_snapshot_evidence WHERE dataset_id = '"
-                  + dataset.value()
-                  + "'::uuid"),
-          "an expired rights fail-closed must not write evidence");
-    }
-  }
-
-  /**
-   * REQ-M1LCG-001 / AC-M1LCG-001 pin: a valid rights manifest entry loaded through the
-   * manifest-backed resolver publishes through the host seam to a pinned PUBLISHED generation whose
-   * evidence carries the manifest's real rights window.
-   */
-  @Test
-  void manifestBackedValidRightsPublishesToPinnedPublishedState() throws Exception {
-    Path manifest = dir.resolve("manifest-valid-rights.yaml");
-    Files.writeString(
-        manifest,
-        """
-        rights:
-          - reference: "manifest-valid-rights"
-            source: "%s"
-            account: "%s"
-            validFrom: "2020-01-01T00:00:00Z"
-            validUntil: "2126-12-31T00:00:00Z"
-        """
-            .formatted(TpM1SyntheticFixtures.SOURCE, TpM1SyntheticFixtures.ACCOUNT));
-    var loaded = RightsManifestLoader.load(manifest);
-    var shape =
-        TpM1SyntheticFixtures.withRootId(
-            TpM1SyntheticFixtures.sessionRange(LocalDate.parse("2026-10-26"), 10),
-            TpM1SyntheticFixtures.ROOT);
-    var dataset = new DatasetId("bbbb0000-0000-0000-0000-000000000b07");
-    var outcome =
-        collect(
-            shape,
-            dataset,
-            "manifest-valid-rights",
-            generationFor(dataset),
-            ALLOW_REVOCATIONS,
-            true,
-            new ManifestRightsResolver(loaded)::resolve);
-
-    assertEquals(
-        AcquisitionLifecycle.PUBLISHED,
-        outcome.state(),
-        () -> outcome.category() + " " + outcome.reason());
-    assertEquals(dataset, outcome.publishedDatasetId());
-
-    try (Connection connection = adminConnection()) {
-      assertEquals(
-          "PUBLISHED",
-          TpM1SyntheticFixtures.generationState(connection, dataset),
-          "the generation row must be PUBLISHED");
-      assertEquals(
-          1L,
-          TpM1SyntheticFixtures.currentPointers(connection, dataset),
-          "exactly one dataset_current pointer must target the dataset");
-      String json = new ControlledSnapshotSql().metadataJson(connection, dataset.value());
-      assertNotNull(json, "the published evidence JSON must be readable");
-      SnapshotMetadata decoded = SnapshotMetadataCodec.decode(json);
-      assertEquals("manifest-valid-rights", decoded.rightsReference());
-      assertEquals(TpM1SyntheticFixtures.SOURCE, decoded.rightsSource());
-      assertEquals(TpM1SyntheticFixtures.ACCOUNT, decoded.rightsAccount());
-      assertEquals(Instant.parse("2020-01-01T00:00:00Z"), decoded.rightsValidFrom());
-      assertEquals(Instant.parse("2126-12-31T00:00:00Z"), decoded.rightsValidUntil());
-    }
-  }
-
-  /**
    * REQ-M1PUB-006 / AC-M1PUB-005 upstream pin (2.6 interaction): unresolved eligible coverage
    * blocks the run under {@code MD_COVERAGE_UNRESOLVED} before canonicalization — no artifact, no
    * stage, no publication attempt. Host-level pin mirroring {@code
@@ -814,20 +553,16 @@ class TpM1PublicationIntegrationTest {
   static Stream<Arguments> incompleteEvidenceCases() {
     return Stream.of(
         Arguments.of("missing lineage", "lineage", "lineage evidence mismatch"),
-        Arguments.of("missing attestation", "attestation", "publication evidence invalid"),
-        Arguments.of("unresolved rights", "unresolved-rights", "rights evidence missing"),
-        Arguments.of("out-of-window rights", "out-of-window-rights", "rights evidence invalid"),
-        Arguments.of("not-yet-valid rights", "not-yet-valid-rights", "rights evidence invalid"),
-        Arguments.of("throwing rights resolver", "throwing-rights", "rights evidence unavailable"));
+        Arguments.of("missing attestation", "attestation", "publication evidence invalid"));
   }
 
   /**
    * REQ-M1PUB-006/008 / AC-M1PUB-005 pin: defective validator-category evidence on the TP-M1
    * assembly rejects publication with {@code MD_SNAPSHOT_INVALID} and zero mutation. The lineage
-   * and rights defects reject pre-transaction inside {@link PublicationRequestValidator} (the exact
-   * sanitized reasons are asserted); the attestation defect rejects through the V006 {@code
-   * publish_snapshot} stored-vs-evidence equality (rolled back, zero mutation) — the enforcement
-   * point the D4 matrix pins. Mirrors {@code
+   * defect rejects pre-transaction inside {@link PublicationRequestValidator} (the exact sanitized
+   * reason is asserted); the attestation defect rejects through the V006 {@code publish_snapshot}
+   * stored-vs-evidence equality (rolled back, zero mutation) — the enforcement point the D4 matrix
+   * pins. Mirrors {@code
    * TimescaleSnapshotPublicationTest.rejectsIncompleteEvidenceWithoutMutation}.
    */
   @ParameterizedTest(name = "{0}")
@@ -838,16 +573,7 @@ class TpM1PublicationIntegrationTest {
     Prepared control = prepared(acquisitionRoot, "control-" + mutation);
     Prepared candidate = prepared(acquisitionRoot, "candidate-" + mutation);
     String profile = "tp-m1-validator-" + mutation;
-    TimescaleSnapshotPublisher publisher =
-        switch (mutation) {
-          case "out-of-window-rights" ->
-              publisher(acquisitionRoot, plans(control, candidate), expiredRightsLookup());
-          case "not-yet-valid-rights" ->
-              publisher(acquisitionRoot, plans(control, candidate), notYetValidRightsLookup());
-          case "throwing-rights" ->
-              publisher(acquisitionRoot, plans(control, candidate), throwingRightsLookup());
-          default -> publisher(acquisitionRoot, plans(control, candidate));
-        };
+    TimescaleSnapshotPublisher publisher = publisher(acquisitionRoot, plans(control, candidate));
     assertEquals(control.id(), publisher.publish(profile, control.staged(), control.evidence()));
 
     PublicationEvidence original = candidate.evidence();
@@ -891,10 +617,6 @@ class TpM1PublicationIntegrationTest {
                   original.policyDigest(),
                   original.rollAttestationDigest(),
                   original.eligibilityDigest());
-          case "unresolved-rights" -> withRightsReference(original, "unknown-rights-reference");
-          case "out-of-window-rights" -> withRightsReference(original, "tp-m1-expired-rights");
-          case "not-yet-valid-rights" -> withRightsReference(original, "tp-m1-future-rights");
-          case "throwing-rights" -> withRightsReference(original, "tp-m1-throwing-rights");
           default -> throw new AssertionError(mutation);
         };
     SnapshotException failure =
@@ -956,118 +678,6 @@ class TpM1PublicationIntegrationTest {
     }
   }
 
-  /** Copies {@code original} with a different rights reference (all other components intact). */
-  private static PublicationEvidence withRightsReference(
-      PublicationEvidence original, String rightsReference) {
-    return new PublicationEvidence(
-        rightsReference,
-        original.lineage(),
-        original.scheduleVersion(),
-        original.scheduleHash(),
-        original.calendarDigest(),
-        original.mappingDigest(),
-        original.parityDigest(),
-        original.policyDigest(),
-        original.rollAttestationDigest(),
-        original.eligibilityDigest());
-  }
-
-  /**
-   * A rights lookup whose {@code tp-m1-expired-rights} entry carries a window that closed before
-   * the pinned clock — the out-of-window validator branch; the valid entry keeps the control
-   * publication working.
-   */
-  private Function<String, Optional<PublicationEvidence.Rights>> expiredRightsLookup() {
-    PublicationEvidence.Rights valid = controlRights();
-    PublicationEvidence.Rights expired =
-        new PublicationEvidence.Rights(
-            "tp-m1-expired-rights",
-            SOURCE,
-            ACCOUNT,
-            NOW.minusSeconds(86_400),
-            NOW.minusSeconds(3_600));
-    return reference -> {
-      if (reference.equals(RIGHTS_REFERENCE)) {
-        return Optional.of(valid);
-      }
-      if (reference.equals("tp-m1-expired-rights")) {
-        return Optional.of(expired);
-      }
-      return Optional.empty();
-    };
-  }
-
-  /**
-   * A rights lookup whose {@code tp-m1-future-rights} entry opens after the pinned clock — the
-   * not-yet-valid validator branch; the control entry keeps the control publication working.
-   */
-  private Function<String, Optional<PublicationEvidence.Rights>> notYetValidRightsLookup() {
-    PublicationEvidence.Rights valid = controlRights();
-    PublicationEvidence.Rights future =
-        new PublicationEvidence.Rights(
-            "tp-m1-future-rights",
-            SOURCE,
-            ACCOUNT,
-            NOW.plusSeconds(86_400),
-            NOW.plusSeconds(172_800));
-    return reference -> {
-      if (reference.equals(RIGHTS_REFERENCE)) {
-        return Optional.of(valid);
-      }
-      if (reference.equals("tp-m1-future-rights")) {
-        return Optional.of(future);
-      }
-      return Optional.empty();
-    };
-  }
-
-  /**
-   * A rights lookup that throws for {@code tp-m1-throwing-rights} — the unavailable rights
-   * validator branch; the control entry keeps the control publication working.
-   */
-  private Function<String, Optional<PublicationEvidence.Rights>> throwingRightsLookup() {
-    PublicationEvidence.Rights valid = controlRights();
-    return reference -> {
-      if (reference.equals(RIGHTS_REFERENCE)) {
-        return Optional.of(valid);
-      }
-      if (reference.equals("tp-m1-throwing-rights")) {
-        throw new IllegalStateException("resolver failure sentinel");
-      }
-      return Optional.empty();
-    };
-  }
-
-  /** Control rights window far enough in the future to outlive the database {@code now()}. */
-  private static PublicationEvidence.Rights controlRights() {
-    return new PublicationEvidence.Rights(
-        RIGHTS_REFERENCE,
-        SOURCE,
-        ACCOUNT,
-        Instant.parse("2020-01-01T00:00:00Z"),
-        Instant.parse("2126-12-31T00:00:00Z"));
-  }
-
-  /** The publisher harness with an injected rights lookup (the out-of-window matrix leg). */
-  private TimescaleSnapshotPublisher publisher(
-      Path acquisitionRoot,
-      Map<DatasetId, AcquisitionPlan> plans,
-      Function<String, Optional<PublicationEvidence.Rights>> rights) {
-    return new TimescaleSnapshotPublisher(
-        writerSource(),
-        new DatabaseReadiness(writerSource(), WRITER),
-        new SnapshotAccess(
-            datasetId ->
-                new AccessScope(
-                    Operation.STORE, datasetId.value(), SOURCE, ACCOUNT, datasetId.value(), null),
-            syntheticGate(),
-            Clock.fixed(NOW, ZoneOffset.UTC)),
-        plans::get,
-        new D4LineageVerifier(acquisitionRoot),
-        rights,
-        Clock.fixed(NOW, ZoneOffset.UTC));
-  }
-
   private static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
   private static final Instant START = Instant.parse("2026-12-18T14:30:00Z");
   private static final Instant END = START.plusSeconds(120);
@@ -1117,8 +727,8 @@ class TpM1PublicationIntegrationTest {
     }
   }
 
-  private static EntitlementGate syntheticGate() {
-    return new EntitlementGate(scope -> Origin.SYNTHETIC, (scope, now) -> Optional.empty());
+  private static OriginRevocationGate syntheticGate() {
+    return new OriginRevocationGate(scope -> Origin.SYNTHETIC, RevocationGate.NONE);
   }
 
   private static SnapshotAccess accessFor(String id) {
@@ -1260,11 +870,6 @@ class TpM1PublicationIntegrationTest {
     return plans;
   }
 
-  private Function<String, Optional<PublicationEvidence.Rights>> rightsLookup() {
-    PublicationEvidence.Rights rights = controlRights();
-    return reference -> reference.equals(RIGHTS_REFERENCE) ? Optional.of(rights) : Optional.empty();
-  }
-
   private TimescaleSnapshotPublisher publisher(
       Path acquisitionRoot, Map<DatasetId, AcquisitionPlan> plans) {
     return new TimescaleSnapshotPublisher(
@@ -1278,7 +883,6 @@ class TpM1PublicationIntegrationTest {
             Clock.fixed(NOW, ZoneOffset.UTC)),
         plans::get,
         new D4LineageVerifier(acquisitionRoot),
-        rightsLookup(),
         Clock.fixed(NOW, ZoneOffset.UTC));
   }
 
@@ -1310,22 +914,6 @@ class TpM1PublicationIntegrationTest {
       RevocationGate revocations,
       boolean withPublication)
       throws Exception {
-    return collect(shape, dataset, rightsReference, generation, revocations, withPublication, null);
-  }
-
-  /**
-   * The seven-arg form lets a fail-closed leg inject a custom rights resolver; a null resolver
-   * selects the synthetic self-consistent one built from the request.
-   */
-  private CollectionOutcome collect(
-      TpM1SyntheticFixtures.Shape shape,
-      DatasetId dataset,
-      String rightsReference,
-      TpM1AggregateGeneration generation,
-      RevocationGate revocations,
-      boolean withPublication,
-      Function<String, Optional<PublicationEvidence.Rights>> rightsResolver)
-      throws Exception {
     Path base = dir.resolve(dataset.value());
     Path root = base.resolve("acquisition");
     Path pacing = base.resolve("pacing");
@@ -1334,19 +922,6 @@ class TpM1PublicationIntegrationTest {
     Files.writeString(calendarFile, shape.calendarYaml());
     var clock = new PacedRequestsTest.VirtualClock();
     var monotonic = new AtomicLong();
-    EntitlementLookup lookup =
-        (scope, now) ->
-            Optional.of(
-                new EntitlementEvidence(
-                    "synthetic-publication-integration-test",
-                    TpM1SyntheticFixtures.ACCOUNT,
-                    TpM1SyntheticFixtures.SOURCE,
-                    Set.of(Operation.ACQUIRE, Operation.STORE),
-                    Set.of(dataset.value()),
-                    new PlannedRange(shape.windowStart(), shape.windowEnd()),
-                    shape.windowStart(),
-                    clock.instant().plusSeconds(3_000_000),
-                    true));
     try (var stub = new StubMarketDataServer()) {
       shape.serve(stub);
       var composition =
@@ -1354,7 +929,6 @@ class TpM1PublicationIntegrationTest {
               root,
               pacing,
               scope -> Origin.LICENSED,
-              lookup,
               id -> {},
               (metadata, stagerGate, stagerClock) ->
                   new TimescaleM1Stager(
@@ -1400,10 +974,6 @@ class TpM1PublicationIntegrationTest {
               Arrays.stream(PurgeInventory.Kind.values())
                   .map(kind -> new LocationResult(kind.name(), kind, Outcome.REMOVED, null))
                   .toList());
-      Function<String, Optional<PublicationEvidence.Rights>> effectiveRightsResolver =
-          rightsResolver != null
-              ? rightsResolver
-              : TpM1SyntheticFixtures.syntheticRightsResolver(request);
       TpM1AcquisitionHost host =
           withPublication
               ? new TpM1AcquisitionHost(
@@ -1414,8 +984,7 @@ class TpM1PublicationIntegrationTest {
                       new DatabaseReadiness(writerSource(), WRITER),
                       revocations,
                       root,
-                      clock,
-                      effectiveRightsResolver))
+                      clock))
               : new TpM1AcquisitionHost(composition, generation);
       return host.collect(request, purge);
     }

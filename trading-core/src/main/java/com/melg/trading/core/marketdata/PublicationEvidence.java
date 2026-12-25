@@ -1,6 +1,5 @@
 package com.melg.trading.core.marketdata;
 
-import java.time.Instant;
 import java.util.Objects;
 
 /** Verifiable generation evidence package required for atomic snapshot publication. */
@@ -47,14 +46,11 @@ public record PublicationEvidence(
     }
   }
 
-  public record Rights(
-      String reference, String source, String account, Instant validFrom, Instant validUntil) {
+  public record Rights(String reference, String source, String account) {
     public Rights {
       Objects.requireNonNull(reference, "reference");
       Objects.requireNonNull(source, "source");
       Objects.requireNonNull(account, "account");
-      Objects.requireNonNull(validFrom, "validFrom");
-      Objects.requireNonNull(validUntil, "validUntil");
     }
   }
 

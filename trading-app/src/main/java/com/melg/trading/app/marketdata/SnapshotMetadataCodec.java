@@ -5,6 +5,7 @@ import static com.melg.trading.app.marketdata.SnapshotJsonFields.bool;
 import static com.melg.trading.app.marketdata.SnapshotJsonFields.corrupt;
 import static com.melg.trading.app.marketdata.SnapshotJsonFields.coverage;
 import static com.melg.trading.app.marketdata.SnapshotJsonFields.instant;
+import static com.melg.trading.app.marketdata.SnapshotJsonFields.nullableInstant;
 import static com.melg.trading.app.marketdata.SnapshotJsonFields.nullableLong;
 import static com.melg.trading.app.marketdata.SnapshotJsonFields.nullableText;
 import static com.melg.trading.app.marketdata.SnapshotJsonFields.objectField;
@@ -106,8 +107,8 @@ final class SnapshotMetadataCodec {
         text(root, "rights_reference"),
         text(root, "rights_source"),
         text(root, "rights_account"),
-        instant(root, "rights_valid_from"),
-        instant(root, "rights_valid_until"),
+        nullableInstant(root, "rights_valid_from"),
+        nullableInstant(root, "rights_valid_until"),
         text(root, "content_digest"),
         text(root, "lineage_kind"),
         text(root, "plan_id"),

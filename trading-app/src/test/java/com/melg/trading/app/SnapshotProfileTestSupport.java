@@ -5,15 +5,15 @@ import com.melg.trading.core.marketdata.AccessScope;
 import com.melg.trading.core.marketdata.AccessScope.Operation;
 import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
 import com.melg.trading.core.marketdata.DatasetId;
-import com.melg.trading.marketdata.governance.EntitlementGate;
+import com.melg.trading.core.marketdata.RevocationGate;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
+import com.melg.trading.marketdata.governance.OriginRevocationGate;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Map;
-import java.util.Optional;
 import javax.sql.DataSource;
 import org.postgresql.ds.PGSimpleDataSource;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -33,10 +33,9 @@ final class SnapshotProfileTestSupport {
         dataset ->
             new AccessScope(Operation.REPLAY, "profile", "source", "account", id.value(), null),
         profile -> new AccessScope(Operation.REPLAY, profile, "source", "account", null, range),
-        new EntitlementGate(scope -> Origin.SYNTHETIC, (scope, now) -> Optional.empty()),
+        new OriginRevocationGate(scope -> Origin.SYNTHETIC, RevocationGate.NONE),
         dataset -> null,
         Path.of(""),
-        reference -> Optional.empty(),
         Clock.fixed(NOW, ZoneOffset.UTC));
   }
 

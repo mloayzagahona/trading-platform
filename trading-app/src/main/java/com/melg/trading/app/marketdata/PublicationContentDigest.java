@@ -17,7 +17,7 @@ import java.util.HexFormat;
  * (SPEC-M1-PUB-001 §11 F3, ruling 2026-12-23).
  */
 final class PublicationContentDigest {
-  static final String EVIDENCE_PREFIX = "d4-snapshot-evidence/v2\n";
+  static final String EVIDENCE_PREFIX = "d4-snapshot-evidence/v3\n";
 
   private PublicationContentDigest() {}
 
@@ -41,8 +41,6 @@ final class PublicationContentDigest {
     field(sb, "rightsReference", evidence.rightsReference());
     field(sb, "rightsSource", rights.source());
     field(sb, "rightsAccount", rights.account());
-    field(sb, "rightsValidFrom", rights.validFrom().toString());
-    field(sb, "rightsValidUntil", rights.validUntil().toString());
     field(sb, "lineageKind", evidence.lineage().kind().name());
     field(sb, "planId", evidence.lineage().planId());
     field(sb, "planFingerprint", evidence.lineage().planFingerprint());

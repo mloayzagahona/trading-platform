@@ -4,17 +4,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.melg.trading.core.marketdata.AccessScope.Operation;
-import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
 import com.melg.trading.core.marketdata.CoverageAssessment;
 import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.DatasetStager;
+import com.melg.trading.core.marketdata.RevocationGate;
 import com.melg.trading.core.marketdata.StagedDataset;
 import com.melg.trading.core.marketdata.StagingResult;
 import com.melg.trading.marketdata.acquisition.AcquisitionLifecycle;
-import com.melg.trading.marketdata.governance.EntitlementEvidence;
-import com.melg.trading.marketdata.governance.EntitlementGate;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
+import com.melg.trading.marketdata.governance.OriginRevocationGate;
 import com.melg.trading.marketdata.governance.PurgeEvidence;
 import com.melg.trading.marketdata.governance.PurgeInventory;
 import java.nio.file.Files;
@@ -24,8 +22,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -216,23 +212,14 @@ class MassiveAcquisitionStubTest {
                   monotonic.addAndGet(millis * 1_000_000L);
                 },
                 monotonic::get));
-    var entitlement =
-        new EntitlementGate(
-            scope -> origin,
-            (scope, now) ->
-                Optional.of(
-                    new EntitlementEvidence(
-                        "synthetic-test-approval",
-                        "acct-1",
-                        "massive",
-                        Set.of(Operation.ACQUIRE, Operation.STORE),
-                        Set.of(DATASET.value()),
-                        new PlannedRange(START, END),
-                        START,
-                        START.plusSeconds(3_000_000),
-                        true)));
+    var entitlement = new OriginRevocationGate(scope -> origin, RevocationGate.NONE);
     return new TpM1Acquisition(
-        provider, entitlement, metadata -> stager, dir.resolve("acquisition"), clock);
+        provider,
+        entitlement,
+        metadata -> stager,
+        dir.resolve("acquisition"),
+        clock,
+        TpM1AcquisitionPolicy.STRICT);
   }
 
   private TpM1Acquisition.Request request() throws Exception {

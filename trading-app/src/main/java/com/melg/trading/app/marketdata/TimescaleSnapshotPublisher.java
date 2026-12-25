@@ -13,7 +13,6 @@ import java.sql.SQLException;
 import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.function.Function;
 import javax.sql.DataSource;
 
@@ -24,7 +23,6 @@ public final class TimescaleSnapshotPublisher implements SnapshotPublisher {
   private final SnapshotAccess access;
   private final Function<DatasetId, AcquisitionPlan> trustedPlans;
   private final D4LineageVerifier lineageVerifier;
-  private final Function<String, Optional<PublicationEvidence.Rights>> rightsLookup;
   private final Clock clock;
   private final Runnable beforeCommit;
   private final Runnable afterCommit;
@@ -38,7 +36,6 @@ public final class TimescaleSnapshotPublisher implements SnapshotPublisher {
       SnapshotAccess access,
       Function<DatasetId, AcquisitionPlan> trustedPlans,
       D4LineageVerifier lineageVerifier,
-      Function<String, Optional<PublicationEvidence.Rights>> rightsLookup,
       Clock clock) {
     this(
         source,
@@ -46,7 +43,6 @@ public final class TimescaleSnapshotPublisher implements SnapshotPublisher {
         access,
         trustedPlans,
         lineageVerifier,
-        rightsLookup,
         clock,
         () -> {},
         () -> {},
@@ -59,7 +55,6 @@ public final class TimescaleSnapshotPublisher implements SnapshotPublisher {
       SnapshotAccess access,
       Function<DatasetId, AcquisitionPlan> trustedPlans,
       D4LineageVerifier lineageVerifier,
-      Function<String, Optional<PublicationEvidence.Rights>> rightsLookup,
       Clock clock,
       Runnable beforeCommit,
       Runnable afterCommit,
@@ -69,7 +64,6 @@ public final class TimescaleSnapshotPublisher implements SnapshotPublisher {
     this.access = Objects.requireNonNull(access, "access");
     this.trustedPlans = Objects.requireNonNull(trustedPlans, "trustedPlans");
     this.lineageVerifier = Objects.requireNonNull(lineageVerifier, "lineageVerifier");
-    this.rightsLookup = Objects.requireNonNull(rightsLookup, "rightsLookup");
     this.clock = Objects.requireNonNull(clock, "clock");
     this.beforeCommit = Objects.requireNonNull(beforeCommit, "beforeCommit");
     this.afterCommit = Objects.requireNonNull(afterCommit, "afterCommit");
@@ -80,16 +74,10 @@ public final class TimescaleSnapshotPublisher implements SnapshotPublisher {
   public DatasetId publish(String profileId, StagedDataset staged, PublicationEvidence evidence) {
     PublicationRequestValidator.Validated validated =
         PublicationRequestValidator.validate(
-            profileId,
-            staged,
-            evidence,
-            access,
-            readiness,
-            trustedPlans,
-            lineageVerifier,
-            rightsLookup,
-            clock);
-    PublicationEvidence.Rights rights = validated.rights();
+            profileId, staged, evidence, access, readiness, trustedPlans, lineageVerifier, clock);
+    PublicationEvidence.Rights rights =
+        new PublicationEvidence.Rights(
+            evidence.rightsReference(), validated.scope().source(), validated.scope().account());
     String uuid = staged.id().value();
     String contentDigest = null;
     try (Connection connection = source.getConnection()) {

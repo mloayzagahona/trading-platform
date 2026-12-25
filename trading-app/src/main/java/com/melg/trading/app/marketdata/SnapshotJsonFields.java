@@ -156,6 +156,16 @@ final class SnapshotJsonFields {
     return OffsetDateTime.parse(text(parent, field)).toInstant();
   }
 
+  // Post-V009 payloads omit the rights-window keys; absence decodes to null like the
+  // documented-halt precedent, while a present-but-corrupt value still throws.
+  static Instant nullableInstant(JsonNode parent, String field) {
+    JsonNode node = parent.get(field);
+    if (node == null || node.isNull()) {
+      return null;
+    }
+    return instant(parent, field);
+  }
+
   static IllegalArgumentException corrupt(String field) {
     return new IllegalArgumentException("snapshot metadata field is invalid: " + field);
   }

@@ -21,6 +21,7 @@ import com.melg.trading.core.marketdata.MarketDataMetadata.CoverageWindow;
 import com.melg.trading.core.marketdata.MarketDataMetadata.ScheduleVersion;
 import com.melg.trading.core.marketdata.MinuteBar;
 import com.melg.trading.core.marketdata.Quality;
+import com.melg.trading.core.marketdata.RevocationGate;
 import com.melg.trading.core.marketdata.RollPolicy;
 import com.melg.trading.core.marketdata.RollPolicy.Candidate;
 import com.melg.trading.core.marketdata.RollPolicy.CutoffKind;
@@ -28,8 +29,8 @@ import com.melg.trading.core.marketdata.SnapshotException;
 import com.melg.trading.core.marketdata.StagedDataset;
 import com.melg.trading.core.marketdata.StagingResult;
 import com.melg.trading.marketdata.dataset.CanonicalM1;
-import com.melg.trading.marketdata.governance.EntitlementGate;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
+import com.melg.trading.marketdata.governance.OriginRevocationGate;
 import java.io.PrintWriter;
 import java.math.BigDecimal;
 import java.nio.file.Path;
@@ -44,7 +45,6 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.TimeZone;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -189,11 +189,11 @@ class TimescaleRollPreparationTest {
                 CutoffKind.OTHER_APPROVED)));
   }
 
-  private static EntitlementGate syntheticGate() {
-    return new EntitlementGate(scope -> Origin.SYNTHETIC, (scope, now) -> Optional.empty());
+  private static OriginRevocationGate syntheticGate() {
+    return new OriginRevocationGate(scope -> Origin.SYNTHETIC, RevocationGate.NONE);
   }
 
-  private static SnapshotAccess accessFor(String id, EntitlementGate gate) {
+  private static SnapshotAccess accessFor(String id, OriginRevocationGate gate) {
     return new SnapshotAccess(
         datasetId -> new AccessScope(Operation.STORE, id, SOURCE, ACCOUNT, id, null),
         gate,
@@ -451,8 +451,8 @@ class TimescaleRollPreparationTest {
 
       AtomicInteger protectedCalls = new AtomicInteger();
       DataSource counting = new CountingDataSource(DATABASE.writerSource(), protectedCalls);
-      EntitlementGate deniedGate =
-          new EntitlementGate(scope -> Origin.UNKNOWN, (scope, now) -> Optional.empty());
+      OriginRevocationGate deniedGate =
+          new OriginRevocationGate(scope -> Origin.UNKNOWN, RevocationGate.NONE);
       TimescaleRollPreparation denied =
           new TimescaleRollPreparation(
               counting,

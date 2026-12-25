@@ -18,6 +18,7 @@ import com.melg.trading.core.marketdata.CalendarDefinition.Day;
 import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.PublicationEvidence;
 import com.melg.trading.core.marketdata.RawPage;
+import com.melg.trading.core.marketdata.RevocationGate;
 import com.melg.trading.core.marketdata.RollPolicy;
 import com.melg.trading.core.marketdata.RollPolicy.Candidate;
 import com.melg.trading.core.marketdata.RollPolicy.CutoffKind;
@@ -29,8 +30,8 @@ import com.melg.trading.marketdata.acquisition.AcquisitionRunner;
 import com.melg.trading.marketdata.acquisition.CollectionOutcome;
 import com.melg.trading.marketdata.acquisition.D4LineageVerifier;
 import com.melg.trading.marketdata.acquisition.RawPageArchive;
-import com.melg.trading.marketdata.governance.EntitlementGate;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
+import com.melg.trading.marketdata.governance.OriginRevocationGate;
 import java.io.PrintWriter;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
@@ -50,7 +51,6 @@ import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.TimeZone;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -60,7 +60,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Function;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -183,8 +182,8 @@ class TimescaleSnapshotPublicationTest {
     }
   }
 
-  private static EntitlementGate syntheticGate() {
-    return new EntitlementGate(scope -> Origin.SYNTHETIC, (scope, now) -> Optional.empty());
+  private static OriginRevocationGate syntheticGate() {
+    return new OriginRevocationGate(scope -> Origin.SYNTHETIC, RevocationGate.NONE);
   }
 
   private static SnapshotAccess accessFor(String id) {
@@ -310,17 +309,6 @@ class TimescaleSnapshotPublicationTest {
     return plans;
   }
 
-  private Function<String, Optional<PublicationEvidence.Rights>> rightsLookup() {
-    PublicationEvidence.Rights rights =
-        new PublicationEvidence.Rights(
-            RIGHTS_REFERENCE,
-            SOURCE,
-            ACCOUNT,
-            Instant.parse("2026-12-01T00:00:00Z"),
-            Instant.parse("2027-12-31T00:00:00Z"));
-    return reference -> reference.equals(RIGHTS_REFERENCE) ? Optional.of(rights) : Optional.empty();
-  }
-
   private TimescaleSnapshotPublisher publisher(
       Path acquisitionRoot,
       Map<DatasetId, AcquisitionPlan> plans,
@@ -354,7 +342,6 @@ class TimescaleSnapshotPublicationTest {
             Clock.fixed(NOW, ZoneOffset.UTC)),
         plans::get,
         new D4LineageVerifier(acquisitionRoot),
-        rightsLookup(),
         Clock.fixed(NOW, ZoneOffset.UTC),
         beforeCommit,
         afterCommit,
@@ -468,12 +455,7 @@ class TimescaleSnapshotPublicationTest {
             original.rollAttestationDigest(),
             original.eligibilityDigest());
     PublicationEvidence.Rights rights =
-        new PublicationEvidence.Rights(
-            RIGHTS_REFERENCE,
-            SOURCE,
-            ACCOUNT,
-            Instant.parse("2026-12-01T00:00:00Z"),
-            Instant.parse("2027-12-31T00:00:00Z"));
+        new PublicationEvidence.Rights(RIGHTS_REFERENCE, SOURCE, ACCOUNT);
     String body =
         PublicationPayloads.evidenceJson(
             profile, item.staged(), tampered, rights, identity, "d".repeat(64));
@@ -697,7 +679,6 @@ class TimescaleSnapshotPublicationTest {
   static Stream<Arguments> incompleteEvidenceCases() {
     return Stream.of(
         Arguments.of("blank profile", "blank-profile"),
-        Arguments.of("unknown rights", "rights"),
         Arguments.of("lineage mismatch", "lineage"),
         Arguments.of("schedule version mismatch", "schedule-version"),
         Arguments.of("schedule hash mismatch", "schedule-hash"),
@@ -726,19 +707,6 @@ class TimescaleSnapshotPublicationTest {
     String targetProfile = profile;
     switch (mutation) {
       case "blank-profile" -> targetProfile = " ";
-      case "rights" ->
-          evidence =
-              new PublicationEvidence(
-                  "unknown-rights",
-                  original.lineage(),
-                  original.scheduleVersion(),
-                  original.scheduleHash(),
-                  original.calendarDigest(),
-                  original.mappingDigest(),
-                  original.parityDigest(),
-                  original.policyDigest(),
-                  original.rollAttestationDigest(),
-                  original.eligibilityDigest());
       case "lineage" ->
           evidence =
               new PublicationEvidence(

@@ -17,6 +17,7 @@ import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.MarketFrame;
 import com.melg.trading.core.marketdata.Quality;
 import com.melg.trading.core.marketdata.ResearchSnapshot;
+import com.melg.trading.core.marketdata.RevocationGate;
 import com.melg.trading.core.marketdata.RollDecision;
 import com.melg.trading.core.marketdata.SnapshotBar;
 import com.melg.trading.core.marketdata.SnapshotException;
@@ -25,9 +26,8 @@ import com.melg.trading.core.marketdata.SnapshotMetadata;
 import com.melg.trading.core.marketdata.SnapshotMetadata.BucketSummary;
 import com.melg.trading.core.marketdata.SnapshotRepository;
 import com.melg.trading.core.marketdata.StrictEligibility;
-import com.melg.trading.marketdata.governance.EntitlementEvidence;
-import com.melg.trading.marketdata.governance.EntitlementGate;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
+import com.melg.trading.marketdata.governance.OriginRevocationGate;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -38,8 +38,6 @@ import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -228,8 +226,7 @@ class ResearchReplayRunnerTest {
   }
 
   @Test
-  void expiredGrantAtExclusiveBoundaryDeniesBeforeDatabaseRead() {
-    Instant expiresAt = T1436.plusSeconds(1);
+  void licensedOriginProceedsToDatabaseReadAfterCeremonyRemoval() {
     AtomicInteger connections = new AtomicInteger();
     PGSimpleDataSource source =
         new PGSimpleDataSource() {
@@ -239,17 +236,6 @@ class ResearchReplayRunnerTest {
             throw new SQLException("protected connection must not be opened");
           }
         };
-    EntitlementEvidence evidence =
-        new EntitlementEvidence(
-            "approval",
-            "synthetic-account",
-            "synthetic-source",
-            Set.of(AccessScope.Operation.REPLAY),
-            Set.of(DB_ID.value()),
-            null,
-            T1430.minusSeconds(60),
-            expiresAt,
-            true);
     SnapshotAccess access =
         new SnapshotAccess(
             id ->
@@ -260,8 +246,8 @@ class ResearchReplayRunnerTest {
                     "synthetic-account",
                     id.value(),
                     null),
-            new EntitlementGate(ignored -> Origin.LICENSED, (scope, now) -> Optional.of(evidence)),
-            Clock.fixed(expiresAt, ZoneOffset.UTC));
+            new OriginRevocationGate(ignored -> Origin.LICENSED, RevocationGate.NONE),
+            Clock.fixed(T1436, ZoneOffset.UTC));
     ResearchReplayRunner runner =
         new ResearchReplayRunner(
             Map.of(
@@ -270,6 +256,9 @@ class ResearchReplayRunnerTest {
             (store, id) -> new PlannedRange(T1430, T1436),
             new PinnedSnapshotReplay());
 
+    // With the entitlement-evidence ceremony retired, a licensed origin authorizes the replay:
+    // the run proceeds past authorization into the database read, where the trapped data source
+    // surfaces the unreachable-store failure instead of an access denial.
     SnapshotException failure =
         assertThrows(
             SnapshotException.class,
@@ -277,8 +266,8 @@ class ResearchReplayRunnerTest {
                 runner.run(
                     request(ResearchReplayRunner.Store.TIMESCALEDB), new RecordingInspector()));
 
-    assertEquals("DATA_ACCESS_DENIED", failure.category());
-    assertEquals(0, connections.get());
+    assertEquals("MD_SNAPSHOT_UNAVAILABLE", failure.category());
+    assertEquals(1, connections.get());
   }
 
   @Test

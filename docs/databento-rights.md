@@ -54,7 +54,10 @@ The filled dataset is a **separate POC artifact**, subject to SPEC-M1-GAP-001's 
 
 ## Rights reference
 
-Operator convention for citing this record in a manifest rights field:
+Operator convention for citing this record as a declared rights reference:
 `DATABENTO-POC-GLBX-2026-12-24` (verified entitlement 2026-12-20; OD-2 ratification 2026-12-24).
-The acquisition validator checks non-blank equality against the resolved `Rights.reference`; the
-format is an operator convention, not a validated schema.
+The format is an operator convention, not a validated schema. Note: the 2026-12-24 maintainer
+ruling ([ruling record](plans/2026-12-24-tp-m1-rights-ceremony-removal-ruling.md)) retires the
+rights manifest and resolver; the former validator equality check against a resolved
+`Rights.reference` is gone — publication now carries the non-blank declared reference as label
+hygiene only, with source/account as deterministic in-code facts.

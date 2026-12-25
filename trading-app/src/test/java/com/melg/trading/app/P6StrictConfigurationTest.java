@@ -31,29 +31,17 @@ class P6StrictConfigurationTest {
     assertEquals(1, OPENED.get());
   }
 
+  /**
+   * The retired rights-manifest property is rejected as an unknown tp-m1 key: the rights ceremony
+   * was removed per the maintainer ruling (2026-12-24), so {@code TP_M1_KNOWN_KEYS} is empty and
+   * any {@code trading.tp-m1.*} property — including a previously accepted manifest path — fails
+   * startup before the counting source opens. The value itself is never read, so a synthetic path
+   * stands in for the operator-supplied manifest.
+   */
   @Test
-  void acceptsTpM1RightsManifestProperty() throws Exception {
-    OPENED.set(0);
-    java.nio.file.Path manifest = results.resolve("rights.yaml");
-    java.nio.file.Files.writeString(
-        manifest,
-        """
-        rights:
-          - reference: "REF-A"
-            source: "massive"
-            account: "account-a"
-            validFrom: "2026-11-03T00:00:00Z"
-            validUntil: "2027-11-24T00:00:00Z"
-        """);
-    try (var context =
-        TradingApplication.application()
-            .run(
-                "--trading.mode=BACKTEST",
-                "--trading.tp-m1.rights-manifest=" + manifest,
-                "--spring.main.sources=" + ProbeConfiguration.class.getName())) {
-      assertTrue(context.isActive());
-    }
-    assertEquals(1, OPENED.get());
+  void tpM1RightsManifestPropertyRejected() throws Exception {
+    assertUnknownFieldRejected(
+        "--trading.tp-m1.rights-manifest=/synthetic/retired-rights.yaml", "rights-manifest");
   }
 
   @Test

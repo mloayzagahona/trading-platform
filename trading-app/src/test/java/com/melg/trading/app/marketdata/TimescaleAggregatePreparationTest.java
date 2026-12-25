@@ -22,14 +22,14 @@ import com.melg.trading.core.marketdata.MarketDataMetadata.NoTradeEvidence;
 import com.melg.trading.core.marketdata.MarketDataMetadata.ScheduleVersion;
 import com.melg.trading.core.marketdata.MinuteBar;
 import com.melg.trading.core.marketdata.Quality;
+import com.melg.trading.core.marketdata.RevocationGate;
 import com.melg.trading.core.marketdata.SnapshotException;
 import com.melg.trading.core.marketdata.StagedDataset;
 import com.melg.trading.core.marketdata.StagingResult;
 import com.melg.trading.marketdata.dataset.CanonicalM1;
-import com.melg.trading.marketdata.governance.EntitlementEvidence;
-import com.melg.trading.marketdata.governance.EntitlementGate;
 import com.melg.trading.marketdata.governance.InputOriginVerifier;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
+import com.melg.trading.marketdata.governance.OriginRevocationGate;
 import java.io.PrintWriter;
 import java.math.BigDecimal;
 import java.nio.file.Path;
@@ -44,8 +44,6 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.UnaryOperator;
@@ -174,11 +172,11 @@ class TimescaleAggregatePreparationTest {
     return metadata(observedFirstHalf(), noTradeSecondHalf());
   }
 
-  private static EntitlementGate syntheticGate() {
-    return new EntitlementGate(scope -> Origin.SYNTHETIC, (scope, now) -> Optional.empty());
+  private static OriginRevocationGate syntheticGate() {
+    return new OriginRevocationGate(scope -> Origin.SYNTHETIC, RevocationGate.NONE);
   }
 
-  private static SnapshotAccess accessFor(String datasetId, EntitlementGate gate) {
+  private static SnapshotAccess accessFor(String datasetId, OriginRevocationGate gate) {
     return new SnapshotAccess(
         id -> new AccessScope(Operation.STORE, id.value(), SOURCE, ACCOUNT, datasetId, null),
         gate,
@@ -611,111 +609,16 @@ class TimescaleAggregatePreparationTest {
   }
 
   static Stream<Arguments> denialCases() {
-    Instant now = NOW;
     return Stream.of(
         Arguments.of(
             "unverified origin",
             (java.util.function.Function<String, InputOriginVerifier>)
                 id -> scope -> Origin.UNKNOWN,
-            (java.util.function.Function<
-                    String, com.melg.trading.marketdata.governance.EntitlementLookup>)
-                id -> (scope, decision) -> Optional.empty(),
-            false),
-        Arguments.of(
-            "missing approval",
-            (java.util.function.Function<String, InputOriginVerifier>)
-                id -> scope -> Origin.LICENSED,
-            (java.util.function.Function<
-                    String, com.melg.trading.marketdata.governance.EntitlementLookup>)
-                id -> (scope, decision) -> Optional.empty(),
-            false),
-        Arguments.of(
-            "expired approval",
-            (java.util.function.Function<String, InputOriginVerifier>)
-                id -> scope -> Origin.LICENSED,
-            (java.util.function.Function<
-                    String, com.melg.trading.marketdata.governance.EntitlementLookup>)
-                id ->
-                    (scope, decision) ->
-                        Optional.of(
-                            new EntitlementEvidence(
-                                "approval",
-                                ACCOUNT,
-                                SOURCE,
-                                Set.of(Operation.STORE),
-                                Set.of(id),
-                                null,
-                                now.minusSeconds(600),
-                                now.minusSeconds(1),
-                                true)),
-            false),
-        Arguments.of(
-            "insufficient approval",
-            (java.util.function.Function<String, InputOriginVerifier>)
-                id -> scope -> Origin.LICENSED,
-            (java.util.function.Function<
-                    String, com.melg.trading.marketdata.governance.EntitlementLookup>)
-                id ->
-                    (scope, decision) ->
-                        Optional.of(
-                            new EntitlementEvidence(
-                                "approval",
-                                ACCOUNT,
-                                SOURCE,
-                                Set.of(Operation.REPLAY),
-                                Set.of(id),
-                                null,
-                                now.minusSeconds(600),
-                                now.plusSeconds(600),
-                                true)),
-            false),
-        Arguments.of(
-            "wrong source",
-            (java.util.function.Function<String, InputOriginVerifier>)
-                id -> scope -> Origin.LICENSED,
-            (java.util.function.Function<
-                    String, com.melg.trading.marketdata.governance.EntitlementLookup>)
-                id ->
-                    (scope, decision) ->
-                        Optional.of(
-                            new EntitlementEvidence(
-                                "approval",
-                                ACCOUNT,
-                                "other-source",
-                                Set.of(Operation.STORE),
-                                Set.of(id),
-                                null,
-                                now.minusSeconds(600),
-                                now.plusSeconds(600),
-                                true)),
-            false),
-        Arguments.of(
-            "wrong account",
-            (java.util.function.Function<String, InputOriginVerifier>)
-                id -> scope -> Origin.LICENSED,
-            (java.util.function.Function<
-                    String, com.melg.trading.marketdata.governance.EntitlementLookup>)
-                id ->
-                    (scope, decision) ->
-                        Optional.of(
-                            new EntitlementEvidence(
-                                "approval",
-                                "other-account",
-                                SOURCE,
-                                Set.of(Operation.STORE),
-                                Set.of(id),
-                                null,
-                                now.minusSeconds(600),
-                                now.plusSeconds(600),
-                                true)),
             false),
         Arguments.of(
             "wrong dataset",
             (java.util.function.Function<String, InputOriginVerifier>)
                 id -> scope -> Origin.SYNTHETIC,
-            (java.util.function.Function<
-                    String, com.melg.trading.marketdata.governance.EntitlementLookup>)
-                id -> (scope, decision) -> Optional.empty(),
             true));
   }
 
@@ -724,14 +627,13 @@ class TimescaleAggregatePreparationTest {
   void storeDenialPrecedesStageRead(
       String name,
       java.util.function.Function<String, InputOriginVerifier> originsFactory,
-      java.util.function.Function<String, com.melg.trading.marketdata.governance.EntitlementLookup>
-          lookupFactory,
       boolean wrongDatasetScope)
       throws Exception {
     String id = UUID.randomUUID().toString();
     AtomicInteger protectedCalls = new AtomicInteger();
     DataSource counting = new CountingDataSource(DATABASE.writerSource(), protectedCalls);
-    EntitlementGate gate = new EntitlementGate(originsFactory.apply(id), lookupFactory.apply(id));
+    OriginRevocationGate gate =
+        new OriginRevocationGate(originsFactory.apply(id), RevocationGate.NONE);
     SnapshotAccess access =
         new SnapshotAccess(
             datasetId -> {
@@ -795,13 +697,13 @@ class TimescaleAggregatePreparationTest {
       CalendarDefinition calendar = calendar(ROOT, START, END);
       String digest = stage(id, metadata, observedFirstHalf());
       AtomicInteger gateCalls = new AtomicInteger();
-      EntitlementGate gate =
-          new EntitlementGate(
+      OriginRevocationGate gate =
+          new OriginRevocationGate(
               scope -> {
                 gateCalls.incrementAndGet();
                 return Origin.SYNTHETIC;
               },
-              (scope, now) -> Optional.empty());
+              RevocationGate.NONE);
       TimescaleAggregatePreparation preparation =
           preparation(DATABASE.writerSource(), accessFor(id, gate));
       StagedDataset staged = staged(id, digest, START, END);

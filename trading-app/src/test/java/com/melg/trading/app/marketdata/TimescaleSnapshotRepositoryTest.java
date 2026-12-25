@@ -45,8 +45,8 @@ import com.melg.trading.marketdata.acquisition.AcquisitionRunner;
 import com.melg.trading.marketdata.acquisition.CollectionOutcome;
 import com.melg.trading.marketdata.acquisition.D4LineageVerifier;
 import com.melg.trading.marketdata.acquisition.RawPageArchive;
-import com.melg.trading.marketdata.governance.EntitlementGate;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
+import com.melg.trading.marketdata.governance.OriginRevocationGate;
 import java.io.PrintWriter;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
@@ -67,7 +67,6 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.TimeZone;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -224,8 +223,8 @@ class TimescaleSnapshotRepositoryTest {
     }
   }
 
-  private static EntitlementGate syntheticGate() {
-    return new EntitlementGate(scope -> Origin.SYNTHETIC, (scope, now) -> Optional.empty());
+  private static OriginRevocationGate syntheticGate() {
+    return new OriginRevocationGate(scope -> Origin.SYNTHETIC, RevocationGate.NONE);
   }
 
   private static SnapshotAccess datasetAccess(String datasetId) {
@@ -270,15 +269,6 @@ class TimescaleSnapshotRepositoryTest {
         List.of(new Day(tradingDate, List.of(new PlannedRange(start, end)), List.of()));
     String digest = CalendarDefinition.computeDigest(ROOT, "2026.12", NEW_YORK, days);
     return new CalendarDefinition(ROOT, "2026.12", digest, NEW_YORK, days);
-  }
-
-  private static PublicationEvidence.Rights rights() {
-    return new PublicationEvidence.Rights(
-        RIGHTS_REFERENCE,
-        SOURCE,
-        ACCOUNT,
-        Instant.parse("2026-12-01T00:00:00Z"),
-        Instant.parse("2027-12-31T00:00:00Z"));
   }
 
   private Published publish(
@@ -410,7 +400,6 @@ class TimescaleSnapshotRepositoryTest {
             rollDigest,
             eligibilityDigest);
     Map<DatasetId, AcquisitionPlan> plans = Map.of(id, plan);
-    FunctionRightsLookup lookup = new FunctionRightsLookup();
     TimescaleSnapshotPublisher publisher =
         new TimescaleSnapshotPublisher(
             DATABASE.writerSource(),
@@ -428,7 +417,6 @@ class TimescaleSnapshotRepositoryTest {
                 Clock.fixed(NOW, ZoneOffset.UTC)),
             plans::get,
             new D4LineageVerifier(acquisitionRoot),
-            lookup::find,
             Clock.fixed(NOW, ZoneOffset.UTC));
     assertEquals(id, publisher.publish(profile, staged, evidence));
     return new Published(id, staged, plan);
@@ -569,12 +557,6 @@ class TimescaleSnapshotRepositoryTest {
     return publishPrepared(acquisitionRoot, profile, id, staged, plan, calendar);
   }
 
-  private static final class FunctionRightsLookup {
-    Optional<PublicationEvidence.Rights> find(String reference) {
-      return reference.equals(RIGHTS_REFERENCE) ? Optional.of(rights()) : Optional.empty();
-    }
-  }
-
   private static String singleString(String sql) throws SQLException {
     try (Connection connection = DATABASE.connectAs(MIGRATOR);
         var statement = connection.createStatement();
@@ -587,7 +569,7 @@ class TimescaleSnapshotRepositoryTest {
   }
 
   private SnapshotAccess readerAccess(
-      java.util.function.Function<String, AccessScope> profileResolver, EntitlementGate gate) {
+      java.util.function.Function<String, AccessScope> profileResolver, OriginRevocationGate gate) {
     return new SnapshotAccess(
         id -> new AccessScope(Operation.REPLAY, id.value(), SOURCE, ACCOUNT, id.value(), null),
         profileResolver,
@@ -682,8 +664,9 @@ class TimescaleSnapshotRepositoryTest {
       assertFalse(metadata.m1Definitions().isEmpty());
       assertEquals(SOURCE, metadata.rightsSource());
       assertEquals(ACCOUNT, metadata.rightsAccount());
-      assertNotNull(metadata.rightsValidFrom());
-      assertNotNull(metadata.rightsValidUntil());
+      // Post-V009 rows carry no rights windows.
+      assertNull(metadata.rightsValidFrom());
+      assertNull(metadata.rightsValidUntil());
       assertNotNull(metadata.contentDigest());
       assertEquals("DIRECT", metadata.lineageKind());
       assertNotNull(metadata.planId());
@@ -696,8 +679,8 @@ class TimescaleSnapshotRepositoryTest {
       assertEquals("2026.12", metadata.scheduleVersion());
       assertEquals("a".repeat(64), metadata.scheduleHash());
       assertEquals(RIGHTS_REFERENCE, metadata.rightsReference());
-      assertEquals(Instant.parse("2026-12-01T00:00:00Z"), metadata.rightsValidFrom());
-      assertEquals(Instant.parse("2027-12-31T00:00:00Z"), metadata.rightsValidUntil());
+      assertNull(metadata.rightsValidFrom());
+      assertNull(metadata.rightsValidUntil());
       assertEquals(POLICY_DIGEST, metadata.policyDigest());
       assertEquals(published.staged().digest(), metadata.m1LogicalDigest());
       assertTrue(metadata.contentDigest().matches("[0-9a-f]{64}"));
@@ -1075,8 +1058,8 @@ class TimescaleSnapshotRepositoryTest {
         expectCategory(failure, "MD_SNAPSHOT_CORRUPT");
       }
       case "denied-profile" -> {
-        EntitlementGate denied =
-            new EntitlementGate(scope -> Origin.UNKNOWN, (scope, now) -> Optional.empty());
+        OriginRevocationGate denied =
+            new OriginRevocationGate(scope -> Origin.UNKNOWN, RevocationGate.NONE);
         SnapshotAccess deniedAccess =
             readerAccess(
                 target ->
@@ -1096,10 +1079,10 @@ class TimescaleSnapshotRepositoryTest {
         assertEquals(0, connections.get());
       }
       case "denied-pin" -> {
-        EntitlementGate selective =
-            new EntitlementGate(
+        OriginRevocationGate selective =
+            new OriginRevocationGate(
                 scope -> scope.datasetId() == null ? Origin.SYNTHETIC : Origin.UNKNOWN,
-                (scope, now) -> Optional.empty());
+                RevocationGate.NONE);
         SnapshotAccess access =
             readerAccess(
                 target ->

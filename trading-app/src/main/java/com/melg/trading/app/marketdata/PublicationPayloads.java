@@ -11,7 +11,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** Canonical serialization and content digest helpers for snapshot publication evidence. */
 final class PublicationPayloads {
   private static final JsonMapper JSON = JsonMapper.builder().build();
-  static final String EVIDENCE_PREFIX = "d4-snapshot-evidence/v2\n";
+  static final String EVIDENCE_PREFIX = "d4-snapshot-evidence/v3\n";
 
   private PublicationPayloads() {}
 
@@ -48,8 +48,6 @@ final class PublicationPayloads {
     payload.put("rights_reference", evidence.rightsReference());
     payload.put("rights_source", rights.source());
     payload.put("rights_account", rights.account());
-    payload.put("rights_valid_from", rights.validFrom().toString());
-    payload.put("rights_valid_until", rights.validUntil().toString());
     PublicationEvidence.Lineage lineage = evidence.lineage();
     payload.put("lineage_kind", lineage.kind().name());
     payload.put("plan_id", lineage.planId());

@@ -7,15 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import com.melg.trading.app.DatabaseReadiness;
 import com.melg.trading.core.marketdata.AccessScope;
 import com.melg.trading.core.marketdata.AccessScope.Operation;
-import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
 import com.melg.trading.core.marketdata.DataAccessDeniedException;
 import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.StagedDataset;
 import com.melg.trading.core.marketdata.StagingResult;
 import com.melg.trading.marketdata.acquisition.AcquisitionLifecycle;
 import com.melg.trading.marketdata.acquisition.CollectionOutcome;
-import com.melg.trading.marketdata.governance.EntitlementEvidence;
-import com.melg.trading.marketdata.governance.EntitlementLookup;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
 import com.melg.trading.marketdata.governance.PurgeEvidence;
 import com.melg.trading.marketdata.governance.PurgeInventory;
@@ -30,8 +27,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.Optional;
-import java.util.Set;
 import java.util.TimeZone;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -68,9 +63,9 @@ import org.testcontainers.utility.DockerImageName;
  * staging fails or is revoked within one genuine acquisition run — resume semantics are
  * demonstrated on TP-M1-path data end to end rather than against a separately produced artifact.
  * Revocation flips the composition's {@code RevocationGate}, which the production {@link
- * com.melg.trading.marketdata.governance.EntitlementGate} consults on every scoped access, the same
- * consultation point the D2 {@code RevocationCoordinator.suspend} drove. Fixtures come from {@link
- * TpM1SyntheticFixtures}; no production code is modified and every value is synthetic.
+ * com.melg.trading.marketdata.governance.OriginRevocationGate} consults on every scoped access, the
+ * same consultation point the D2 {@code RevocationCoordinator.suspend} drove. Fixtures come from
+ * {@link TpM1SyntheticFixtures}; no production code is modified and every value is synthetic.
  */
 class TpM1StagingResumeIntegrationTest {
   private static final String IMAGE =
@@ -80,12 +75,6 @@ class TpM1StagingResumeIntegrationTest {
   private static final String DATABASE = "market_data";
   private static final String SECRET = "secret-key-sentinel";
   private static final String DB_PASSWORD = "db-password-sentinel";
-
-  /**
-   * Fixed far-future entitlement expiry: the hooked stager consults its gate under the system UTC
-   * clock while the composition uses the virtual clock, so coverage must hold under both.
-   */
-  private static final Instant NEVER_EXPIRES = Instant.parse("2099-12-31T23:59:59Z");
 
   private static final PostgreSQLContainer DATABASE_SERVICE =
       new PostgreSQLContainer(DockerImageName.parse(IMAGE).asCompatibleSubstituteFor("postgres"))
@@ -334,19 +323,6 @@ class TpM1StagingResumeIntegrationTest {
         TpM1SyntheticFixtures.withRootId(shape, TpM1SyntheticFixtures.ROOT).calendarYaml());
     var clock = new PacedRequestsTest.VirtualClock();
     var monotonic = new AtomicLong();
-    EntitlementLookup lookup =
-        (scope, now) ->
-            Optional.of(
-                new EntitlementEvidence(
-                    "synthetic-resume-test",
-                    TpM1SyntheticFixtures.ACCOUNT,
-                    TpM1SyntheticFixtures.SOURCE,
-                    Set.of(Operation.ACQUIRE, Operation.STORE),
-                    Set.of(dataset.value()),
-                    new PlannedRange(shape.windowStart(), shape.windowEnd()),
-                    shape.windowStart(),
-                    NEVER_EXPIRES,
-                    true));
     try (var stub = new StubMarketDataServer()) {
       shape.serve(stub);
       var composition =
@@ -354,7 +330,6 @@ class TpM1StagingResumeIntegrationTest {
               root,
               pacing,
               scope -> Origin.LICENSED,
-              lookup,
               revocationFlip == null
                   ? datasetId -> {}
                   : datasetId -> {

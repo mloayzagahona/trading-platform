@@ -58,8 +58,10 @@ final class CsvSnapshotMetadata {
         inputs.rights().reference(),
         inputs.rights().source(),
         inputs.rights().account(),
-        inputs.rights().validFrom(),
-        inputs.rights().validUntil(),
+        // Rights validity windows were retired platform-wide (maintainer ruling 2026-12-24,
+        // V009); the components stay as nullable capture-side provenance per S10.
+        null,
+        null,
         null,
         null,
         null,

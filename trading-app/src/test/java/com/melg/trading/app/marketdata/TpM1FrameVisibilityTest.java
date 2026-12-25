@@ -22,8 +22,6 @@ import com.melg.trading.marketdata.calendar.YamlExchangeCalendar;
 import com.melg.trading.marketdata.dataset.CalendarBucketMapper;
 import com.melg.trading.marketdata.dataset.ReferenceCandleReducer;
 import com.melg.trading.marketdata.dataset.ReferenceCandleReducer.ReducedBucket;
-import com.melg.trading.marketdata.governance.EntitlementEvidence;
-import com.melg.trading.marketdata.governance.EntitlementLookup;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
 import com.melg.trading.marketdata.governance.PurgeEvidence;
 import com.melg.trading.marketdata.governance.PurgeEvidence.LocationResult;
@@ -39,8 +37,6 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
 import java.util.TimeZone;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.AfterAll;
@@ -252,19 +248,6 @@ class TpM1FrameVisibilityTest {
     Files.writeString(calendarFile, shape.calendarYaml());
     var clock = new PacedRequestsTest.VirtualClock();
     var monotonic = new AtomicLong();
-    EntitlementLookup lookup =
-        (scope, now) ->
-            Optional.of(
-                new EntitlementEvidence(
-                    "synthetic-t12-visibility",
-                    TpM1SyntheticFixtures.ACCOUNT,
-                    TpM1SyntheticFixtures.SOURCE,
-                    Set.of(Operation.ACQUIRE, Operation.STORE),
-                    Set.of(dataset.value()),
-                    new AccessScope.PlannedRange(shape.windowStart(), shape.windowEnd()),
-                    shape.windowStart(),
-                    clock.instant().plusSeconds(3_000_000),
-                    true));
     try (var stub = new StubMarketDataServer()) {
       shape.serve(stub);
       var composition =
@@ -272,7 +255,6 @@ class TpM1FrameVisibilityTest {
               root,
               pacing,
               scope -> Origin.LICENSED,
-              lookup,
               id -> {},
               (metadata, gate, stagerClock) ->
                   new TimescaleM1Stager(

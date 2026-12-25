@@ -8,8 +8,8 @@ import com.melg.trading.core.marketdata.AcquisitionException.Category;
 import com.melg.trading.core.marketdata.AcquisitionPlan.ContractCandidate;
 import com.melg.trading.core.marketdata.AcquisitionPlan.OpenSession;
 import com.melg.trading.marketdata.dataset.CanonicalM1;
-import com.melg.trading.marketdata.governance.EntitlementGate;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
+import com.melg.trading.marketdata.governance.OriginRevocationGate;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
@@ -71,13 +71,7 @@ class AcquisitionRunnerTest {
     var revocations =
         new RevocationCoordinator(
             Clock.fixed(END, ZoneOffset.UTC), (scope, effectiveAt) -> {}, (scope, now) -> {});
-    fixture.gate =
-        new EntitlementGate(
-            scope -> Origin.SYNTHETIC,
-            (scope, at) -> {
-              throw new AssertionError("synthetic evidence lookup");
-            },
-            revocations);
+    fixture.gate = new OriginRevocationGate(scope -> Origin.SYNTHETIC, revocations);
     fixture.reply =
         query -> {
           revocations.suspend(

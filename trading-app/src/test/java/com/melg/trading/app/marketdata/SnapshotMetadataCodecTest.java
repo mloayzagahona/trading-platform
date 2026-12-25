@@ -1,10 +1,12 @@
 package com.melg.trading.app.marketdata;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.melg.trading.core.marketdata.CoverageAssessment;
 import com.melg.trading.core.marketdata.SnapshotMetadata;
+import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
 class SnapshotMetadataCodecTest {
@@ -66,6 +68,21 @@ class SnapshotMetadataCodecTest {
     assertEquals("DIRECT", metadata.lineageKind());
     assertEquals("calendar-digest", metadata.calendarDigest());
     assertEquals(new CoverageAssessment(2, 2, 0, 0, 0, 0L), metadata.m1Coverage());
+    // Forward-compat pin: window keys present in the payload decode to their instants.
+    assertEquals(Instant.parse("2026-12-01T00:00:00Z"), metadata.rightsValidFrom());
+    assertEquals(Instant.parse("2027-12-31T00:00:00Z"), metadata.rightsValidUntil());
+  }
+
+  @Test
+  void absentRightsWindowsDecodeToNull() {
+    String withoutWindows =
+        VALID
+            .replace("\"rights_valid_from\": \"2026-12-01T00:00:00Z\",", "")
+            .replace("\"rights_valid_until\": \"2027-12-31T00:00:00Z\",", "");
+    SnapshotMetadata metadata = SnapshotMetadataCodec.decode(withoutWindows);
+    assertNull(metadata.rightsValidFrom());
+    assertNull(metadata.rightsValidUntil());
+    assertEquals("profile-1", metadata.profileId());
   }
 
   @Test

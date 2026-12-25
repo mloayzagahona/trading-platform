@@ -22,7 +22,6 @@ import com.melg.trading.marketdata.acquisition.SingleContractPlanner;
 import com.melg.trading.marketdata.acquisition.TradingDateBounds;
 import com.melg.trading.marketdata.calendar.CalendarLoader;
 import com.melg.trading.marketdata.calendar.YamlExchangeCalendar;
-import com.melg.trading.marketdata.governance.EntitlementGate;
 import com.melg.trading.marketdata.governance.LicensedAccessGate;
 import com.melg.trading.marketdata.governance.PurgeEvidence;
 import com.melg.trading.marketdata.governance.RealDataReadiness;
@@ -100,21 +99,6 @@ public final class TpM1Acquisition {
         throw new IllegalArgumentException("rightsReference must not be blank");
       }
     }
-  }
-
-  public TpM1Acquisition(
-      MassiveHistoricalProvider provider,
-      EntitlementGate entitlement,
-      Function<MarketDataMetadata, DatasetStager> stagers,
-      Path acquisitionRoot,
-      Clock clock) {
-    this(
-        provider,
-        (LicensedAccessGate) entitlement,
-        stagers,
-        acquisitionRoot,
-        clock,
-        TpM1AcquisitionPolicy.STRICT);
   }
 
   public TpM1Acquisition(

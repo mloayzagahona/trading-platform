@@ -17,11 +17,12 @@ import com.melg.trading.core.marketdata.MarketDataMetadata;
 import com.melg.trading.core.marketdata.MinuteBar;
 import com.melg.trading.core.marketdata.Quality;
 import com.melg.trading.core.marketdata.RevocationCoordinator;
+import com.melg.trading.core.marketdata.RevocationGate;
 import com.melg.trading.core.marketdata.StagingResult;
 import com.melg.trading.core.marketdata.StagingResult.Status;
 import com.melg.trading.marketdata.dataset.CanonicalM1;
-import com.melg.trading.marketdata.governance.EntitlementGate;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
+import com.melg.trading.marketdata.governance.OriginRevocationGate;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -32,7 +33,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.TimeZone;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -276,8 +276,8 @@ class TimescaleM1StagerTest {
         afterLocked);
   }
 
-  private static EntitlementGate syntheticGate() {
-    return new EntitlementGate(scope -> Origin.SYNTHETIC, (scope, now) -> Optional.empty());
+  private static OriginRevocationGate syntheticGate() {
+    return new OriginRevocationGate(scope -> Origin.SYNTHETIC, RevocationGate.NONE);
   }
 
   private static DataSource writerSource() {
@@ -535,9 +535,7 @@ class TimescaleM1StagerTest {
             "synthetic-account",
             id,
             null);
-    var gate =
-        new EntitlementGate(
-            scope -> Origin.SYNTHETIC, (scope, now) -> Optional.empty(), coordinator);
+    var gate = new OriginRevocationGate(scope -> Origin.SYNTHETIC, coordinator);
     var stager =
         new TimescaleM1Stager(
             metadata(),

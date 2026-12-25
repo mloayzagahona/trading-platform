@@ -36,8 +36,8 @@ import com.melg.trading.marketdata.acquisition.AcquisitionRunner;
 import com.melg.trading.marketdata.acquisition.CollectionOutcome;
 import com.melg.trading.marketdata.acquisition.D4LineageVerifier;
 import com.melg.trading.marketdata.acquisition.RawPageArchive;
-import com.melg.trading.marketdata.governance.EntitlementGate;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
+import com.melg.trading.marketdata.governance.OriginRevocationGate;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -53,12 +53,10 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterAll;
@@ -369,7 +367,7 @@ class TpM1PublicationFaultInjectionTest {
         publisher(
             acquisitionRoot,
             plans(pinned, candidate),
-            new EntitlementGate(scope -> Origin.SYNTHETIC, (scope, now) -> Optional.empty(), gate),
+            new OriginRevocationGate(scope -> Origin.SYNTHETIC, gate),
             () -> {},
             () -> {},
             () -> {});
@@ -476,8 +474,8 @@ class TpM1PublicationFaultInjectionTest {
     }
   }
 
-  private static EntitlementGate syntheticGate() {
-    return new EntitlementGate(scope -> Origin.SYNTHETIC, (scope, now) -> Optional.empty());
+  private static OriginRevocationGate syntheticGate() {
+    return new OriginRevocationGate(scope -> Origin.SYNTHETIC, RevocationGate.NONE);
   }
 
   private static SnapshotAccess accessFor(String id) {
@@ -596,17 +594,6 @@ class TpM1PublicationFaultInjectionTest {
     return plans;
   }
 
-  private Function<String, Optional<PublicationEvidence.Rights>> rightsLookup() {
-    PublicationEvidence.Rights rights =
-        new PublicationEvidence.Rights(
-            RIGHTS_REFERENCE,
-            SOURCE,
-            ACCOUNT,
-            Instant.parse("2026-12-01T00:00:00Z"),
-            Instant.parse("2027-12-31T00:00:00Z"));
-    return reference -> reference.equals(RIGHTS_REFERENCE) ? Optional.of(rights) : Optional.empty();
-  }
-
   private TimescaleSnapshotPublisher publisher(
       Path acquisitionRoot,
       Map<DatasetId, AcquisitionPlan> plans,
@@ -635,7 +622,6 @@ class TpM1PublicationFaultInjectionTest {
             Clock.fixed(NOW, ZoneOffset.UTC)),
         plans::get,
         new D4LineageVerifier(acquisitionRoot),
-        rightsLookup(),
         Clock.fixed(NOW, ZoneOffset.UTC),
         beforeCommit,
         afterCommit,

@@ -44,9 +44,7 @@ public final class ResearchReplayParity {
     require(
         Objects.equals(left.rights().reference(), right.rights().reference())
             && Objects.equals(left.rights().source(), right.rights().source())
-            && Objects.equals(left.rights().account(), right.rights().account())
-            && Objects.equals(left.rights().validFrom(), right.rights().validFrom())
-            && Objects.equals(left.rights().validUntil(), right.rights().validUntil()),
+            && Objects.equals(left.rights().account(), right.rights().account()),
         "identity rights");
     require(left.calendars().equals(right.calendars()), "identity calendars");
     require(

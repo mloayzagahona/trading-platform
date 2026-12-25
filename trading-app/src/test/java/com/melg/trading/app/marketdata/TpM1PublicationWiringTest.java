@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.melg.trading.app.DatabaseReadiness;
 import com.melg.trading.core.marketdata.AccessScope;
 import com.melg.trading.core.marketdata.AccessScope.Operation;
-import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
 import com.melg.trading.core.marketdata.DataAccessDeniedException;
 import com.melg.trading.core.marketdata.DataAccessDeniedException.Reason;
 import com.melg.trading.core.marketdata.DatasetId;
@@ -18,8 +17,6 @@ import com.melg.trading.core.marketdata.RevocationGate;
 import com.melg.trading.core.marketdata.StagingResult;
 import com.melg.trading.marketdata.acquisition.AcquisitionLifecycle;
 import com.melg.trading.marketdata.acquisition.CollectionOutcome;
-import com.melg.trading.marketdata.governance.EntitlementEvidence;
-import com.melg.trading.marketdata.governance.EntitlementLookup;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
 import com.melg.trading.marketdata.governance.PurgeEvidence;
 import com.melg.trading.marketdata.governance.PurgeEvidence.LocationResult;
@@ -36,8 +33,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Optional;
-import java.util.Set;
 import java.util.TimeZone;
 import java.util.concurrent.atomic.AtomicLong;
 import javax.sql.DataSource;
@@ -335,19 +330,6 @@ class TpM1PublicationWiringTest {
     Files.writeString(calendarFile, shape.calendarYaml());
     var clock = new PacedRequestsTest.VirtualClock();
     var monotonic = new AtomicLong();
-    EntitlementLookup lookup =
-        (scope, now) ->
-            Optional.of(
-                new EntitlementEvidence(
-                    "synthetic-publication-wiring-test",
-                    TpM1SyntheticFixtures.ACCOUNT,
-                    TpM1SyntheticFixtures.SOURCE,
-                    Set.of(Operation.ACQUIRE, Operation.STORE),
-                    Set.of(dataset.value()),
-                    new PlannedRange(shape.windowStart(), shape.windowEnd()),
-                    shape.windowStart(),
-                    clock.instant().plusSeconds(3_000_000),
-                    true));
     try (var stub = new StubMarketDataServer()) {
       shape.serve(stub);
       var composition =
@@ -355,7 +337,6 @@ class TpM1PublicationWiringTest {
               root,
               pacing,
               scope -> Origin.LICENSED,
-              lookup,
               id -> {},
               (metadata, stagerGate, stagerClock) ->
                   new TimescaleM1Stager(
@@ -411,8 +392,7 @@ class TpM1PublicationWiringTest {
                       new DatabaseReadiness(writerSource(), WRITER),
                       revocations,
                       root,
-                      clock,
-                      TpM1SyntheticFixtures.syntheticRightsResolver(request)))
+                      clock))
               : new TpM1AcquisitionHost(composition, generation);
       return host.collect(request, purge);
     }

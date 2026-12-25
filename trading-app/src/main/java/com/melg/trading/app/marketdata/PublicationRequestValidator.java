@@ -12,14 +12,13 @@ import com.melg.trading.marketdata.MarketDataInputException;
 import com.melg.trading.marketdata.acquisition.D4LineageVerifier;
 import java.time.Clock;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.function.Function;
 
 /** Authorizes and validates publication inputs before any database transaction. */
 final class PublicationRequestValidator {
   private PublicationRequestValidator() {}
 
-  record Validated(AccessScope scope, PublicationEvidence.Rights rights) {}
+  record Validated(AccessScope scope) {}
 
   static Validated validate(
       String profileId,
@@ -29,7 +28,6 @@ final class PublicationRequestValidator {
       DatabaseReadiness readiness,
       Function<DatasetId, AcquisitionPlan> trustedPlans,
       D4LineageVerifier lineageVerifier,
-      Function<String, Optional<PublicationEvidence.Rights>> rightsLookup,
       Clock clock) {
     if (profileId == null || profileId.isBlank()) {
       throw new SnapshotException("MD_PROFILE_INVALID", "profile is required");
@@ -71,28 +69,6 @@ final class PublicationRequestValidator {
     if (!Objects.equals(evidence.lineage(), verifiedLineage)) {
       throw new SnapshotException("MD_SNAPSHOT_INVALID", "lineage evidence mismatch");
     }
-    PublicationEvidence.Rights rights;
-    try {
-      Optional<PublicationEvidence.Rights> found = rightsLookup.apply(evidence.rightsReference());
-      if (found == null || found.isEmpty()) {
-        throw new SnapshotException("MD_SNAPSHOT_INVALID", "rights evidence missing");
-      }
-      rights = found.get();
-    } catch (SnapshotException exception) {
-      throw exception;
-    } catch (RuntimeException exception) {
-      throw new SnapshotException("MD_SNAPSHOT_INVALID", "rights evidence unavailable");
-    }
-    var now = clock.instant();
-    if (!rights.reference().equals(evidence.rightsReference())
-        || rights.source().isBlank()
-        || rights.account().isBlank()
-        || now.isBefore(rights.validFrom())
-        || !now.isBefore(rights.validUntil())
-        || !rights.source().equals(scope.source())
-        || !rights.account().equals(scope.account())) {
-      throw new SnapshotException("MD_SNAPSHOT_INVALID", "rights evidence invalid");
-    }
-    return new Validated(scope, rights);
+    return new Validated(scope);
   }
 }

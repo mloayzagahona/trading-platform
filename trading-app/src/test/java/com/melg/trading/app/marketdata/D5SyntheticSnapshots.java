@@ -18,6 +18,7 @@ import com.melg.trading.core.marketdata.MinuteBar;
 import com.melg.trading.core.marketdata.PublicationEvidence;
 import com.melg.trading.core.marketdata.PublicationEvidence.Rights;
 import com.melg.trading.core.marketdata.RawPage;
+import com.melg.trading.core.marketdata.RevocationGate;
 import com.melg.trading.core.marketdata.RollPolicy;
 import com.melg.trading.core.marketdata.RollPolicy.Candidate;
 import com.melg.trading.core.marketdata.RollPolicy.CutoffKind;
@@ -33,8 +34,8 @@ import com.melg.trading.marketdata.acquisition.RawPageArchive;
 import com.melg.trading.marketdata.dataset.CanonicalCsvSnapshotRepository;
 import com.melg.trading.marketdata.dataset.CanonicalM1;
 import com.melg.trading.marketdata.dataset.DerivativeCsvPointer;
-import com.melg.trading.marketdata.governance.EntitlementGate;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
+import com.melg.trading.marketdata.governance.OriginRevocationGate;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -55,7 +56,6 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -249,8 +249,6 @@ final class D5SyntheticSnapshots {
                 Clock.fixed(NOW, ZoneOffset.UTC)),
             plans::get,
             new D4LineageVerifier(acquisitionRoot),
-            reference ->
-                reference.equals(RIGHTS_REFERENCE) ? Optional.of(rights) : Optional.empty(),
             Clock.fixed(NOW, ZoneOffset.UTC));
     if (!dbId.equals(publisher.publish(profile, staged, evidence))) {
       throw new IllegalStateException("publication failed");
@@ -502,16 +500,11 @@ final class D5SyntheticSnapshots {
   }
 
   private static Rights buildRights() {
-    return new Rights(
-        RIGHTS_REFERENCE,
-        SOURCE,
-        ACCOUNT,
-        Instant.parse("2026-12-01T00:00:00Z"),
-        Instant.parse("2027-12-31T00:00:00Z"));
+    return new Rights(RIGHTS_REFERENCE, SOURCE, ACCOUNT);
   }
 
-  private static EntitlementGate syntheticGate() {
-    return new EntitlementGate(scope -> Origin.SYNTHETIC, (scope, now) -> Optional.empty());
+  private static OriginRevocationGate syntheticGate() {
+    return new OriginRevocationGate(scope -> Origin.SYNTHETIC, RevocationGate.NONE);
   }
 
   private static SnapshotAccess datasetAccess(String datasetId) {

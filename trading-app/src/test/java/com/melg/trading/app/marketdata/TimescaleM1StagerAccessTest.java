@@ -4,14 +4,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.melg.trading.app.DatabaseReadiness;
 import com.melg.trading.core.marketdata.AccessScope;
+import com.melg.trading.core.marketdata.DataAccessGate;
 import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.MarketDataMetadata;
 import com.melg.trading.core.marketdata.MinuteBar;
+import com.melg.trading.core.marketdata.RevocationGate;
 import com.melg.trading.core.marketdata.StagingResult;
 import com.melg.trading.core.marketdata.StagingResult.Status;
 import com.melg.trading.marketdata.dataset.CanonicalM1;
-import com.melg.trading.marketdata.governance.EntitlementGate;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
+import com.melg.trading.marketdata.governance.OriginRevocationGate;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -19,7 +21,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -43,14 +44,14 @@ class TimescaleM1StagerAccessTest {
     CanonicalM1.write(artifact, List.<MinuteBar>of().stream(), metadata);
     AtomicReference<AccessScope> capturedScope = new AtomicReference<>();
     AtomicReference<Instant> capturedInstant = new AtomicReference<>();
-    EntitlementGate gate =
-        new EntitlementGate(
-            scope -> Origin.LICENSED,
-            (scope, now) -> {
-              capturedScope.set(scope);
-              capturedInstant.set(now);
-              return Optional.empty();
-            });
+    OriginRevocationGate delegate =
+        new OriginRevocationGate(scope -> Origin.UNKNOWN, RevocationGate.NONE);
+    DataAccessGate gate =
+        (scope, now) -> {
+          capturedScope.set(scope);
+          capturedInstant.set(now);
+          delegate.require(scope, now);
+        };
     Clock fixed = Clock.fixed(NOW, ZoneOffset.UTC);
     TimescaleM1Stager stager =
         new TimescaleM1Stager(
@@ -74,13 +75,13 @@ class TimescaleM1StagerAccessTest {
   @Test
   void nonUuidOrAbbreviatedDatasetIdRejectedBeforeArtifactOrGateOnStageAndReconcile() {
     AtomicInteger gateCalls = new AtomicInteger();
-    EntitlementGate gate =
-        new EntitlementGate(
+    OriginRevocationGate gate =
+        new OriginRevocationGate(
             scope -> {
               gateCalls.incrementAndGet();
               return Origin.LICENSED;
             },
-            (scope, now) -> Optional.empty());
+            RevocationGate.NONE);
     TimescaleM1Stager stager =
         new TimescaleM1Stager(
             metadata("rights-ref-1", "massive", "acct-1"),
@@ -114,13 +115,13 @@ class TimescaleM1StagerAccessTest {
     Path artifact = base.resolve("zero-row");
     CanonicalM1.write(artifact, List.<MinuteBar>of().stream(), written);
     AtomicInteger gateCalls = new AtomicInteger();
-    EntitlementGate gate =
-        new EntitlementGate(
+    OriginRevocationGate gate =
+        new OriginRevocationGate(
             scope -> {
               gateCalls.incrementAndGet();
               return Origin.LICENSED;
             },
-            (scope, now) -> Optional.empty());
+            RevocationGate.NONE);
     TimescaleM1Stager stager =
         new TimescaleM1Stager(
             metadata("rights-ref-1", "massive", "acct-2"),

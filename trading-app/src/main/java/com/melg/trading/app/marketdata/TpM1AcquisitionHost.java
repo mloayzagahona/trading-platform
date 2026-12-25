@@ -17,9 +17,9 @@ import com.melg.trading.marketdata.acquisition.CollectionOutcome;
 import com.melg.trading.marketdata.acquisition.TradingDateBounds;
 import com.melg.trading.marketdata.calendar.CalendarLoader;
 import com.melg.trading.marketdata.calendar.YamlExchangeCalendar;
-import com.melg.trading.marketdata.governance.EntitlementGate;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
 import com.melg.trading.marketdata.governance.LicensedAccessGate;
+import com.melg.trading.marketdata.governance.OriginRevocationGate;
 import com.melg.trading.marketdata.governance.PurgeEvidence;
 import com.melg.trading.marketdata.governance.RealDataReadiness;
 import java.io.IOException;
@@ -131,13 +131,12 @@ public final class TpM1AcquisitionHost {
       licensedGate = (scope, decision) -> {};
       storeGate = (scope, decision) -> {};
     } else {
-      EntitlementGate gate =
-          new EntitlementGate(
+      OriginRevocationGate gate =
+          new OriginRevocationGate(
               scope ->
                   composition.originVerifier().verify(scope) == Origin.LICENSED
                       ? Origin.LICENSED
                       : Origin.UNKNOWN,
-              composition.entitlementLookup(),
               composition.revocationGate());
       var store = TpM1Acquisition.storeScope(request);
       RealDataReadiness readiness = new RealDataReadiness(gate);
@@ -212,9 +211,7 @@ public final class TpM1AcquisitionHost {
     if (composition.policy() == TpM1AcquisitionPolicy.POC_UNLICENSED) {
       return true;
     }
-    return composition.originVerifier() != null
-        && composition.entitlementLookup() != null
-        && composition.revocationGate() != null;
+    return composition.originVerifier() != null && composition.revocationGate() != null;
   }
 
   private static String apiKey(TpM1AcquisitionComposition.Environment environment) {

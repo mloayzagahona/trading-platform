@@ -12,7 +12,6 @@ import com.melg.trading.app.DatabaseReadiness;
 import com.melg.trading.app.TpM1AcquisitionConfiguration;
 import com.melg.trading.core.marketdata.AccessScope;
 import com.melg.trading.core.marketdata.AccessScope.Operation;
-import com.melg.trading.core.marketdata.AccessScope.PlannedRange;
 import com.melg.trading.core.marketdata.CoverageAssessment;
 import com.melg.trading.core.marketdata.DataAccessDeniedException;
 import com.melg.trading.core.marketdata.DataAccessDeniedException.Reason;
@@ -25,8 +24,6 @@ import com.melg.trading.core.marketdata.StagingResult;
 import com.melg.trading.marketdata.MarketDataInputException;
 import com.melg.trading.marketdata.acquisition.AcquisitionLifecycle;
 import com.melg.trading.marketdata.acquisition.CollectionOutcome;
-import com.melg.trading.marketdata.governance.EntitlementEvidence;
-import com.melg.trading.marketdata.governance.EntitlementLookup;
 import com.melg.trading.marketdata.governance.InputOriginVerifier;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
 import com.melg.trading.marketdata.governance.PurgeEvidence;
@@ -46,8 +43,6 @@ import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import javax.sql.DataSource;
@@ -99,7 +94,7 @@ class TpM1AcquisitionCompositionTest {
         new TpM1AcquisitionHost(null, null).collect(request, purge),
         AcquisitionLifecycle.AUTH_BLOCKED,
         "DATA_ACCESS_DENIED");
-    for (int nullIndex = 0; nullIndex < 9; nullIndex++) {
+    for (int nullIndex = 0; nullIndex < 8; nullIndex++) {
       var composition = incomplete(f.composition(), nullIndex);
       f.assertNoSideEffects(
           new TpM1AcquisitionHost(composition, null).collect(request, purge),
@@ -142,7 +137,6 @@ class TpM1AcquisitionCompositionTest {
           new TpM1AcquisitionComposition(
               f.root,
               f.pacing,
-              null,
               null,
               null,
               f.stagerFactory,
@@ -200,7 +194,6 @@ class TpM1AcquisitionCompositionTest {
           new TpM1AcquisitionComposition(
               f.root,
               f.pacing,
-              null,
               null,
               null,
               f.stagerFactory,
@@ -527,71 +520,6 @@ class TpM1AcquisitionCompositionTest {
   }
 
   @Test
-  void entitlementEvidenceFailuresFailClosed() {
-    var missing = new Fixture();
-    missing.entitlementLookup = (scope, now) -> Optional.empty();
-    missing.assertDenied();
-
-    var expired = new Fixture();
-    expired.entitlementLookup =
-        (scope, now) ->
-            Optional.of(
-                expired.evidence(
-                    ACCOUNT,
-                    SOURCE,
-                    Set.of(Operation.ACQUIRE, Operation.STORE),
-                    Set.of(DATASET_ID),
-                    new PlannedRange(START, END),
-                    expired.clock.instant(),
-                    true));
-    expired.assertDenied();
-
-    var wrongRange = new Fixture();
-    wrongRange.entitlementLookup =
-        (scope, now) ->
-            Optional.of(
-                wrongRange.evidence(
-                    ACCOUNT,
-                    SOURCE,
-                    Set.of(Operation.ACQUIRE, Operation.STORE),
-                    Set.of(DATASET_ID),
-                    new PlannedRange(START, START.plusSeconds(60)),
-                    wrongRange.expiresAt,
-                    true));
-    wrongRange.assertDenied();
-
-    var wrongDataset = new Fixture();
-    wrongDataset.entitlementLookup =
-        (scope, now) ->
-            Optional.of(
-                scope.operation() == Operation.ACQUIRE && scope.datasetId() != null
-                    ? wrongDataset.evidence(
-                        ACCOUNT,
-                        SOURCE,
-                        Set.of(Operation.ACQUIRE, Operation.STORE),
-                        Set.of(OTHER_DATASET_ID),
-                        new PlannedRange(START, END),
-                        wrongDataset.expiresAt,
-                        true)
-                    : wrongDataset.evidence());
-    wrongDataset.assertDenied();
-
-    var unverifiedRetention = new Fixture();
-    unverifiedRetention.entitlementLookup =
-        (scope, now) ->
-            Optional.of(
-                unverifiedRetention.evidence(
-                    ACCOUNT,
-                    SOURCE,
-                    Set.of(Operation.ACQUIRE, Operation.STORE),
-                    Set.of(DATASET_ID),
-                    new PlannedRange(START, END),
-                    unverifiedRetention.expiresAt,
-                    false));
-    unverifiedRetention.assertDenied();
-  }
-
-  @Test
   void purgeEvidenceFailuresFailClosed() {
     var missing = new Fixture();
     missing.assertDenied(missing.request(), null);
@@ -674,23 +602,6 @@ class TpM1AcquisitionCompositionTest {
       assertEquals(4, stub.requests.size());
       assertEquals(0, f.stagerCalls.get());
     }
-  }
-
-  @Test
-  void acquireOnlyEntitlementDoesNotConstructProvider() {
-    var f = new Fixture();
-    f.entitlementLookup =
-        (scope, now) ->
-            Optional.of(
-                f.evidence(
-                    ACCOUNT,
-                    SOURCE,
-                    Set.of(Operation.ACQUIRE),
-                    Set.of(DATASET_ID),
-                    new PlannedRange(START, END),
-                    f.expiresAt,
-                    true));
-    f.assertDenied();
   }
 
   @Test
@@ -807,46 +718,18 @@ class TpM1AcquisitionCompositionTest {
     }
   }
 
+  /**
+   * The writer context starts with no rights ceremony at all: per the maintainer ruling
+   * (2026-12-24) the manifest resolver stack is retired, so a complete writer composition boots and
+   * exposes the host bean without any rights-manifest property.
+   */
   @Test
-  void springWriterContextLoadsValidRightsManifestAndStarts() throws Exception {
-    Path manifest = dir.resolve("rights-valid.yaml");
-    Files.writeString(
-        manifest,
-        """
-        rights:
-          - reference: "rights-ref-1"
-            source: "massive"
-            account: "acct-1"
-            validFrom: "2020-01-01T00:00:00Z"
-            validUntil: "2126-12-31T00:00:00Z"
-        """);
+  void springWriterContextStartsWithoutRightsManifest() throws Exception {
     var f = new Fixture();
-    var properties = new HashMap<>(WRITER_PROPERTIES);
-    properties.put(TpM1AcquisitionConfiguration.RIGHTS_MANIFEST_PROPERTY, manifest.toString());
-
-    try (var context = writerContextWithSnapshotAccess(properties, f.composition())) {
+    try (var context = writerContextWithSnapshotAccess(WRITER_PROPERTIES, f.composition())) {
       assertTrue(context.isActive());
       assertNotNull(context.getBean(TpM1AcquisitionHost.class));
     }
-  }
-
-  @Test
-  void springWriterContextFailsLoudlyOnMalformedRightsManifest() throws Exception {
-    String sentinel = "manifest-account-sentinel";
-    Path manifest = dir.resolve("rights-malformed.yaml");
-    Files.writeString(manifest, "rights:\n  - account: \"" + sentinel + "\"\n");
-    var f = new Fixture();
-    var properties = new HashMap<>(WRITER_PROPERTIES);
-    properties.put(TpM1AcquisitionConfiguration.RIGHTS_MANIFEST_PROPERTY, manifest.toString());
-
-    RuntimeException failure =
-        assertThrows(
-            RuntimeException.class,
-            () -> writerContextWithSnapshotAccess(properties, f.composition()));
-    String messages = failureMessages(failure);
-    assertTrue(messages.contains("Rights manifest could not be loaded"), messages);
-    assertTrue(messages.contains("rights entry requires reference"), messages);
-    assertFalse(messages.contains(sentinel), messages);
   }
 
   @Test
@@ -890,10 +773,10 @@ class TpM1AcquisitionCompositionTest {
   void expiredDeadlineAtEndOfPreflightDoesNotConstructProvider() {
     var f = new Fixture();
     var request = f.request();
-    f.entitlementLookup =
-        (scope, now) -> {
+    f.originVerifier =
+        scope -> {
           if (scope.operation() == Operation.ACQUIRE) f.clock.advance(600_000);
-          return Optional.of(f.evidence());
+          return Origin.LICENSED;
         };
     var result = f.collect(request, f.purge());
     f.assertNoSideEffects(result, AcquisitionLifecycle.DEADLINE, "MD_DEADLINE");
@@ -1041,13 +924,7 @@ class TpM1AcquisitionCompositionTest {
     var f = new Fixture();
     var composition =
         new TpM1AcquisitionComposition(
-            f.root,
-            f.pacing,
-            f.originVerifier,
-            f.entitlementLookup,
-            f.revocationGate,
-            f.stagerFactory,
-            f.clock);
+            f.root, f.pacing, f.originVerifier, f.revocationGate, f.stagerFactory, f.clock);
     assertEquals(f.root, composition.acquisitionRoot());
     assertEquals(f.pacing, composition.pacingDirectory());
     assertNotNull(composition.providerFactory());
@@ -1167,18 +1044,6 @@ class TpM1AcquisitionCompositionTest {
     return context;
   }
 
-  private static String failureMessages(Throwable failure) {
-    StringBuilder messages = new StringBuilder();
-    for (Throwable current = failure; current != null; current = current.getCause()) {
-      messages
-          .append(current.getClass().getSimpleName())
-          .append(": ")
-          .append(current.getMessage())
-          .append('\n');
-    }
-    return messages.toString();
-  }
-
   private static void assertFailClosedHost(AnnotationConfigApplicationContext context, Fixture f) {
     var host = context.getBean(TpM1AcquisitionHost.class);
     assertNotNull(host);
@@ -1192,17 +1057,15 @@ class TpM1AcquisitionCompositionTest {
         nullIndex == 0 ? null : base.acquisitionRoot(),
         nullIndex == 1 ? null : base.pacingDirectory(),
         nullIndex == 2 ? null : base.originVerifier(),
-        nullIndex == 3 ? null : base.entitlementLookup(),
-        nullIndex == 4 ? null : base.revocationGate(),
-        nullIndex == 5 ? null : base.stagerFactory(),
-        nullIndex == 6 ? null : base.clock(),
-        nullIndex == 7 ? null : base.providerFactory(),
-        nullIndex == 8 ? null : base.environment());
+        nullIndex == 3 ? null : base.revocationGate(),
+        nullIndex == 4 ? null : base.stagerFactory(),
+        nullIndex == 5 ? null : base.clock(),
+        nullIndex == 6 ? null : base.providerFactory(),
+        nullIndex == 7 ? null : base.environment());
   }
 
   private final class Fixture {
     final PacedRequestsTest.VirtualClock clock = new PacedRequestsTest.VirtualClock();
-    final Instant expiresAt = clock.instant().plusSeconds(3_000_000);
     final AtomicInteger providerCalls = new AtomicInteger();
     final AtomicInteger stagerCalls = new AtomicInteger();
     final AtomicLong monotonic = new AtomicLong();
@@ -1215,7 +1078,6 @@ class TpM1AcquisitionCompositionTest {
     String providerKey;
     Path providerPacingDirectory;
     InputOriginVerifier originVerifier = scope -> Origin.LICENSED;
-    EntitlementLookup entitlementLookup = (scope, now) -> Optional.of(evidence());
     RevocationGate revocationGate = id -> {};
     TpM1AcquisitionComposition.ProviderFactory providerFactory =
         (apiKey, pacingDirectory) -> {
@@ -1246,43 +1108,11 @@ class TpM1AcquisitionCompositionTest {
           root,
           pacing,
           originVerifier,
-          entitlementLookup,
           revocationGate,
           stagerFactory,
           clock,
           providerFactory,
           environment);
-    }
-
-    EntitlementEvidence evidence() {
-      return evidence(
-          ACCOUNT,
-          SOURCE,
-          Set.of(Operation.ACQUIRE, Operation.STORE),
-          Set.of(DATASET_ID),
-          new PlannedRange(START, END),
-          expiresAt,
-          true);
-    }
-
-    EntitlementEvidence evidence(
-        String account,
-        String source,
-        Set<Operation> operations,
-        Set<String> datasetIds,
-        PlannedRange plannedRange,
-        Instant expiresAt,
-        boolean retentionControlsVerified) {
-      return new EntitlementEvidence(
-          "synthetic-test-approval",
-          account,
-          source,
-          operations,
-          datasetIds,
-          plannedRange,
-          START,
-          expiresAt,
-          retentionControlsVerified);
     }
 
     TpM1Acquisition.Request request() {

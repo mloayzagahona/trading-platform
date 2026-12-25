@@ -28,8 +28,8 @@ import com.melg.trading.core.marketdata.RevocationScope;
 import com.melg.trading.core.marketdata.RollDecision;
 import com.melg.trading.core.marketdata.SnapshotException;
 import com.melg.trading.marketdata.dataset.CanonicalCsvSnapshotRepository;
-import com.melg.trading.marketdata.governance.EntitlementGate;
 import com.melg.trading.marketdata.governance.InputOriginVerifier.Origin;
+import com.melg.trading.marketdata.governance.OriginRevocationGate;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
@@ -264,12 +264,7 @@ class RevocationAccessTest {
                 null),
         profile ->
             new AccessScope(Operation.REPLAY, profile, SOURCE, ACCOUNT, null, fixture.coverage()),
-        new EntitlementGate(
-            scope -> Origin.SYNTHETIC,
-            (scope, now) -> {
-              throw new AssertionError("unexpected evidence lookup");
-            },
-            gate),
+        new OriginRevocationGate(scope -> Origin.SYNTHETIC, gate),
         CLOCK);
   }
 
