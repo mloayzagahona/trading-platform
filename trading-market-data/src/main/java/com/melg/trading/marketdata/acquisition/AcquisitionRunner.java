@@ -307,6 +307,11 @@ public final class AcquisitionRunner {
     return List.copyOf(spans);
   }
 
+  /**
+   * Reconstructs the canonical metadata for a plan staged at {@code root}. When the root carries
+   * persisted gap-fill evidence, the recorded lineage is re-attached so verification paths rebuild
+   * the same metadata digest the artifact was written with; a fresh root reconstructs without it.
+   */
   static MarketDataMetadata metadata(AcquisitionPlan plan, Path root, DatasetId datasetId)
       throws IOException {
     var contracts = new ArrayList<ContractTick>();
@@ -336,14 +341,16 @@ public final class AcquisitionRunner {
     rejectConflictingMinutes(noTrade, coverage);
     closed.addAll(noTrade);
     closed.addAll(coverage);
-    return new MarketDataMetadata(
-        plan.source(),
-        contracts,
-        windows,
-        new ScheduleVersion(plan.scheduleVersion(), plan.windowStart(), plan.windowEnd()),
-        closed,
-        Map.of("schedule", plan.scheduleHash()),
-        new MarketDataMetadata.Rights(plan.rightsReference(), plan.source(), plan.account()));
+    var base =
+        new MarketDataMetadata(
+            plan.source(),
+            contracts,
+            windows,
+            new ScheduleVersion(plan.scheduleVersion(), plan.windowStart(), plan.windowEnd()),
+            closed,
+            Map.of("schedule", plan.scheduleHash()),
+            new MarketDataMetadata.Rights(plan.rightsReference(), plan.source(), plan.account()));
+    return DatabentoGapFill.withPersistedLineage(base, root);
   }
 
   private static void addClosures(

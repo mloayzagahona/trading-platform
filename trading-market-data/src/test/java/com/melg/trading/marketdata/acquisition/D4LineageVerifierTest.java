@@ -87,14 +87,16 @@ class D4LineageVerifierTest {
   private static final class StubProvider
       implements com.melg.trading.core.marketdata.MarketDataPageProvider {
     boolean changed;
+    boolean omitLastMinute;
 
     @Override
     public RawPage fetch(
         com.melg.trading.core.marketdata.HistoricalMarketDataProvider.MinuteQuery query) {
       long minutes = Duration.between(query.start(), query.end()).toMinutes();
+      long emitted = omitLastMinute ? minutes - 1 : minutes;
       String price = changed ? "101.00" : "100.00";
       String rows =
-          IntStream.range(0, Math.toIntExact(minutes))
+          IntStream.range(0, Math.toIntExact(emitted))
               .mapToObj(index -> {
                 Instant minute = query.start().plusSeconds(index * 60L);
                 return """
@@ -156,6 +158,77 @@ class D4LineageVerifierTest {
         root,
         END.plusSeconds(3600),
         Clock.fixed(AS_OF, ZoneOffset.UTC));
+  }
+
+  private AcquisitionRunner runner(StubProvider provider, Path gapFillSnapshotDirectory) {
+    return new AcquisitionRunner(
+        (scope, at) -> {},
+        provider,
+        new RawPageArchive(root),
+        new AcquisitionCheckpoint(root),
+        metadata -> new StubStager(metadata),
+        root,
+        END.plusSeconds(3600),
+        Clock.fixed(AS_OF, ZoneOffset.UTC),
+        gapFillSnapshotDirectory);
+  }
+
+  @Test
+  void directLineageVerifiesGapFilledDataset() throws Exception {
+    StubProvider provider = new StubProvider();
+    provider.omitLastMinute = true;
+    Path snapshot = writeGapSnapshot(START.plusSeconds(60));
+    AcquisitionRunner runner = runner(provider, snapshot);
+    AcquisitionPlan gapPlan = plan("plan-gap", "fp-gap", "ESM1");
+    DatasetId gapId = new DatasetId("dataset-gap");
+    CollectionOutcome outcome = runner.collect(gapPlan, gapId);
+    assertEquals(AcquisitionLifecycle.STAGED, outcome.state(), () -> String.valueOf(outcome));
+    StagedDataset staged = outcome.staging().staged();
+    D4LineageVerifier verifier = new D4LineageVerifier(root);
+    PublicationEvidence.Lineage lineage = verifier.verify(gapPlan, staged);
+    assertEquals(PublicationEvidence.LineageKind.DIRECT, lineage.kind());
+    assertEquals(gapId.value(), lineage.datasetId());
+    assertEquals(staged.digest(), lineage.logicalDigest());
+  }
+
+  private Path writeGapSnapshot(Instant minute) throws IOException {
+    Path directory = root.resolve("gap-snapshot");
+    Files.createDirectories(directory.resolve("raw"));
+    byte[] raw = "raw-databento-fixture".getBytes(StandardCharsets.UTF_8);
+    Files.write(directory.resolve("raw/window-1.dbn"), raw);
+    long nanos = Math.multiplyExact(minute.getEpochSecond(), 1_000_000_000L);
+    long openRaw = 100_000_000_000L;
+    String csv =
+        "window,instrument_id,ts_event_ns,ts_event_utc,open_raw,high_raw,low_raw,close_raw,volume,publisher_id,rtype,ts_out,ts_index\n"
+            + String.join(
+                ",",
+                "window-1",
+                "42005283",
+                Long.toString(nanos),
+                minute.toString(),
+                Long.toString(openRaw),
+                Long.toString(openRaw + 1_000_000_000L),
+                Long.toString(openRaw - 1_000_000_000L),
+                Long.toString(openRaw),
+                "10",
+                "1",
+                "OHLCV_1M",
+                "18446744073709551615",
+                Long.toString(nanos))
+            + "\n";
+    byte[] barsBytes = csv.getBytes(StandardCharsets.UTF_8);
+    Files.write(directory.resolve("bars.csv"), barsBytes);
+    String metadata =
+        """
+        {"provider":"databento","role":"independent_comparison_snapshot_not_fill_or_repair",
+         "dataset":"GLBX.MDP3","schema":"ohlcv-1m","raw_symbol":"ESZ6",
+         "confirmed_instrument_id":42005283,
+         "bars_csv":{"file":"bars.csv","row_count":1,"sha256":"%s"},
+         "files":{"raw/window-1.dbn":"%s"}}
+        """
+            .formatted(AcquisitionFiles.digest(barsBytes), AcquisitionFiles.digest(raw));
+    Files.writeString(directory.resolve("metadata.json"), metadata, StandardCharsets.UTF_8);
+    return directory;
   }
 
   @Test

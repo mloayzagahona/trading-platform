@@ -16,6 +16,7 @@ import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.MarketDataMetadata;
 import com.melg.trading.core.marketdata.MinuteBar;
 import com.melg.trading.core.marketdata.Quality;
+import com.melg.trading.marketdata.dataset.CanonicalM1;
 import com.melg.trading.marketdata.dataset.MinuteCoverage;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -81,6 +82,61 @@ class DatabentoGapFillTest {
     assertTrue(Files.isRegularFile(root.resolve("gap-fill/snapshot/metadata.json")));
     assertTrue(Files.isRegularFile(root.resolve("gap-fill/snapshot/bars.csv")));
     assertTrue(Files.isRegularFile(root.resolve("gap-fill/snapshot/raw/window-1.dbn")));
+  }
+
+  @Test
+  void withPersistedLineageReattachesRecordedLineage() throws IOException {
+    var snapshot = DatabentoGapFill.read(writeSnapshot(List.of(row(1, 100, 100), row(2, 100, 0))));
+    Map<String, MinuteBar> existing = new LinkedHashMap<>();
+    MinuteBar original = existingBar(START, "massive");
+    existing.put(RangeFetchLoop.key(original), original);
+    var merged = DatabentoGapFill.merge(plan(), metadata(List.of()), existing, snapshot);
+    Path root = base.resolve("lineage-root");
+    snapshot.copyTo(root);
+
+    var reconstructed = DatabentoGapFill.withPersistedLineage(metadata(List.of()), root);
+    assertEquals(merged.metadata().gapFill(), reconstructed.gapFill());
+    assertEquals(
+        CanonicalM1.metadataDigest(merged.metadata()), CanonicalM1.metadataDigest(reconstructed));
+
+    // A root without persisted evidence reconstructs unchanged.
+    var fresh = metadata(List.of());
+    assertEquals(fresh, DatabentoGapFill.withPersistedLineage(fresh, base.resolve("missing-root")));
+  }
+
+  @Test
+  void withPersistedLineageFailsClosedOnTamperedEvidence() throws IOException {
+    var snapshot = DatabentoGapFill.read(writeSnapshot(List.of(row(1, 100, 100))));
+    Path root = base.resolve("tampered-lineage-root");
+    snapshot.copyTo(root);
+    Files.writeString(
+        root.resolve("gap-fill/snapshot/bars.csv"), "tampered", StandardCharsets.UTF_8);
+    var error =
+        assertThrows(
+            AcquisitionException.class,
+            () -> DatabentoGapFill.withPersistedLineage(metadata(List.of()), root));
+    assertEquals(AcquisitionException.Category.MD_RESPONSE_INVALID, error.category());
+  }
+
+  @Test
+  void applyPersistedReappliesEvidenceToReplayedRows() throws IOException {
+    var snapshot = DatabentoGapFill.read(writeSnapshot(List.of(row(1, 100, 100))));
+    Path root = base.resolve("replay-root");
+    snapshot.copyTo(root);
+    Map<String, MinuteBar> replayed = new LinkedHashMap<>();
+    MinuteBar original = existingBar(START, "massive");
+    replayed.put(RangeFetchLoop.key(original), original);
+
+    var applied = DatabentoGapFill.applyPersisted(plan(), metadata(List.of()), replayed, root);
+    assertEquals(2, applied.size());
+    assertEquals("massive", applied.get(CONTRACT + "@" + START).source());
+    assertEquals("databento", applied.get(CONTRACT + "@" + START.plusSeconds(60)).source());
+
+    // A root without persisted evidence leaves the replayed rows untouched.
+    assertEquals(
+        replayed,
+        DatabentoGapFill.applyPersisted(
+            plan(), metadata(List.of()), replayed, base.resolve("missing-replay-root")));
   }
 
   @Test

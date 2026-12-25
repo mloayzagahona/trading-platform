@@ -11,6 +11,7 @@ import com.melg.trading.core.marketdata.MarketDataMetadata.GapFill;
 import com.melg.trading.core.marketdata.MarketDataMetadata.NoTradeEvidence;
 import com.melg.trading.core.marketdata.MinuteBar;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -40,6 +41,37 @@ final class DatabentoGapFill {
 
   static DatabentoSnapshot.Snapshot read(Path snapshotDirectory) throws IOException {
     return DatabentoSnapshot.read(snapshotDirectory);
+  }
+
+  /**
+   * Re-attaches the persisted gap-fill lineage to reconstructed metadata so verification paths
+   * rebuild the canonical metadata the artifact was written with. Collection persists the verified
+   * snapshot via {@link DatabentoSnapshot.Snapshot#copyTo}; merge accepts every snapshot row or
+   * fails, so lineage re-derived from the persisted snapshot equals the lineage recorded at merge.
+   */
+  static MarketDataMetadata withPersistedLineage(MarketDataMetadata metadata, Path acquisitionRoot)
+      throws IOException {
+    Path evidence = DatabentoSnapshot.evidenceDirectory(acquisitionRoot);
+    if (!Files.isDirectory(evidence)) return metadata;
+    var snapshot = read(evidence);
+    return metadata.withGapFill(lineage(snapshot, snapshot.rows()));
+  }
+
+  /**
+   * Re-applies persisted gap-fill evidence to replayed rows so a lineage replay reconstructs the
+   * same merged rows the artifact was written with. merge re-validates every snapshot row against
+   * the plan, so tampered or stale evidence fails closed instead of silently diverging.
+   */
+  static Map<String, MinuteBar> applyPersisted(
+      AcquisitionPlan plan,
+      MarketDataMetadata metadata,
+      Map<String, MinuteBar> existing,
+      Path acquisitionRoot)
+      throws IOException {
+    Path evidence = DatabentoSnapshot.evidenceDirectory(acquisitionRoot);
+    if (!Files.isDirectory(evidence)) return existing;
+    var snapshot = read(evidence);
+    return merge(plan, metadata, existing, snapshot).bars();
   }
 
   static Result merge(

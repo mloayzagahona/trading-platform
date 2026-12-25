@@ -49,7 +49,7 @@ final class DatabentoSnapshot {
     }
 
     void copyTo(Path acquisitionRoot) throws IOException {
-      Path destination = acquisitionRoot.resolve("gap-fill").resolve("snapshot");
+      Path destination = evidenceDirectory(acquisitionRoot);
       for (var entry : new TreeMap<>(rawFileBytes).entrySet()) {
         writeOnce(destination.resolve(entry.getKey()), entry.getValue());
       }
@@ -70,6 +70,11 @@ final class DatabentoSnapshot {
   }
 
   private DatabentoSnapshot() {}
+
+  /** The directory {@link Snapshot#copyTo} persists verified evidence under an acquisition root. */
+  static Path evidenceDirectory(Path acquisitionRoot) {
+    return acquisitionRoot.resolve("gap-fill").resolve("snapshot");
+  }
 
   static Snapshot read(Path snapshotDirectory) throws IOException {
     if (snapshotDirectory == null) {

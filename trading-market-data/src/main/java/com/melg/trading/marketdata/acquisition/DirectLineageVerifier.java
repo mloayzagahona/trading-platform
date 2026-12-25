@@ -94,13 +94,15 @@ final class DirectLineageVerifier {
       StagedDataset staged,
       Map<String, MinuteBar> replayed)
       throws IOException {
+    var metadata = AcquisitionRunner.metadata(plan, acquisitionRoot, staged.id());
+    Map<String, MinuteBar> merged =
+        DatabentoGapFill.applyPersisted(plan, metadata, replayed, acquisitionRoot);
     List<MinuteBar> rows =
-        new ArrayList<>(replayed.values())
+        new ArrayList<>(merged.values())
             .stream()
                 .sorted(
                     Comparator.comparing(MinuteBar::contractId).thenComparing(MinuteBar::barStart))
                 .toList();
-    var metadata = AcquisitionRunner.metadata(plan, acquisitionRoot, staged.id());
     CoverageAssessment coverage = MinuteCoverage.assess(metadata, rows.stream());
     String digest = CanonicalM1.logicalDigest(rows, coverage, CanonicalM1.metadataDigest(metadata));
     if (!digest.equals(staged.digest())) {
