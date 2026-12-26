@@ -45,12 +45,14 @@ import java.util.TimeZone;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** E01/E02 CSV and TimescaleDB domain trace parity with T17/T30 composition checks. */
+@Tag("db")
 class CsvDbBacktestParityTest {
   private static final Path FIXTURE =
       Path.of("../data/synthetic/valid-session").toAbsolutePath().normalize();

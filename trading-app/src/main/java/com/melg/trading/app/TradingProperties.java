@@ -13,7 +13,15 @@ record TradingProperties(
   static final String TIMESCALEDB = "timescaledb";
 
   static final List<String> KNOWN_KEYS =
-      List.of("mode", "profile", "database", "market-data", "backtesting", "strategies", "tp-m1");
+      List.of(
+          "mode",
+          "profile",
+          "database",
+          "market-data",
+          "replay",
+          "backtesting",
+          "strategies",
+          "tp-m1");
 
   TradingProperties {
     if (!"BACKTEST".equals(mode)) {

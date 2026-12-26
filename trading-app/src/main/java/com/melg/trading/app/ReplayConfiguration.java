@@ -98,7 +98,7 @@ class ReplayConfiguration {
     };
   }
 
-  private static void publishEffectiveConfig(EffectiveConfig effectiveConfig, Path directory) {
+  static void publishEffectiveConfig(EffectiveConfig effectiveConfig, Path directory) {
     if (effectiveConfig == null) {
       return;
     }
@@ -114,6 +114,14 @@ class ReplayConfiguration {
       StrategyPlan plan,
       BacktestConfiguration config,
       JadeCapProfileConfig jadeCap) {
+    return semanticConfiguration(properties.semanticConfiguration(), plan, config, jadeCap);
+  }
+
+  static String semanticConfiguration(
+      String baseConfiguration,
+      StrategyPlan plan,
+      BacktestConfiguration config,
+      JadeCapProfileConfig jadeCap) {
     List<String> profileIds =
         plan.strategies().stream()
             .map(enabled -> enabled.descriptor().profileId())
@@ -124,7 +132,7 @@ class ReplayConfiguration {
             .sorted(java.util.Map.Entry.comparingByKey())
             .map(entry -> entry.getKey() + "=" + entry.getValue())
             .collect(java.util.stream.Collectors.joining(","));
-    StringBuilder builder = new StringBuilder(properties.semanticConfiguration());
+    StringBuilder builder = new StringBuilder(baseConfiguration);
     builder
         .append('\n')
         .append("strategies.profileIds=")
@@ -151,7 +159,7 @@ class ReplayConfiguration {
     return builder.toString();
   }
 
-  private static RunProvenance runProvenance(StrategyPlan plan) {
+  static RunProvenance runProvenance(StrategyPlan plan) {
     List<String> profileIds =
         plan.strategies().stream()
             .map(enabled -> enabled.descriptor().profileId())

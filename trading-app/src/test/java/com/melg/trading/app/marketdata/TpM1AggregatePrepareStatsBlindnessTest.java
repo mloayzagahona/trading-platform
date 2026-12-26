@@ -30,6 +30,7 @@ import java.util.TimeZone;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -40,6 +41,7 @@ import org.junit.jupiter.api.io.TempDir;
  * minutes on rows≈1 estimates). Behavior-level only: outcome plus a wall-clock bound, never plan
  * text. Harness idioms mirror {@link TpM1AggregateParityIntegrationTest}.
  */
+@Tag("db")
 class TpM1AggregatePrepareStatsBlindnessTest {
   private static final String DATASET_A = "aaaa0000-0000-0000-0000-000000000a01";
   private static final String DATASET_B = "aaaa0000-0000-0000-0000-000000000b02";

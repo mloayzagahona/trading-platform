@@ -61,6 +61,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -75,6 +76,7 @@ import org.junit.jupiter.api.io.TempDir;
  * movement (R11/R12/R13, T13/T14). Mirrors the staging harness of {@link TpM1CoverageTamperTest}
  * and the fault patterns of {@link TimescaleSnapshotPublicationTest}; every value is synthetic.
  */
+@Tag("db")
 class TpM1PublicationFaultInjectionTest {
   private static final String WRITER = D4DatabaseFixture.WRITER;
   private static final String MIGRATOR = D4DatabaseFixture.MIGRATOR;

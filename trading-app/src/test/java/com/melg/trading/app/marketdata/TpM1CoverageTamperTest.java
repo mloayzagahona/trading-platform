@@ -52,6 +52,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -62,6 +63,7 @@ import org.junit.jupiter.params.provider.ValueSource;
  * `publish_snapshot` jsonb equality (stored-vs-evidence) rejects with MD003, mapped to
  * MD_SNAPSHOT_INVALID, with zero mutation. Harness mirrors TimescaleSnapshotPublicationTest.
  */
+@Tag("db")
 class TpM1CoverageTamperTest {
   private static final String WRITER = D4DatabaseFixture.WRITER;
   private static final String MIGRATOR = D4DatabaseFixture.MIGRATOR;

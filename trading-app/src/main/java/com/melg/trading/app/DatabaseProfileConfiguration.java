@@ -14,6 +14,8 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.NestedExceptionUtils;
+import org.springframework.core.annotation.Order;
 
 /** Composes the database readiness-only entry point when explicitly selected. */
 @Configuration(proxyBeanMethods = false)
@@ -21,10 +23,17 @@ import org.springframework.context.annotation.Import;
 @Import(SnapshotProfileConfiguration.class)
 class DatabaseProfileConfiguration {
   static void install(ConfigurableApplicationContext context, Binder binder) {
-    if (configured(binder, MarketDataProperties.PREFIX)
-        || configured(binder, BacktestingProperties.PREFIX)) {
-      throw MarketDataInputException.forProperty(
-          "trading.profile", "timescaledb cannot be combined with CSV or backtesting settings");
+    boolean replay =
+        binder
+            .bind(TimescaleReplayProperties.PREFIX, Bindable.mapOf(String.class, Object.class))
+            .isBound();
+    if (!replay
+        && (configured(binder, MarketDataProperties.PREFIX)
+            || configured(binder, BacktestingProperties.PREFIX))) {
+      throw mixedProfile();
+    }
+    if (replay && configured(binder, MarketDataProperties.PREFIX)) {
+      throw mixedProfile();
     }
     TradingApplication.rejectUnknownKeys(
         binder, DatabaseProfileProperties.PREFIX, DatabaseProfileProperties.KNOWN_KEYS);
@@ -40,6 +49,46 @@ class DatabaseProfileConfiguration {
     }
     properties.validate();
     context.getBeanFactory().registerSingleton("databaseProfileProperties", properties);
+    if (replay) {
+      installReplay(context, binder, properties);
+    }
+  }
+
+  private static void installReplay(
+      ConfigurableApplicationContext context, Binder binder, DatabaseProfileProperties database) {
+    TradingApplication.rejectUnknownKeys(
+        binder, TimescaleReplayProperties.PREFIX, TimescaleReplayProperties.KNOWN_KEYS);
+    TimescaleReplayProperties replay;
+    try {
+      replay =
+          binder
+              .bind(TimescaleReplayProperties.PREFIX, TimescaleReplayProperties.class)
+              .orElseThrow(() ->
+                  MarketDataInputException.forProperty(
+                      "trading.replay", "replay configuration is incomplete"));
+    } catch (RuntimeException exception) {
+      Throwable cause = NestedExceptionUtils.getMostSpecificCause(exception);
+      if (cause instanceof MarketDataInputException inputException) {
+        throw inputException;
+      }
+      throw MarketDataInputException.forProperty("trading.replay", "invalid replay settings");
+    }
+    if (!DatabaseProfileProperties.READER.equals(database.role())) {
+      throw MarketDataInputException.forProperty(
+          "trading.database.role", "timescaledb replay requires market_data_reader");
+    }
+    if (!configured(binder, BacktestingProperties.PREFIX)) {
+      throw MarketDataInputException.forProperty(
+          "trading.replay", "timescaledb replay requires trading.backtesting settings");
+    }
+    TradingApplication.rejectUnknownKeys(
+        binder, StrategyProperties.PREFIX, StrategyProperties.KNOWN_KEYS);
+    TimescaleReplayInstall.install(context, binder);
+  }
+
+  private static MarketDataInputException mixedProfile() {
+    return MarketDataInputException.forProperty(
+        "trading.profile", "timescaledb cannot be combined with CSV or backtesting settings");
   }
 
   private static boolean configured(Binder binder, String prefix) {
@@ -82,6 +131,7 @@ class DatabaseProfileConfiguration {
   }
 
   @Bean
+  @Order(0)
   ApplicationRunner databaseProfile(DatabaseReadiness readiness) {
     return args -> {
       readiness.verify();

@@ -41,6 +41,7 @@ import java.util.TimeZone;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -68,6 +69,7 @@ import org.junit.jupiter.api.io.TempDir;
  * MINUTE_1-shaped in-process bars, and none yet reads aggregate-frame persisted flags. Every value
  * is synthetic; harness idioms mirror {@link TpM1AggregateParityIntegrationTest}.
  */
+@Tag("db")
 class TpM1FrameVisibilityTest {
   /** Literal persisted by {@code TimescaleAggregatePreparation.SCHEMA_VERSION} on disk. */
   private static final String SCHEMA_VERSION = "d4-aggregate/v1";

@@ -37,6 +37,7 @@ import org.springframework.context.annotation.Import;
   ReplayCoordinator.class,
   ReplayConfiguration.class,
   DatabaseProfileConfiguration.class,
+  TimescaleReplayConfiguration.class,
   ReplaySnapshotConfiguration.class,
   StrategyConfiguration.class,
   BacktestingConfiguration.class,
@@ -70,11 +71,7 @@ public class TradingApplication {
       if (backtesting != null) {
         context.getBeanFactory().registerSingleton("backtestingProperties", backtesting);
       }
-      rejectUnknownKeys(binder, StrategyProperties.PREFIX, StrategyProperties.KNOWN_KEYS);
-      StrategyProperties strategyProperties =
-          binder
-              .bind(StrategyProperties.PREFIX, StrategyProperties.class)
-              .orElseGet(StrategyProperties::empty);
+      StrategyProperties strategyProperties = bindStrategyProperties(binder);
       context.getBeanFactory().registerSingleton("strategyProperties", strategyProperties);
       rejectUnknownKeys(binder, MarketDataProperties.PREFIX, MarketDataProperties.KNOWN_KEYS);
       MarketDataProperties marketData =
@@ -99,7 +96,7 @@ public class TradingApplication {
    * market-data source and aggregation. A failure here aborts startup before refresh, so no source
    * is ever opened for an invalid configuration.
    */
-  private static BacktestingProperties bindBacktesting(Binder binder) {
+  static BacktestingProperties bindBacktesting(Binder binder) {
     BindResult<Map<String, Object>> raw =
         binder.bind(BacktestingProperties.PREFIX, Bindable.mapOf(String.class, Object.class));
     if (!raw.isBound() || raw.get().isEmpty()) {
@@ -117,6 +114,13 @@ public class TradingApplication {
     } catch (RuntimeException e) {
       throw MarketDataInputException.forProperty(BacktestingProperties.PREFIX, e.getMessage());
     }
+  }
+
+  static StrategyProperties bindStrategyProperties(Binder binder) {
+    rejectUnknownKeys(binder, StrategyProperties.PREFIX, StrategyProperties.KNOWN_KEYS);
+    return binder
+        .bind(StrategyProperties.PREFIX, StrategyProperties.class)
+        .orElseGet(StrategyProperties::empty);
   }
 
   /**

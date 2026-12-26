@@ -8,7 +8,6 @@ import com.melg.trading.core.marketdata.AcquisitionPlan;
 import com.melg.trading.core.marketdata.AcquisitionPlan.ContractCandidate;
 import com.melg.trading.core.marketdata.AcquisitionPlan.OpenSession;
 import com.melg.trading.core.marketdata.CalendarDefinition;
-import com.melg.trading.core.marketdata.CalendarDefinition.Day;
 import com.melg.trading.core.marketdata.DatasetId;
 import com.melg.trading.core.marketdata.HistoricalMarketDataProvider.MinuteQuery;
 import com.melg.trading.core.marketdata.MarketDataPageProvider;
@@ -72,6 +71,10 @@ public final class CsvFixtureSnapshot implements AutoCloseable {
   @Override
   public void close() {
     stop();
+  }
+
+  D4DatabaseFixture database() {
+    return database;
   }
 
   public record Published(String profile, DatasetId datasetId, SnapshotRepository repository) {}
@@ -152,7 +155,7 @@ public final class CsvFixtureSnapshot implements AutoCloseable {
             openSessions,
             5,
             RIGHTS_REFERENCE);
-    CalendarDefinition calendar = calendar(instrument.root(), yaml);
+    CalendarDefinition calendar = calendar(instrument.root(), yaml, start, end);
     AcquisitionRunner runner =
         new AcquisitionRunner(
             (scope, at) -> {},
@@ -266,20 +269,10 @@ public final class CsvFixtureSnapshot implements AutoCloseable {
         profile, datasetId, new TimescaleSnapshotRepository(database.readerSource(), replayAccess));
   }
 
-  private static CalendarDefinition calendar(String root, YamlExchangeCalendar yaml) {
-    List<Day> days =
-        yaml.sessions().stream()
-            .map(session ->
-                new Day(
-                    session.tradingDay(),
-                    session.intervals().stream()
-                        .map(interval -> new PlannedRange(interval.open(), interval.close()))
-                        .toList(),
-                    List.of()))
-            .toList();
-    String digest =
-        CalendarDefinition.computeDigest(root, yaml.version(), yaml.exchangeTimeZone(), days);
-    return new CalendarDefinition(root, yaml.version(), digest, yaml.exchangeTimeZone(), days);
+  private static CalendarDefinition calendar(
+      String root, YamlExchangeCalendar yaml, Instant startInclusive, Instant endExclusive) {
+    return TpM1AggregateGeneration.hullDefinitions(yaml, root, startInclusive, endExclusive)
+        .getFirst();
   }
 
   private static OriginRevocationGate syntheticGate() {

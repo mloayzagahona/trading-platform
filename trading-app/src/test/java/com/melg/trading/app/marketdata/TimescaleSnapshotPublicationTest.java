@@ -67,12 +67,14 @@ import java.util.stream.Stream;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+@Tag("db")
 class TimescaleSnapshotPublicationTest {
   private static final String WRITER = D4DatabaseFixture.WRITER;
   private static final String MIGRATOR = D4DatabaseFixture.MIGRATOR;

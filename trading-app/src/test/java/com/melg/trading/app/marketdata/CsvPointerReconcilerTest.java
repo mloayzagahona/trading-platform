@@ -41,10 +41,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.json.JsonMapper;
 
+@Tag("db")
 class CsvPointerReconcilerTest {
   private static final D4DatabaseFixture DATABASE = new D4DatabaseFixture();
   private static final JsonMapper JSON = JsonMapper.builder().build();

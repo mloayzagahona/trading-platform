@@ -27,6 +27,9 @@
     <error-prone.version>2.53.0</error-prone.version>
     <jacoco.version>0.8.16</jacoco.version>
     <jacoco.agent.args></jacoco.agent.args>
+    <!-- Groups excluded from the default test gate. Tag "db" marks tests that
+         require Docker/Testcontainers; run them via -Pdb-tests. -->
+    <surefire.excludedGroups>db</surefire.excludedGroups>
   </properties>
 
   <dependencyManagement>
@@ -112,6 +115,7 @@
           <version>3.5.4</version>
           <configuration>
             <argLine>@{jacoco.agent.args}</argLine>
+            <excludedGroups>${surefire.excludedGroups}</excludedGroups>
           </configuration>
         </plugin>
         <plugin>
@@ -260,4 +264,16 @@
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <!-- Slow gate: runs the Docker/Testcontainers-backed "db" tests that the
+         default gate excludes. Requires Docker. Example:
+         env -u TRADING_MODE ./mvnw -B -Pdb-tests verify -->
+    <profile>
+      <id>db-tests</id>
+      <properties>
+        <surefire.excludedGroups></surefire.excludedGroups>
+      </properties>
+    </profile>
+  </profiles>
 </project>

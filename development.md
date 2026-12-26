@@ -17,13 +17,19 @@ Build the app jar first. This is the fastest path to something runnable:
 ./mvnw -B -pl trading-app -am package -DskipTests
 ```
 
-The jar lands in `trading-app/target/`. Before you commit or open a pull request, run the full verification suite. It checks formatting with Spotless, compiles with Error Prone, runs all tests, checks architecture rules, and enforces the JaCoCo coverage gate:
+The jar lands in `trading-app/target/`. Before you commit or open a pull request, run the verification suite. It checks formatting with Spotless, compiles with Error Prone, runs the unit tests, checks architecture rules, and enforces the JaCoCo coverage gate:
 
 ```sh
 ./mvnw -B -T 1C verify
 ```
 
-Full verification takes about 11 to 12 minutes. Run it at checkpoints, not after every edit.
+Default verification takes about 2 to 4 minutes. It excludes the tests tagged `db` — the 27 classes that need Docker and a real database. To run those as the slow gate, add the `db-tests` profile:
+
+```sh
+./mvnw -B -T 1C -Pdb-tests verify
+```
+
+The full database suite takes about 75 to 80 minutes, dominated by `TimescaleReplayIntegrationTest` (about 68 minutes on the 35,640-bar synthetic fixture). Prefer targeted `-Dtest=` runs for individual database tests. Run the slow gate at checkpoints, not after every edit.
 
 ## Run your first replay
 
@@ -80,7 +86,7 @@ Database files persist as host files under `data/timescaledb`, which is gitignor
    ```
 
 2. Apply Google Java Format after editing Java files: `./mvnw spotless:apply`.
-3. Run `./mvnw -B -T 1C verify` before you commit.
+3. Run `./mvnw -B -T 1C verify` before you commit. This runs unit tests only; database tests are tagged `db` and excluded by default. If your change touches database-backed behavior, also run the affected classes with the slow gate, for example `./mvnw -B -Pdb-tests -pl trading-app -am -Dtest=DatabaseReadinessTest -Dsurefire.failIfNoSpecifiedTests=false test`.
 
 ## Scope and conventions
 

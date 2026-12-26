@@ -40,6 +40,7 @@ import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.configuration.FluentConfiguration;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.postgresql.ds.PGSimpleDataSource;
@@ -67,6 +68,7 @@ import org.testcontainers.utility.DockerImageName;
  * same consultation point the D2 {@code RevocationCoordinator.suspend} drove. Fixtures come from
  * {@link TpM1SyntheticFixtures}; no production code is modified and every value is synthetic.
  */
+@Tag("db")
 class TpM1StagingResumeIntegrationTest {
   private static final String IMAGE =
       "timescale/timescaledb:2.23.1-pg17@sha256:a6581100f2f1cd1e03a29a94a49c488a174de65e57301c04de255804645e5a31";
