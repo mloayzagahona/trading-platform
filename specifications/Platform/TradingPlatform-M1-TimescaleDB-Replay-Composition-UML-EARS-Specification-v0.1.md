@@ -2,19 +2,19 @@
 
 ## 0. Document metadata
 
-`SPEC-M1-RPL-001` v0.1 **DRAFT**. This specification formalizes task 3.5 of TP-M1.3: the production composition that runs the existing replay/backtesting runner under `trading.profile=timescaledb` against a pinned published snapshot read through the existing `TimescaleSnapshotRepository`, with trusted host composition inputs, hashed effective configuration, and fail-closed configuration when no pinned snapshot is supplied. It does not add a replay engine, an acquisition path, a publication path, or the TP-M1.5 baseline run.
+`SPEC-M1-RPL-001` v0.1 **APPROVED** (audited and implemented; see the implementation plan and evidence links below). This specification formalizes task 3.5 of TP-M1.3: the production composition that runs the existing replay/backtesting runner under `trading.profile=timescaledb` against a pinned published snapshot read through the existing `TimescaleSnapshotRepository`, with trusted host composition inputs, hashed effective configuration, and fail-closed configuration when no pinned snapshot is supplied. It does not add a replay engine, an acquisition path, a publication path, or the TP-M1.5 baseline run.
 
 | Attribute | Value |
 |---|---|
 | Specification ID | `SPEC-M1-RPL-001` |
 | Version | 0.1 |
 | Date | 2026-12-26 |
-| Status | DRAFT |
+| Status | APPROVED |
 | Milestone / task | TP-M1.3 — Bridge and warm, task 3.5 (production TimescaleDB replay composition) |
 | Execution mode | Local `BACKTEST`. Synthetic fixtures in automated tests; optional operator-gated licensed replay is not executed by this specification. |
 | Parent specification | [M1 Historical Backtesting Specification v0.1](TradingPlatform-M1-HistoricalBacktesting-Specification-v0.1.md) |
 | Related specifications | [SPEC-M1-PUB-001 publication](TradingPlatform-M1-Publication-UML-EARS-Specification-v0.1.md); [SPEC-M1-ACQ-001 production acquisition composition](TradingPlatform-M1-Production-Acquisition-Composition-UML-EARS-Specification-v0.1.md); [SPEC-M1-LCG-001 licensed certified generation](TradingPlatform-M1-Licensed-Certified-Generation-UML-EARS-Specification-v0.1.md) |
-| Implementation plan | To be produced by the `spec-audit-plan` pipeline after the audit/fix cycle |
+| Implementation plan | [4-task implementation plan](../../docs/superpowers/plans/2026-12-26-tp-m1-timescaledb-replay-composition.md) — executed; landing `d5b3f2f`; evidence: [task 3.5 evidence](../../docs/plans/2026-12-26-tp-m1.3-task-3.5-db-replay-evidence.md) |
 
 | Source | Authority and evidence |
 |---|---|
@@ -194,11 +194,11 @@ sequenceDiagram
 
 ## 8. Domain and Interface Contracts
 
-### 8.1 Pinned replay configuration (logical fields — Proposed implementation mapping)
+### 8.1 Pinned replay configuration (logical fields — adopted implementation mapping)
 
 A complete pinned replay configuration supplies: explicit dataset id (UUID), profile id (e.g. `tp-m1`), contract id, start and end instants (offset-bearing, minute-aligned, start < end), configured timeframes (subset of installed `Timeframe` labels), results directory (existing writable directory), instrument metadata path, calendar path and calendar revision, plus declared source and account labels used only to construct trusted `SnapshotComposition` scopes. The existing `trading.backtesting.*` and `trading.strategies.*` surfaces provide run settings and enabled profiles.
 
-Proposed property mapping (design input, not binding on the plan): a dedicated `trading.replay.*` namespace under `trading.profile=timescaledb`, bound and strictly key-checked in the initializer alongside `trading.database.*`; `trading.market-data.*` remains the offline CSV-only surface and continues to be rejected for `timescaledb`.
+Property mapping (adopted; implemented in `TimescaleReplayProperties`): a dedicated `trading.replay.*` namespace under `trading.profile=timescaledb`, bound and strictly key-checked in the initializer alongside `trading.database.*`; `trading.market-data.*` remains the offline CSV-only surface and continues to be rejected for `timescaledb`.
 
 ### 8.2 Trusted `SnapshotComposition` contract
 
@@ -276,9 +276,9 @@ The production reader composition shall provide:
 - Requirement atomicity and coverage: PASS — each REQ-M1RPL has a source note, EARS pattern, and at least one acceptance scenario/verification method.
 - Diagrams: PASS (text review only; rendering not executed).
 - Terminology: PASS — `pinned dataset id`, `SnapshotComposition`, `SnapshotBarSource`, `effective-config.yaml`, `complete watermark`, `warmup` consistent with S1/S5.
-- **NOT VERIFIED** at draft time: the audit step will check every file/line anchor and behavioral claim against disk.
-- Open decisions / assumptions:
-  - **OD-M1RPL-01 (Proposed).** Whether `trading.backtesting` is required for DB replay or a replay-only mode without it is supported. The plan should pick the minimal valid path consistent with `EffectiveConfig.resolve` (requires backtesting configuration).
-  - **OD-M1RPL-02 (Proposed).** Property namespace/names for the pinned replay configuration (proposed `trading.replay.*`); the plan will fix the exact keys and strict-key validation.
-  - **OD-M1RPL-03 (Proposed).** How the run identity maps snapshot digests into `InputIdentities` (`csvSha256`, `instrumentMetadataSha256`, `calendarSha256`) and `semanticConfiguration` without changing artifact schema versions; the plan will map to existing fields or document a minimal schema change if required.
-  - **OD-M1RPL-04 (Proposed).** Whether a `SnapshotHandle` is opened once for the whole run and reused, or opened per `SnapshotBarSource.open()` through explicit pin (both preserve BR-M1RPL-01; the plan chooses the smallest composition).
+- Audit performed 2026-12-26 (spec-audit-plan pipeline): file/line anchors and behavioral claims checked against disk; 0 Critical / 0 High findings; 4 Medium + 2 Low fixed before implementation ([evidence](../../docs/plans/2026-12-26-tp-m1.3-task-3.5-db-replay-evidence.md)).
+- Decisions (open at draft; resolved by the plan and implementation):
+  - **OD-M1RPL-01 (Resolved).** `trading.backtesting` is required: the initializer binds `BacktestingProperties` and fails closed without it ("timescaledb replay requires trading.backtesting settings"), the minimal valid path consistent with `EffectiveConfig.resolve`.
+  - **OD-M1RPL-02 (Resolved).** Namespace fixed to `trading.replay.*` with strict kebab-case key validation (`TimescaleReplayProperties.PREFIX`/`KNOWN_KEYS`, `rejectUnknownKeys` in `DatabaseProfileConfiguration.installReplay`); `trading.market-data.*` remains the offline-only surface.
+  - **OD-M1RPL-03 (Resolved).** Run identity maps `snapshot.m1LogicalDigest` to `InputIdentities.csvSha256` (the DB path has no CSV file), host instrument-metadata and calendar file hashes to `instrumentMetadataSha256`/`calendarSha256`, and `calendar.version()` to `calendarVersion`; snapshot `contentDigest`/`m1LogicalDigest` are additionally recorded in `semanticConfiguration`. No artifact schema change (BR-M1RPL-07).
+  - **OD-M1RPL-04 (Resolved).** Smallest composition: the runner opens the pinned handle once for metadata/identity, and `SnapshotBarSource` opens its own handle per `open()` through the explicit pin; both preserve BR-M1RPL-01.
