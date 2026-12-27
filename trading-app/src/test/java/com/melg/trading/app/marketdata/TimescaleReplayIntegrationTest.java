@@ -112,6 +112,13 @@ class TimescaleReplayIntegrationTest {
     JsonNode manifest = mapper.readTree(Files.readString(runDir.resolve("run-manifest.json")));
     assertEquals("COMPLETED", manifest.get("status").asString());
     assertEquals(CONTRACT, manifest.get("contractId").asString());
+    assertEquals(CALENDAR_REVISION, manifest.get("calendarVersion").asString());
+    assertEquals(
+        sha256(FIXTURE.resolve("instruments.yaml")),
+        manifest.get("instrumentMetadataSha256").asString());
+    assertEquals(
+        sha256(FIXTURE.resolve("calendar.yaml")), manifest.get("calendarSha256").asString());
+    assertEquals(sharedM1LogicalDigest, manifest.get("csvSha256").asString());
     String semantic = manifest.get("semanticConfiguration").asString();
     assertTrue(semantic.contains("datasetId=" + shared.datasetId().value()), semantic);
     assertTrue(semantic.contains("profileId=" + PROFILE), semantic);
@@ -396,6 +403,11 @@ class TimescaleReplayIntegrationTest {
     return HexFormat.of()
         .formatHex(
             MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
+  }
+
+  private static String sha256(Path file) throws Exception {
+    return HexFormat.of()
+        .formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file)));
   }
 
   private static void assertSanitized(Throwable failure) {

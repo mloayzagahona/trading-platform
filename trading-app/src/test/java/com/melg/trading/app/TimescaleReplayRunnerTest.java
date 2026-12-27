@@ -98,6 +98,13 @@ class TimescaleReplayRunnerTest {
     assertEquals("COMPLETED", manifest.get("status").asString());
     assertEquals(CONTRACT, manifest.get("contractId").asString());
     assertEquals("c".repeat(64), manifest.get("csvSha256").asString());
+    assertEquals(
+        InputDigest.sha256(FIXTURE.resolve("instruments.yaml")),
+        manifest.get("instrumentMetadataSha256").asString());
+    assertEquals(
+        InputDigest.sha256(FIXTURE.resolve("calendar.yaml")),
+        manifest.get("calendarSha256").asString());
+    assertEquals(CALENDAR_REVISION, manifest.get("calendarVersion").asString());
     String semantic = manifest.get("semanticConfiguration").asString();
     assertTrue(semantic.contains("datasetId=" + DATASET_ID), semantic);
     assertTrue(semantic.contains("profileId=" + PROFILE), semantic);

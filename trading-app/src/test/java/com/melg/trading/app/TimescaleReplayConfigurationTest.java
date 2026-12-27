@@ -122,6 +122,10 @@ class TimescaleReplayConfigurationTest {
     nonMinute.start = "2026-01-15T14:30:15Z";
     assertRangeFailure(nonMinute::build, "trading.replay.start", "minute-aligned");
 
+    Builder subSecond = new Builder();
+    subSecond.start = "2026-01-15T14:30:00.500Z";
+    assertRangeFailure(subSecond::build, "trading.replay.start", "minute-aligned");
+
     Builder equal = new Builder();
     equal.end = START;
     assertRangeFailure(equal::build, "trading.replay.start", "must precede");
@@ -165,6 +169,33 @@ class TimescaleReplayConfigurationTest {
     args.removeIf(arg -> arg.startsWith("--trading.backtesting."));
 
     assertRejected(args, "trading.backtesting");
+  }
+
+  @Test
+  void replayWithCalendarRevisionMismatchIsRejected() {
+    List<String> args = completeReplayArgs(logs);
+    args.removeIf(arg -> arg.startsWith("--trading.replay.calendar-revision="));
+    args.add("--trading.replay.calendar-revision=2026-99");
+
+    assertRejected(args, "trading.replay.calendar-revision");
+  }
+
+  @Test
+  void replayWithUnknownContractIdIsRejected() {
+    List<String> args = completeReplayArgs(logs);
+    args.removeIf(arg -> arg.startsWith("--trading.replay.contract-id="));
+    args.add("--trading.replay.contract-id=UNKNOWN-SYNTHETIC");
+
+    assertRejected(args, "Unknown contract id: UNKNOWN-SYNTHETIC");
+  }
+
+  @Test
+  void replayWithUnusableResultsDirectoryIsRejected() {
+    List<String> args = completeReplayArgs(logs);
+    args.removeIf(arg -> arg.startsWith("--trading.replay.results-directory="));
+    args.add("--trading.replay.results-directory=" + logs.resolve("missing-results"));
+
+    assertRejected(args, "trading.replay.results-directory");
   }
 
   @Test

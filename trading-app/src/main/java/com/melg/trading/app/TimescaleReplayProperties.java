@@ -136,7 +136,7 @@ record TimescaleReplayProperties(
           "trading.replay." + property, "must be an offset-bearing ISO-8601 instant: " + value);
     }
     Instant instant = parsed.toInstant();
-    if (instant.getEpochSecond() % 60 != 0) {
+    if (instant.getEpochSecond() % 60 != 0 || instant.getNano() != 0) {
       throw MarketDataInputException.forProperty(
           "trading.replay." + property, "must be minute-aligned UTC: " + value);
     }
