@@ -507,8 +507,11 @@ def run_harness(
             + excerpt(redact(compile_result.stdout + compile_result.stderr, []), max_lines=25)
         )
     log_path = run_dir / "harness.log"
+    # Pin the harness JVM to UTC: the DB session timezone follows the JVM zone,
+    # and the readiness verify requires a UTC session.
     run_cmd = [
         "java",
+        "-Duser.timezone=UTC",
         "-cp",
         str(classes_dir) + os.pathsep + classpath,
         harness_main,
