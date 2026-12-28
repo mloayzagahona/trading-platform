@@ -14,10 +14,10 @@ import java.util.stream.Collectors;
 
 /**
  * Four-phase baseline lifecycle: VALIDATING → WARMING → REPLAYING → FINALIZING. Composes existing
- * building blocks (input validation, WarmupReadiness, BacktestingEngine) behind three phase seams
- * so tests can stub any phase without re-implementing it. The frozen-config record is emitted by
- * VALIDATING and travels on the outcome, fixing its hash before any replay or trade inspection
- * (INV-TP15-001).
+ * building blocks (input validation, WarmupReadiness, BacktestingEngine) behind three Strategy
+ * seams so tests can stub any phase without re-implementing it. The frozen-config record is emitted
+ * by {@link BaselineExperiment} before this lifecycle begins and travels on the outcome, fixing its
+ * hash before any replay or trade inspection (INV-TP15-001).
  */
 public final class BaselineRunLifecycle {
 
@@ -64,8 +64,9 @@ public final class BaselineRunLifecycle {
       return BaselineOutcome.failed(
           BaselinePhase.VALIDATING, request.frozenConfig(), String.join("; ", invalid));
     }
-    // VALIDATING emitted the frozen-config record; its hash is fixed before any replay or
-    // trade inspection (INV-TP15-001). The record travels on every outcome for audit.
+    // BaselineExperiment emitted the frozen-config record before this lifecycle began; its hash
+    // is fixed before any replay or trade inspection (INV-TP15-001). The record travels on every
+    // outcome for audit.
     FrozenEvaluationConfig emitted = request.frozenConfig();
     WarmupReport report;
     try {
